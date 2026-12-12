@@ -20,6 +20,7 @@ window.createCommunicationBoard = function (core, ctx) {
   const roleName = {tx:'发送端', rx:'接收端'};
   const builds = {tx:null, rx:null};
   let devicePane = false;
+  let batchIndex = 0, focusTimeline = false;
   const paired = () => get().program?.blocks.some(b => b.kind === 'uart_link');
   const choice = (role = '') => ({language:field(role+'Language').value, board:field(role+'Target').value});
   const target = () => paired() ? {targets:{tx:choice('tx'), rx:choice('rx')}} : choice();
@@ -167,7 +168,7 @@ window.createCommunicationBoard = function (core, ctx) {
     const id = get().selectedId, step = generated?.steps.find(s => s.id === id);
     field('Probe').hidden = !step;
     if (!step) return;
-    field('NodeTitle').textContent = step.label + ' 输出';
+    field('NodeTitle').textContent = step.label + (generated.batch_config ? ' 首帧输出' : ' 输出');
     const reference = generated.expected.nodes[id], iq = step.format === 'iq';
     field('Expected').textContent = sampleText(reference, iq);
     const actual = measured?.nodes[id];
@@ -195,6 +196,7 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   field('Index').onchange = probe;
   function showMeasurement() {
+    showBatch();
     field('Result').hidden = !measured;
     const frame = measured?.frame;
     field('Frame').hidden = !frame;
@@ -218,6 +220,62 @@ window.createCommunicationBoard = function (core, ctx) {
     }
     probe();
   }
+  const eventNames = {source:'生成信源', send:'发送 DATA', flip:'翻转一位后发送 DATA', drop_data:'丢弃 DATA',
+    received:'收到 DATA，CRC 通过', crc_error:'CRC 错误', deliver:'交付信宿', duplicate:'识别重复帧',
+    ack_sent:'回送 ACK', drop_ack:'丢弃 ACK', acked:'收到匹配的 ACK', timeout:'等待 ACK 超时', exhausted:'重传次数耗尽'};
+  function batchData() {
+    return field('BatchSource').value === 'device' && measured?.frames ? measured : generated?.batch_reference;
+  }
+  function showBatch() {
+    const data = batchData();
+    field('Batch').hidden = !data;
+    if (!data) return;
+    const selector = field('BatchSource');
+    selector.querySelector('option[value=device]').disabled = !measured?.frames;
+    if (!measured?.frames) selector.value = 'reference';
+    const m = data.metrics, rate = v => (100*v).toFixed(1)+'%';
+    const stats = [['首次交付率',rate(m.first_success_rate)],['最终交付率',rate(m.delivery_rate)],
+      ['交付帧',m.received_frames+' / '+m.expected_frames],['发送尝试 / 重传',m.attempts+' / '+m.retransmissions],
+      ['CRC 错误 / 重复帧',m.crc_errors+' / '+m.duplicates],['确认帧 / 耗尽帧',m.confirmed_frames+' / '+m.exhausted_frames],
+      ['误比特 / 比较位数',m.bit_errors+' / '+m.compared_bits],['交付 BER',m.ber == null ? '无可比较位' : rate(m.ber)],
+      [data === measured ? '实测有效吞吐率' : '参考有效吞吐率',m.goodput_bps == null ? '待计时' : m.goodput_bps.toFixed(1)+' bit/s']];
+    field('BatchMetrics').innerHTML = stats.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(String(v))+'</dd></div>').join('');
+    batchIndex = Math.min(batchIndex, data.frames.length-1);
+    field('BatchGrid').innerHTML = data.frames.map((row,i) => {
+      const state = !row.delivered ? 'lost' : row.attempts>1 ? 'retried' : 'delivered';
+      const label = '第 '+row.index+' 帧  '+(!row.delivered?'丢帧':row.attempts>1?'交付，发生重传':'首次交付');
+      return '<button type="button" data-batch-index="'+i+'" class="'+state+'" aria-pressed="'+(i===batchIndex)+
+        '" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+row.index+'</button>';
+    }).join('');
+    const row = data.frames[batchIndex];
+    field('BatchSelected').textContent = '第 '+row.index+' 帧  序号 '+row.sequence+'  尝试 '+row.attempts+' 次  '+
+      (row.delivered?'已交付':'丢帧')+(generated.batch_config.arq ? (row.confirmed?'  已确认':'  确认超时') : '');
+    field('BatchEvents').innerHTML = row.events.map(e=>'<li><span>'+(e.role==='tx'?'发送端':'接收端')+
+      (e.attempt?'  第 '+e.attempt+' 次':'')+'</span> '+esc(eventNames[e.event] || e.event)+
+      ' <small>'+Number(e.ms).toFixed(1)+' ms</small></li>').join('');
+    if (focusTimeline) {
+      focusTimeline = false;
+      field('Batch').scrollIntoView({block:'start'});
+      field('BatchGrid').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    }
+  }
+  field('BatchGrid').onclick = e => {
+    const button = e.target.closest('[data-batch-index]');
+    if (!button) return;
+    batchIndex = Number(button.dataset.batchIndex);
+    showBatch();
+    field('BatchGrid').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+  };
+  field('BatchSource').onchange = showBatch;
+  field('BatchCsv').onclick = () => {
+    const data = batchData();
+    if (!data) return;
+    const rows = [['记录来源','逻辑帧','线上序号','尝试次数','首次交付尝试','交付','确认','信源HEX','信宿HEX','收发事件']];
+    for (const f of data.frames) rows.push([data===measured?'板端回读':'电脑参考',f.index,f.sequence,f.attempts,
+      f.delivery_attempt || '',Number(f.delivered),Number(f.confirmed),f.source_hex,f.sink_hex || '',
+      f.events.map(e=>[e.role,e.attempt,e.event,Number(e.ms).toFixed(1)+'ms'].join(' ')).join(' | ')]);
+    core.download('双板逐帧记录-'+(data===measured?'实测':'参考')+'.csv','\uFEFF'+rows.map(r=>r.join(',')).join('\r\n')+'\r\n','text/csv');
+  };
   function showFile() {
     const role = currentFile.split('/')[0], ep = generated.endpoints?.[role];
     const map = ep ? ep.source_map : generated.source_map;
@@ -282,10 +340,13 @@ window.createCommunicationBoard = function (core, ctx) {
         '<option value="' + esc(file) + '">' + esc(file) + '</option>').join('');
       field('Source').hidden = false;
       showFile();
+      showBatch();
       selectSource(true);
       if (generated.endpoints) {
         field('Wiring').textContent = '发送端 '+pins(choice('tx').board)[0]+'（TX）接接收端 '+pins(choice('rx').board)[1]+
           '（RX），两板 GND 相连。两路 USB 分别连接电脑。';
+        if (generated.batch_config?.arq) field('Wiring').textContent += ' ACK 回线从接收端 '+
+          pins(choice('rx').board)[0]+'（TX）接发送端 '+pins(choice('tx').board)[1]+'（RX）。';
       } else if (generated.experiment === 'uart') {
         const [tx,rx] = pins(choice().board);
         field('Wiring').textContent = '用跳线连接 '+tx+'（TX）与 '+rx+'（RX）。USB 用于部署和回读结果。';
@@ -306,6 +367,8 @@ window.createCommunicationBoard = function (core, ctx) {
     generation++;
     pending = false;
     generated = build = measured = null;
+    batchIndex = 0;
+    field('BatchSource').value = 'reference';
     builds.tx = builds.rx = null;
     probeId = '';
     field('Source').hidden = true;
@@ -353,7 +416,13 @@ window.createCommunicationBoard = function (core, ctx) {
     }
   }
   toggle.onclick = () => togglePanel(panel.hidden);
-  field('Close').onclick = () => togglePanel(false);
+  field('TimelineLink').onclick = () => {
+    focusTimeline = true;
+    togglePanel(true);
+    field('BatchSource').value = 'reference';
+    showBatch();
+  };
+  field('Close').onclick = () => {focusTimeline = false; togglePanel(false);};
   field('Language').onchange = render;
   field('Target').onchange = changedTarget;
   function changedTarget() { if (inventory) fillDevices(); render(); }
@@ -465,7 +534,13 @@ window.createCommunicationBoard = function (core, ctx) {
     showMeasurement();
     const ids = paired() ? {device_ids:{tx:device('tx').id, rx:device('rx').id}} : {device_id:device().id};
     measured = await request('run', {...payload(), ...ids});
+    if (measured.frames) field('BatchSource').value = 'device';
     showMeasurement();
+    if (measured.frames) {
+      status('批次完成  交付 '+measured.metrics.received_frames+' / '+measured.metrics.expected_frames+
+        ' 帧  重传 '+measured.metrics.retransmissions+' 次'+(measured.status==='idle'?'  接收端空闲超时':''));
+      return;
+    }
     const message = measured.status === 'ok' ?
       (measured.matches_reference ? '板端实测完成  各节点与电脑参考一致' : '板端实测完成  请对照节点数据') :
       'UART '+(statusName[measured.status] || measured.status)+'  已记录丢帧';

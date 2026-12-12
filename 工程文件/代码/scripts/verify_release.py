@@ -82,7 +82,9 @@ def main():
         assert (code / 'docs/communications-v050.md').is_file()
         assert (code / 'docs/communications-v051.md').is_file()
         assert (code / 'docs/communications-v052.md').is_file()
-        for template in ('esp_console.hpp', 'esp_uart.hpp', 'esp_loopback.cpp', 'pico_uart.hpp', 'link.cpp', 'link.py'):
+        assert (code / 'docs/communications-v053.md').is_file()
+        assert (code / 'src/communication_board_batch.py').is_file()
+        for template in ('batch.cpp', 'batch.py', 'batch_clock.hpp', 'esp_console.hpp', 'esp_uart.hpp', 'esp_loopback.cpp', 'pico_uart.hpp', 'link.cpp', 'link.py'):
             assert (code / 'src/board_templates' / (template + '.in')).is_file()
         for name in ('communication_workbench_v0412.py','communication_delivery_v0412.py'):
             assert (code / 'src' / name).is_file()

@@ -1,0 +1,197 @@
+#include "batch_clock.hpp"
+
+using Bytes = std::vector<uint8_t>;
+constexpr unsigned frame_count = @FRAMES@, bit_count = @BIT_COUNT@;
+constexpr unsigned timeout_ms = @TIMEOUT_MS@, max_attempts = 1 + @ARQ@ * @RETRIES@;
+constexpr size_t max_raw = 13 + (bit_count + 7) / 8;
+constexpr bool wait_ack = @ARQ@;
+
+static void frame_blocks(const char *nonce, unsigned index, Samples &data, Samples &reference, std::vector<unsigned> &states);
+
+static unsigned fault(unsigned index, unsigned attempt) {
+    const int delta = int(index) + 1 - @FAULT_FIRST@;
+    const int period = @FAULT_EVERY@;
+    if (delta >= 0 && (delta == 0 || (period && delta % (period ? period : 1) == 0)) &&
+        (@FAULT_ATTEMPT@ == 0 || attempt == @FAULT_ATTEMPT@)) return @FAULT@;
+    return 0;
+}
+
+static Bytes packed(const Samples &bits) {
+    Bytes out((bits.size()+7)/8);
+    for (size_t i=0; i<bits.size(); ++i) out[i/8] |= uint8_t(bits[i]) << (7-i%8);
+    return out;
+}
+
+static Bytes packet(char kind, uint16_t tag, uint16_t seq, unsigned attempt, const Samples &bits = {}) {
+    const size_t count = bits.size();
+    Bytes raw = {'R','S',2,uint8_t(kind),uint8_t(tag>>8),uint8_t(tag),uint8_t(seq>>8),uint8_t(seq),
+                 uint8_t(attempt),uint8_t(count>>8),uint8_t(count)};
+    auto payload = packed(bits);
+    raw.insert(raw.end(), payload.begin(), payload.end());
+    uint16_t crc = crc16(raw.data(), raw.size());
+    raw.push_back(uint8_t(crc>>8));
+    raw.push_back(uint8_t(crc));
+    return raw;
+}
+
+static void write_packet(const Bytes &raw) {
+    Bytes wire{126};
+    for (uint8_t v : raw) {
+        if (v == 125 || v == 126) {
+            wire.push_back(125);
+            v ^= 32;
+        }
+        wire.push_back(v);
+    }
+    wire.push_back(126);
+    link_write(wire.data(), wire.size());
+    drain_uart();
+}
+
+static Bytes read_packet(unsigned timeout, unsigned finish_ms = 0) {
+    uint32_t start = clock_ms();
+    Bytes raw;
+    bool started=false, escaped=false;
+    while (clock_ms()-start < timeout) {
+        uint8_t v;
+        if (!link_read(v, 2)) continue;
+        if (v == 126) {
+            if (started && !raw.empty() && !escaped) return raw;
+            raw.clear();
+            started = true;
+            escaped = false;
+        } else if (started) {
+            if (raw.empty() && !escaped && finish_ms) {
+                start = clock_ms();
+                timeout = finish_ms;
+            }
+            if (escaped) {
+                raw.push_back(v ^ 32);
+                escaped = false;
+            } else if (v == 125) {
+                escaped = true;
+            } else {
+                raw.push_back(v);
+            }
+            if (raw.size() > max_raw) started = false;
+        }
+    }
+    return {};
+}
+
+static uint16_t word(const Bytes &raw, size_t pos) {
+    return (uint16_t(raw[pos]) << 8) | raw[pos+1];
+}
+
+static bool header(const Bytes &raw, char kind, uint16_t tag, unsigned count) {
+    return raw.size() == 13 + (count+7)/8 && raw[0]=='R' && raw[1]=='S' && raw[2]==2 &&
+           raw[3]==kind && word(raw,4)==tag && word(raw,9)==count;
+}
+
+static bool valid_crc(const Bytes &raw) {
+    return crc16(raw.data(), raw.size()-2) == word(raw,raw.size()-2);
+}
+
+static void log_event(const char *nonce, uint32_t start, uint16_t seq, unsigned attempt,
+                      const char *kind, const Bytes &raw = {}) {
+    const char digits[] = "0123456789abcdef";
+    std::string hex;
+    hex.reserve(raw.size()*2);
+    for (uint8_t b : raw) {
+        hex += digits[b>>4];
+        hex += digits[b&15];
+    }
+    std::printf("RS050 {\"type\":\"batch\",\"nonce\":\"%s\",\"seq\":%u,\"attempt\":%u,"
+                "\"event\":\"%s\",\"ms\":%u,\"data\":\"%s\"}\n", nonce, unsigned(seq), attempt, kind,
+                unsigned(clock_ms()-start), hex.c_str());
+    std::fflush(stdout);
+}
+
+@DIRECTION@
+static void run_experiment(const char *nonce) {
+    // uart_link [@BRIDGE@]
+    link_open(@BAUDRATE@);
+    const uint32_t start = clock_ms();
+    const uint16_t base = frame_seq(nonce), tag = crc16((const uint8_t*)nonce, std::strlen(nonce));
+    std::vector<unsigned> states{@PN_STATES@};
+    for (unsigned index=0; index<frame_count; ++index) {
+        if (index) pause_ms(@INTERVAL_MS@);
+        uint16_t seq = uint16_t(base+index);
+        Samples data, source;
+        frame_blocks(nonce, index, data, source, states);
+        log_event(nonce, start, seq, 0, "source", packed(source));
+        for (unsigned attempt=1; attempt<=max_attempts; ++attempt) {
+            unsigned damage = fault(index,attempt);
+            Bytes raw = packet('D', tag, seq, attempt, data);
+            if (damage == 1) {
+                unsigned bit = @FAULT_BIT@ - 1;
+                raw[11+bit/8] ^= 1 << (7-bit%8);
+            }
+            if (damage == 2) {
+                log_event(nonce,start,seq,attempt,"drop_data");
+            } else {
+                write_packet(raw);
+                log_event(nonce,start,seq,attempt,damage == 1 ? "flip" : "send",raw);
+            }
+            if (!wait_ack) break;
+            bool confirmed = false;
+            uint32_t wait = clock_ms();
+            for (uint32_t elapsed=0; elapsed < timeout_ms; elapsed=clock_ms()-wait) {
+                auto ack = read_packet(timeout_ms-elapsed);
+                if (header(ack,'A',tag,0) && word(ack,6)==seq && ack[8]==attempt && valid_crc(ack)) {
+                    log_event(nonce,start,seq,attempt,"acked",ack);
+                    confirmed = true;
+                    break;
+                }
+            }
+            if (confirmed) break;
+            log_event(nonce,start,seq,attempt,"timeout");
+            if (attempt == max_attempts) log_event(nonce,start,seq,attempt,"exhausted");
+        }
+    }
+    unsigned elapsed = clock_ms()-start;
+    write_packet(packet('E',tag,base,0));
+    std::printf("RS050 {\"type\":\"duration\",\"nonce\":\"%s\",\"ms\":%u}\n",nonce,elapsed);
+    endpoint_event(nonce,"done","ok");
+}
+
+@DIRECTION@
+static void run_experiment(const char *nonce) {
+    // uart_link [@BRIDGE@]
+    link_open(@BAUDRATE@);
+    const uint16_t base = frame_seq(nonce), tag = crc16((const uint8_t*)nonce,std::strlen(nonce));
+    uint32_t start=clock_ms(), active=start;
+    int last=-1;
+    endpoint_event(nonce,"ready","ready");
+    while (clock_ms()-active < @IDLE_MS@) {
+        Bytes raw = read_packet(@READ_MS@, @READ_MS@);
+        if (header(raw,'E',tag,0) && word(raw,6)==base && raw[8]==0 && valid_crc(raw)) {
+            endpoint_event(nonce,"done","ok");
+            return;
+        }
+        if (!header(raw,'D',tag,bit_count)) continue;
+        uint16_t seq=word(raw,6), index=uint16_t(seq-base);
+        unsigned attempt=raw[8];
+        if (index>=frame_count || attempt<1 || attempt>max_attempts) continue;
+        active = clock_ms();
+        if (!valid_crc(raw)) {
+            log_event(nonce,start,seq,attempt,"crc_error",raw);
+            continue;
+        }
+        bool omit_ack = fault(index,attempt)==3;
+        if (wait_ack && !omit_ack) write_packet(packet('A',tag,seq,attempt));
+        log_event(nonce,start,seq,attempt,"received",raw);
+        if (int(index)>last) {
+            last=index;
+            Samples data(bit_count), reference;
+            std::vector<unsigned> states;
+            for (unsigned i=0; i<bit_count; ++i) data[i]=(raw[11+i/8]>>(7-i%8)) & 1;
+            frame_blocks(nonce,index,data,reference,states);
+            log_event(nonce,start,seq,attempt,"deliver",packed(data));
+        } else {
+            log_event(nonce,start,seq,attempt,"duplicate");
+        }
+        if (wait_ack) log_event(nonce,start,seq,attempt,omit_ack ? "drop_ack" : "ack_sent");
+    }
+    endpoint_event(nonce,"done","idle");
+}

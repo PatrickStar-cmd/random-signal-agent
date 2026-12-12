@@ -1,5 +1,7 @@
 # 实现原理
 
+连续 UART 每次将一个序号对应的数据交给信宿。开启停等确认后，发送端保留本帧载荷直到收到匹配 ACK 或耗尽重试。接收端对重复 DATA 再次确认，每个序号只交付一次。发布验收记录在 `logs/board-v053/verification.json` 与 Release 附件，收发实验、固件、虚拟机结果和实体板状态分别记录。[指标与帧格式](communications-v053.md)
+
 板间 UART 将一张链路图拆成发送端与接收端。序号、有效位数和 CRC-16 随载荷传输。电脑等待接收端就绪后启动发送端，用两路实际回读计算 BER。[双板帧格式与回读](communications-v052.md)
 
 本地验收记录位于 `logs/board-v052/verification.json`。`cpp` 和 `micropython` 列出各工程的构建标识与校验值，`concurrent_uart_simulation` 记录两个程序在模拟串口上的逐例收发和超时结果，`physical_board_acceptance` 记录实体板验收状态。

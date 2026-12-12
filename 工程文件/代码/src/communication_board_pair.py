@@ -1,7 +1,9 @@
 """Coordinate two independently deployed programs over their USB control ports."""
 import itertools
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from threading import Event
 
 from src import communication_board_device as device, communication_board_link as link
 
@@ -67,10 +69,12 @@ def run_ports(project, tx_port, rx_port, nonce):
     eps = project['endpoints']
     for port in (rx_port, tx_port):
         port.reset_input_buffer()
-    def start(role, port):
+    def start(role, port, seconds=20, cancel=None):
         port.write(f"RUN {eps[role]['artifact_id']} {nonce}\n".encode('ascii'))
         port.flush()
-        return device._records(port, nonce)
+        return device._records(port, nonce, seconds, cancel)
+    if 'batch_config' in project:
+        return _run_batch(project, start, tx_port, rx_port, nonce)
     rx_stream = start('rx', rx_port)
     _check_event(next(rx_stream), eps['rx'], nonce, 'ready')
     tx = _collect(start('tx', tx_port), eps['tx'], nonce)
@@ -97,6 +101,70 @@ def run_ports(project, tx_port, rx_port, nonce):
             'frame': {**frame, 'sequence': int(nonce[-4:], 16), 'sent': tx['nodes'][bridge]},
             'metrics': {'expected_frames': 1, 'received_frames': int(received), 'lost_frames': int(not received),
                         'compared_bits': compared, 'bit_errors': errors, 'ber': errors/compared if compared else None}}
+
+
+def _batch_records(records, ep, nonce):
+    events, nodes, syndromes = [], {}, {}
+    duration = None
+    limit = ep['batch_config']['frames'] * (2 + ep['batch_config']['retries']) * 5
+    for row in records:
+        kind = row.get('type')
+        if kind == 'batch':
+            if len(events) >= limit or type(row.get('ms')) is not int or row['ms'] < 0:
+                raise ValueError('连续收发的事件数或时间异常。')
+            events.append({key:row.get(key) for key in ('seq','attempt','event','ms','data')})
+        elif kind == 'node':
+            device._record_node(ep, nodes, syndromes, row)
+        elif kind == 'duration' and ep['role']=='tx' and duration is None:
+            duration = row.get('ms')
+            if type(duration) is not int or duration < 0:
+                raise ValueError('发送端批次耗时异常。')
+        elif kind == 'done':
+            _check_event(row, ep, nonce, 'done')
+            if ep['role']=='tx':
+                if duration is None or row.get('status')!='ok':
+                    raise ValueError('发送端批次回读不完整。')
+            elif row.get('status') not in ('ok','idle'):
+                raise ValueError('接收端结束状态异常。')
+            return events, nodes, syndromes, duration, row['status']
+        else:
+            raise ValueError('开发板批次回读类型异常。')
+    raise ValueError('开发板批次缺少结束记录。')
+
+
+def _run_batch(project, start, tx_port, rx_port, nonce):
+    from src import communication_board_batch as batch
+    cfg, eps = project['batch_config'], project['endpoints']
+    bridge = project['bridge']
+    coded = len(project['expected']['nodes'][bridge])
+    source_bits = len(project['expected']['nodes'][project['steps'][-1]['id']])
+    idle = batch.idle_ms(cfg,coded)
+    frame_ms = cfg['interval_ms'] + (1 + cfg['arq']*cfg['retries'])*(cfg['arq']*cfg['timeout_ms'] +
+                                                                       batch.read_ms(cfg,coded) + 1000)
+    seconds = 25 + (cfg['frames']*frame_ms + idle)/1000
+    cancel = Event()
+    rx_stream = start('rx', rx_port, seconds, cancel)
+    _check_event(next(rx_stream), eps['rx'], nonce, 'ready')
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        received = pool.submit(_batch_records, rx_stream, eps['rx'], nonce)
+        try:
+            tx, tx_nodes, _, elapsed, _ = _batch_records(start('tx', tx_port, seconds, cancel), eps['tx'], nonce)
+            rx, rx_nodes, syndromes, _, end = received.result()
+        finally:
+            cancel.set()
+    report = batch.summarize(cfg, nonce, tx, rx, elapsed, source_bits, coded)
+    first = report['frames'][0]
+    if list(tx_nodes)!=list(eps['tx']['expected']['nodes']) or list(rx_nodes)!=(list(eps['rx']['expected']['nodes']) if first['delivered'] else []):
+        raise ValueError('首帧积木回读不完整。')
+    expected = project['batch_reference']['frames']
+    def outcome(row):
+        return (row['source_hex'],row.get('sink_hex'),row['attempts'],row['confirmed'],
+                [e['event'] for e in row['events']])
+    matches = end=='ok' and all(outcome(a)==outcome(b) for a,b in zip(report['frames'],expected,strict=True))
+    return {**report, 'artifact_id': project['artifact_id'], 'nonce':nonce, 'status': 'ok' if end=='ok' else 'idle',
+            'matches_reference':matches, 'nodes':{k:v for k,v in tx_nodes.items() if k!=bridge} | rx_nodes,
+            'syndromes':syndromes, 'endpoints':{role:{k:ep[k] for k in ('board','language','artifact_id')}
+                                                for role,ep in eps.items()}}
 
 
 def measure(project, device_ids):

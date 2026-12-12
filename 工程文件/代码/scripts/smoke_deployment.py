@@ -80,11 +80,16 @@ def check(base_url):
             assert len(output['source_map']) == len(document['program']['blocks'])
             assert output['expected']['metrics']['bit_errors'] == 0
             assert request('/api/communications/board-export', payload).startswith(b'PK')
-    for preset in ('board_link_text', 'board_link_pn', 'board_link_hamming'):
+    for preset in ('board_link_text', 'board_link_pn', 'board_link_hamming', 'board_link_batch', 'board_link_arq'):
         payload = {'document': communication_catalog['presets'][preset]['program'],
                    'targets': {'tx': {'board': 'pico', 'language': 'cpp'},
                                'rx': {'board': 'esp32s3', 'language': 'micropython'}}}
         pair = json.loads(request('/api/communications/board-generate', payload))
+        if preset in ('board_link_batch', 'board_link_arq'):
+            m = pair['batch_reference']['metrics']
+            expected = (110,100,12700) if preset == 'board_link_arq' else (100,90,11430)
+            assert (m['data_transmissions'],m['received_frames'],m['compared_bits']) == expected
+            assert m['crc_errors'] == 10 and len(pair['batch_reference']['frames']) == 100
         assert set(pair['endpoints']) == {'tx', 'rx'} and pair['expected']['metrics']['ber'] == 0
         assert request('/api/communications/board-export', payload).startswith(b'PK')
     program=communication_catalog['presets']['soft_viterbi']['program']
@@ -188,7 +193,7 @@ def check(base_url):
     assert request(f'/api/experiments/export?session_id={diagnostic_session}&format=zip').startswith(b'PK')
     return {'status': 'passed', 'session_id':session, 'saved_experiment':saved['id'], 'csv_sha256':hashlib.sha256(data).hexdigest(),
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
-            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
+            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
 
 
 def check_persistence(base_url, previous):

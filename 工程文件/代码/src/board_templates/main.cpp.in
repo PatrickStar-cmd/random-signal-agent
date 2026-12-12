@@ -52,9 +52,7 @@ static void finish(const char *nonce, bool received, const Samples &reference, c
 
 @SINGLE_ONLY@
 @UART_HELPER@
-static void run_experiment(const char *nonce) {
-    Samples data;
-    Samples reference;
+@RUN_DECL@
 @PROGRAM@
 }
 

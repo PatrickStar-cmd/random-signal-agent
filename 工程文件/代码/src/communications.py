@@ -76,7 +76,17 @@ block('uart_loopback', 'UART 实物回环', 'channel', '电脑按字节模拟回
       timeout_ms=number('单字节接收超时 / ms', 250, 10, 2000, True))
 block('uart_link', '板间 UART', 'channel', '按帧通过 UART 连接两块开发板，序号、有效位数与 CRC-16 随载荷传输。',
       baudrate=field('串口波特率', 115200, 'select', choices=[9600, 19200, 38400, 57600, 115200]),
-      timeout_ms=number('接收超时 / ms', 2000, 50, 8000, True))
+      timeout_ms=number('接收及确认超时 / ms', 2000, 50, 8000, True),
+      frames=number('连续发送帧数', 1, 1, CONFIG['max_continuous_frames'], True),
+      interval_ms=number('帧间隔 / ms', 0, 0, 1000, True),
+      arq=field('传输方式', 0, 'select', choices=[0, 1], choice_labels={0:'直接发送', 1:'等待确认（停等 ARQ）'}),
+      retries=number('每帧最多重传次数', 2, 0, 3, True),
+      fault=field('链路故障', 0, 'select', choices=[0, 1, 2, 3],
+                  choice_labels={0:'正常传输', 1:'CRC 生成后翻转一位', 2:'丢弃数据帧', 3:'丢弃 ACK'}),
+      fault_first=number('首次注错帧（从 1 起）', 1, 1, 100, True),
+      fault_every=number('每隔几帧重复（0 为一次）', 0, 0, 100, True),
+      fault_attempt=number('第几次发送注错（0 为每次）', 1, 0, 4, True),
+      fault_bit=number('载荷翻转位（从 1 起）', 1, 1, 2048, True))
 block('awgn', '高斯白噪声', 'channel', 'Es/N0 参考发送端单位符号能量；衰减会降低实际接收信噪比。', esn0_db=number('发送端 Es/N0 / dB', 12, -10, 60))
 block('analog_awgn', '模拟白噪声', 'channel', '模拟链路专用；按发送复包络整帧实测功率设置每采样点 SNR，前置衰减会降低接收 SNR。', snr_db=number('发送端采样 SNR / dB', 20, -10, 60))
 block('attenuation', '信道衰减', 'channel', '正 dB 表示衰减；作用于经过该积木的整个信号。', db=number('衰减 / dB', 3, 0, 60))
@@ -156,6 +166,12 @@ def preset(kinds, changes=None):
 
 
 PRESETS = {
+    'board_link_batch': {'label': '双板百帧 PN 直发', 'program': preset(['pn_bits', 'uart_link', 'sink'], {
+        0: {'degree': 9, 'count': 127}, 1: {'frames': 100, 'interval_ms': 20, 'timeout_ms': 120,
+                                            'fault': 1, 'fault_first': 10, 'fault_every': 10}})},
+    'board_link_arq': {'label': '双板百帧停等重传', 'program': preset(['pn_bits', 'uart_link', 'sink'], {
+        0: {'degree': 9, 'count': 127}, 1: {'frames': 100, 'interval_ms': 20, 'timeout_ms': 120,
+                                            'arq': 1, 'fault': 1, 'fault_first': 10, 'fault_every': 10}})},
     'board_link_text': {'label': '双板传中文', 'program': preset(['text', 'uart_link', 'sink'], {0: {'text': '你好，ESP32'}})},
     'board_link_pn': {'label': '双板 PN 序列', 'program': preset(['pn_bits', 'uart_link', 'sink'], {0: {'count': 127}})},
     'board_link_hamming': {'label': '双板 Hamming 纠错', 'program': preset(['bit_pattern', 'hamming_encode', 'uart_link', 'bit_flip', 'hamming_decode', 'sink'], {0: {'pattern': '1011'}})},
@@ -248,6 +264,9 @@ def normalize(raw, draft=False):
             # schema-1 baseband canonical programs and Build tokens.
             optional = receiver_recovery.TX_DEFAULT_FIELDS if kind in ('mod_baseband','mod_pam') else receiver_recovery.RX_DEFAULT_FIELDS if kind in ('demod_baseband','demod_pam') else {'automatic_variance'} if kind.startswith('soft_') else {'active_count','pilot_interval'} if kind=='tx_ofdm' else set()
             if name not in optional or v != spec['default']: values[name] = v
+        if kind == 'uart_link' and all(values[n] == spec['default'] for n, spec in BLOCKS[kind]['params'].items()
+                                       if n not in ('baudrate', 'timeout_ms')):
+            values = {n: values[n] for n in ('baudrate', 'timeout_ms')}
         if not draft and kind == 'bit_pattern' and not re.fullmatch('[01]+', values['pattern']): raise ValueError('自定义比特只能包含 0 和 1。')
         if not draft and kind in ('sine', 'square') and values['frequency'] >= p['sample_rate'] / 2: raise ValueError('信源频率须低于采样率的一半。')
         p['blocks'].append({'id': key, 'kind': kind, 'params': values})
@@ -313,6 +332,13 @@ def build(raw):
         elif k in ('uart_loopback', 'uart_link'):
             if direction != 'tx' or domain != '比特': fail('每条串口链路在发送端与接收端之间放置一个 UART。')
             if k == 'uart_link' and count > 65535: fail('一帧最多容纳 65535 个有效比特。')
+            if k == 'uart_link' and (params.get('frames', 1) > 1 or params.get('arq') or params.get('fault')):
+                if count > 2048: fail('连续收发每帧最多承载 2048 个有效比特。')
+                if params['fault'] == 1 and params['fault_bit'] > count: fail('翻转位置超过有效载荷。')
+                if params['fault'] == 3 and not params['arq']: fail('丢弃 ACK 需要选择等待确认。')
+                if params['fault'] and params['fault_first'] > params['frames']: fail('注错起始帧超过总帧数。')
+                if params['fault'] and params['fault_attempt'] > 1 + params['arq'] * params['retries']:
+                    fail('注错尝试序号超过可用发送次数。')
             direction = 'rx'
         elif k in CHANNELS:
             if direction != 'channel': fail('信道须放在调制器与解调器之间。')

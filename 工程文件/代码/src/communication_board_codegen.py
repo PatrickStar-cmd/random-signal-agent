@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from src import communications, communication_runtime, communication_studio
+from src import communications, communication_runtime, communication_studio, communication_board_batch as batch
 from src.communication_workbench_v0412 import build_document, diagnose
 
 
@@ -23,7 +23,7 @@ class BoardCodeError(ValueError):
         self.block_ids = list(block_ids)
 
 
-def _cpp_block(block, count, fmt):
+def _cpp_block(block, count, fmt, pn_slot=None):
     kind, params = block['kind'], block['params']
     trace = f'trace(nonce, "{block["id"]}", data);'
     if kind in ('bit_pattern', 'text', 'pn_bits'):
@@ -37,7 +37,8 @@ def _cpp_block(block, count, fmt):
                            '    for (int shift = 7; shift >= 0; --shift) data.push_back((byte >> shift) & 1);', '}'])
         else:
             tap = 4 if params['degree'] == 9 else 1
-            source.extend([f'unsigned state = {params["initial"]};',
+            init = f'unsigned state = {params["initial"]};' if pn_slot is None else f'unsigned &state = states[{pn_slot}];'
+            source.extend([init,
                            f'for (unsigned n = 0; n < {params["count"]}; ++n) {{',
                            '    data.push_back(state & 1u);',
                            f'    unsigned feedback = (state ^ (state >> {tap})) & 1u;',
@@ -96,7 +97,7 @@ def _cpp_block(block, count, fmt):
     raise BoardCodeError('请选择已适配的板端积木。', [block['id']])
 
 
-def _python_block(block, count, fmt):
+def _python_block(block, count, fmt, pn_slot=None):
     kind, params = block['kind'], block['params']
     trace = f'trace(nonce, "{block["id"]}", data)'
     if kind in ('bit_pattern', 'text', 'pn_bits'):
@@ -108,9 +109,12 @@ def _python_block(block, count, fmt):
                       'data = [(byte >> shift) & 1 for byte in utf8 for shift in range(7, -1, -1)]']
         else:
             tap = 4 if params['degree'] == 9 else 1
-            source = ['data = []', f'state = {params["initial"]}', f'for n in range({params["count"]}):',
+            state = str(params['initial']) if pn_slot is None else f'states[{pn_slot}]'
+            source = ['data = []', f'state = {state}', f'for n in range({params["count"]}):',
                       '    data.append(state & 1)', f'    feedback = (state ^ (state >> {tap})) & 1',
                       f'    state = (state >> 1) | (feedback << {params["degree"] - 1})']
+            if pn_slot is not None:
+                source.append(f'states[{pn_slot}] = state')
         return source + ['reference.extend(data)', trace, 'data = reference']
     if kind == 'repeat_encode':
         return [f'data = [bit for bit in data for _ in range({params["factor"]})]', trace]
@@ -194,6 +198,9 @@ def _source(blocks, plan, formats, board, language, experiment, role=None):
     if cpp and esp:
         files['main/esp_console.hpp'] = (TEMPLATES / 'esp_console.hpp.in').read_text(encoding='utf-8')
     kinds = {b['kind'] for b in blocks}
+    bridge = next((b for b in blocks if b['kind']=='uart_link'), None)
+    cfg = bridge['params'] if bridge and batch.enabled(bridge['params']) else None
+    pn_sources = [b for b in blocks if b['kind']=='pn_bits']
     helpers = ''
     if cpp and (role or esp and 'uart_loopback' in kinds):
         driver = 'esp_uart.hpp.in' if esp else 'pico_uart.hpp.in'
@@ -206,6 +213,14 @@ def _source(blocks, plan, formats, board, language, experiment, role=None):
             if helper == 'link':
                 common, sender, receiver = code.split('@DIRECTION@\n')
                 code = common + (sender if role == 'tx' else receiver).rstrip()
+                if cfg:
+                    protocol = (TEMPLATES / ('batch' + extension)).read_text(encoding='utf-8')
+                    shared, tx_loop, rx_loop = protocol.split('@DIRECTION@\n')
+                    code = common + shared + (tx_loop if role == 'tx' else rx_loop)
+                    if not cpp:
+                        code = code.replace('timeout=timeout_ms)', 'rxbuf=2048, timeout=timeout_ms)')
+                    else:
+                        files[Path(entry).with_name('batch_clock.hpp').as_posix()] = (TEMPLATES / 'batch_clock.hpp.in').read_text(encoding='utf-8')
             helpers += code + '\n\n'
     if cpp:
         valid_nonce = ('valid && std::strlen(nonce) >= 4 && std::strspn(nonce, "0123456789abcdefABCDEF") == std::strlen(nonce)'
@@ -221,6 +236,17 @@ def _source(blocks, plan, formats, board, language, experiment, role=None):
                      'MAIN_RETURN': 'return' if esp else 'return 0', 'UART': '1' if esp else '0',
                      'TX': '17' if esp else '0', 'RX': '18' if esp else '1',
                      'WIRE_PINS': 'GPIO17 to GPIO18' if esp else 'GP0 to GP1'}
+    substitutions['RUN_DECL'] = ('static void run_experiment(const char *nonce) {\n    Samples data;\n    Samples reference;'
+                                 if cpp else 'def run_experiment(nonce):')
+    if cfg:
+        coded = next(r['count'] for b,r in zip(blocks,plan) if b['kind']=='uart_link')
+        substitutions.update({key.upper():str(value) for key,value in cfg.items()})
+        substitutions.update(BIT_COUNT=str(coded), BRIDGE=bridge['id'],
+                             PN_STATES=', '.join(str(b['params']['initial']) for b in pn_sources),
+                             READ_MS=str(batch.read_ms(cfg, coded)), IDLE_MS=str(batch.idle_ms(cfg, coded)),
+                             RUN_DECL=('static void frame_blocks(const char *nonce, unsigned index, Samples &data, '
+                                       'Samples &reference, std::vector<unsigned> &states) {' if cpp else
+                                       'def frame_blocks(nonce, index, data, states):'))
     for key, value in substitutions.items():
         template = template.replace('@'+key+'@', value)
     prefix, suffix = template.split('@PROGRAM@\n')
@@ -230,11 +256,17 @@ def _source(blocks, plan, formats, board, language, experiment, role=None):
     source_map = {}
     for block, row in zip(blocks, plan, strict=True):
         start = len(lines) + 1
-        if role and block['kind'] in ('uart_link', 'sink'):
+        if cfg and block['kind'] in ('uart_link', 'sink'):
+            body = [f'trace(nonce, "{block["id"]}", data)' + (';' if cpp else '')]
+        elif role and block['kind'] in ('uart_link', 'sink'):
             body = _link_block(block, row['count'], language, role)
         else:
             emitter = _cpp_block if cpp else _python_block
-            body = emitter(block, row['count'], formats[block['id']])
+            slot = pn_sources.index(block) if cfg and block['kind']=='pn_bits' else None
+            body = emitter(block, row['count'], formats[block['id']], slot)
+        if cfg:
+            guard = 'if (index == 0) ' if cpp else 'if index == 0: '
+            body = [guard+s if s.startswith(('trace(', 'send(')) else s for s in body]
         if cpp:
             lines.append(f'    {{ // {block["kind"]} [{block["id"]}]')
             lines.extend('        ' + s for s in body)
@@ -243,11 +275,19 @@ def _source(blocks, plan, formats, board, language, experiment, role=None):
             lines.append(f'    # {block["kind"]} [{block["id"]}]')
             lines.extend('    ' + s for s in body)
         source_map[block['id']] = {'file': entry, 'start': start, 'end': len(lines)}
+    if cfg:
+        if not cpp:
+            lines.append('    return reference, data')
+        marker = next(i for i,s in enumerate(lines,1) if s.strip() in
+                      (f'// uart_link [{bridge["id"]}]', f'# uart_link [{bridge["id"]}]'))
+        source_map[bridge['id']].update(start=marker, end=marker+4)
     files[entry] = '\n'.join(lines) + '\n' + suffix
     if cpp and esp:
         files['CMakeLists.txt'] = ('cmake_minimum_required(VERSION 3.16)\nset(IDF_TARGET esp32s3)\n'
                                    'set(COMPONENTS main)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nproject(randomsign_board)\n')
         files['main/CMakeLists.txt'] = 'idf_component_register(SRCS "main.cpp" INCLUDE_DIRS "." REQUIRES esp_driver_uart esp_driver_gpio vfs)\n'
+        if cfg:
+            files['main/CMakeLists.txt'] = files['main/CMakeLists.txt'].replace('vfs)', 'vfs esp_timer)')
         files['sdkconfig.defaults'] = 'CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y\nCONFIG_ESP_CONSOLE_UART_DEFAULT=y\nCONFIG_ESP_MAIN_TASK_STACK_SIZE=8192\n'
     elif cpp:
         cmake = (TEMPLATES / 'CMakeLists.txt.in').read_text(encoding='utf-8')
@@ -329,6 +369,8 @@ def generate(document, language, board, targets=None):
             raise BoardCodeError('请选择两个端点的板型与语言。')
         ep = _project(blocks[section], compiled['plan'][section], formats, choice['board'], choice['language'], 'link', role)
         ep['role'] = role
+        if 'batch' in result['uart']:
+            ep['batch_config'] = blocks[split]['params']
         ep['steps'] = steps[section]
         ep['expected'] = {'nodes': {s['id']: nodes[s['id']] for s in ep['steps']},
                           'syndromes': {k: v for k, v in syndromes.items() if k in ep['source_map']}}
@@ -336,7 +378,12 @@ def generate(document, language, board, targets=None):
         files.update({role+'/'+name: contents for name, contents in ep['files'].items()})
         ranges.update({k: {**span, 'file': role+'/'+span['file']} for k, span in ep['source_map'].items()})
     key = hashlib.sha256(''.join(ep['artifact_id'] for ep in endpoints.values()).encode()).hexdigest()
-    return {**common, 'experiment': 'link', 'endpoints': endpoints, 'files': files, 'source_map': ranges,
+    extra = {}
+    if 'batch' in result['uart']:
+        cfg = blocks[split]['params']
+        extra = {'batch_config':cfg, 'batch_reference':result['uart']['batch']}
+        common['expected']['metrics'] = result['uart']['batch']['metrics']
+    return {**common, **extra, 'experiment': 'link', 'endpoints': endpoints, 'files': files, 'source_map': ranges,
             'entry_file': 'tx/'+endpoints['tx']['entry_file'], 'artifact_id': key,
             'frame': result['uart']['frame'], 'bridge': blocks[split]['id']}
 

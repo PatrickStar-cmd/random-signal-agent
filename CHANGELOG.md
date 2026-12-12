@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.3 双板连续传输与自动重传实验 2026-12-12
+
+- 🔁 板间 UART 支持连续 1 至 100 帧、连续 PN 信源、按指定帧与发送次数注错，以及通过反向 UART 回送 ACK 的停等重传。
+- 📊 新增百帧直发与停等对照示例、逐帧时间线和 CSV，可比较首次交付率、最终交付率、有效吞吐率和已交付比特的 BER。
+- 🔌 收发端独立选择 Pico、Pico W 或 ESP32-S3，以及 C++ 或 MicroPython。实体板接线与烧录验收待完成。[实验指南](工程文件/代码/docs/communications-v053.md)
+
 ## v0.5.2 ESP32 接入与双板 UART 收发实验 2026-11-23
 
 - 增加 ESP32-S3-DevKitC-1-N8 目标，支持 ESP-IDF C++ 固件与 MicroPython 工程。

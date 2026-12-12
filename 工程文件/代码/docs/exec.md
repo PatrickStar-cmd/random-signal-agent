@@ -1,5 +1,7 @@
 # 代码执行与日志阅读
 
+运行 `.venv/Scripts/python -m unittest discover -s scripts -p test_communication_board_batch.py` 可在 Windows 验证百帧传输、丢弃 ACK 和重传耗尽。Linux 使用 `.venv/bin/python`。在开发板面板载入百帧示例后，点击帧号查看事件或导出 CSV。[参数与步骤](communications-v053.md)
+
 以下命令均在包含 `server.py` 的“代码”目录执行，先激活 Python 3.12–3.14 虚拟环境。
 
 在通信实验室中载入双板示例，在两个端点分别选择板型与语言，导出或部署对应程序。ESP32-S3 的 C++ 后端使用已激活的 ESP-IDF 环境。[双板操作与接线](communications-v052.md)

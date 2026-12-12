@@ -5,6 +5,51 @@ from src import communication_runtime as runtime
 
 
 def reference_run(compiled, source, texts, source_count):
+    from src import communication_board_batch as batch
+    from src.communication_codecs import pn
+
+    first = _single_frame(compiled, source, texts, source_count)
+    blocks = compiled['program']['blocks']
+    cfg = next((b['params'] for b in blocks if b['kind'] == 'uart_link'), {})
+    if not batch.enabled(cfg):
+        return first
+    sources = blocks[:source_count]
+    lengths = [r['count'] for r in compiled['plan'][:source_count]]
+    streams = [pn(n*cfg['frames'], b['params']['degree'], b['params']['initial']).reshape(-1, n)
+               if b['kind']=='pn_bits' else None for b, n in zip(sources, lengths)]
+    fixed = np.split(source, np.cumsum(lengths)[:-1])
+    displayed = None
+    def frames():
+        nonlocal displayed
+        for i in range(cfg['frames']):
+            observer = runtime.CURRENT.get()
+            if observer is not None:
+                observer.check()
+            bits = np.concatenate([stream[i] if stream is not None else part for stream, part in zip(streams, fixed)])
+            if i and any(s is not None for s in streams):
+                with runtime.execution(None):
+                    result = _single_frame(compiled, bits, texts, source_count)
+            else:
+                result = first
+            coded = np.unpackbits(np.array(result['uart']['packed_bytes'], dtype=np.uint8), count=result['uart']['valid_bits'])
+            if displayed is None and not all(cfg['fault'] in (1,2) and batch.fault_at(cfg,i,a)
+                                                for a in range(1, 2 + cfg['arq']*cfg['retries'])):
+                displayed = (i+1, result)
+            yield bits, coded, result['sink']['values']
+    data = batch.simulate(cfg, '0000', frames())
+    metrics = data['metrics']
+    result = dict(displayed[1] if displayed else first)
+    result['metrics'] = {**result['metrics'], **metrics, 'bit_count':metrics['compared_bits']}
+    result['uart'] = {**result['uart'], 'batch':data, 'display_frame':displayed[0] if displayed else None}
+    result['uart']['frame'] = batch.sample_frame(data['frames'][0], first['uart']['valid_bits'])
+    if not displayed:
+        result['sink'] = {**result['sink'], 'values':[], 'reference':[], 'count':0, 'plot_count':0}
+        result['channel'] = {**result['channel'], 'i':[], 'q':[], 'count':0, 'plot_count':0}
+        result['text'] = None
+    return result
+
+
+def _single_frame(compiled, source, texts, source_count):
     from src.communications import CONFIG, decode_hamming_frame, flip_hamming_bit, hamming_encode
 
     program = compiled['program']

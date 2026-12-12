@@ -207,3 +207,33 @@ test('dual deployment binds each build to its own role and compares the reported
   f.field('rxDevice').value='P';f.field('rxDevice').onchange();await f.generate();
   assert.equal(f.field('Measure').disabled,true);
 });
+
+test('batch timeline selects the logical frame, exports its events and clears on edits', async()=>{
+  const f=fixture(), ep={source_map:{},files:{}}, base=f.sample('pico','cpp');
+  f.state.program.blocks.splice(1,0,{id:'link',kind:'uart_link'});
+  const option={disabled:false};
+  f.field('BatchSource').querySelector=()=>option;
+  const frame={index:1,sequence:65535,attempts:2,delivered:true,confirmed:true,
+    delivery_attempt:1,source_hex:'80',sink_hex:'80',events:[
+      {role:'rx',attempt:1,event:'drop_ack',ms:1},{role:'tx',attempt:1,event:'timeout',ms:51},
+      {role:'rx',attempt:2,event:'duplicate',ms:53},{role:'tx',attempt:2,event:'acked',ms:54}]};
+  const second={...frame,index:2,sequence:0,attempts:1,events:[]};
+  const batch={frames:[frame,second],metrics:{first_success_rate:1,delivery_rate:1,received_frames:2,
+    expected_frames:2,attempts:3,retransmissions:1,duplicates:1,crc_errors:0,confirmed_frames:2,
+    exhausted_frames:0,ber:0,bit_errors:0,compared_bits:2,goodput_bps:30}};
+  f.setResponse(async()=>({...base,experiment:'link',batch_config:{arq:1},batch_reference:batch,endpoints:{tx:ep,rx:ep}}));
+  await f.generate();
+  assert.equal(f.field('Batch').hidden,false);assert.equal(option.disabled,true);
+  assert.match(f.field('BatchMetrics').innerHTML,/参考有效吞吐率/);
+  assert.match(f.field('BatchEvents').innerHTML,/识别重复帧/);
+  f.field('BatchGrid').onclick({target:{closest:()=>({dataset:{batchIndex:'1'}})}});
+  assert.match(f.field('BatchSelected').textContent,/第 2 帧  序号 0/);
+  let csv;
+  f.core.download=(name,data)=>{csv=data;};
+  f.field('BatchCsv').onclick();
+  assert.equal(csv.charCodeAt(0),65279);
+  assert.equal(csv.trimEnd().split('\r\n').length,3);
+  assert.match(csv,/电脑参考,1,65535,2,1,1,1,80,80,.+drop_ack/);
+  f.state.program.blocks[1].params={arq:0};f.ui.invalidate();
+  assert.equal(f.field('Batch').hidden,true);
+});

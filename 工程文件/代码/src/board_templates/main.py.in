@@ -28,7 +28,7 @@ def finish(nonce, received, reference, data):
 
 @SINGLE_ONLY@
 @UART_HELPER@
-def run_experiment(nonce):
+@RUN_DECL@
     reference = []
 @PROGRAM@
 

@@ -310,10 +310,11 @@ def _finish(generated, nodes, syndromes, frame):
         'nodes': nodes, 'syndromes': syndromes, 'matches_reference': matches}
 
 
-def _records(serial_port, nonce):
-    deadline = time.monotonic() + 20
+def _records(serial_port, nonce, seconds=20, cancel=None):
+    session_deadline = time.monotonic() + seconds
+    deadline = min(time.monotonic() + 20, session_deadline)
     pending = bytearray()
-    while time.monotonic() < deadline:
+    while time.monotonic() < deadline and not (cancel and cancel.is_set()):
         pending.extend(serial_port.read(min(8192, max(1, serial_port.in_waiting))))
         while b'\n' in pending:
             end = pending.index(b'\n') + 1
@@ -326,6 +327,7 @@ def _records(serial_port, nonce):
             frame = json.loads(line[6:])
             if not isinstance(frame, dict) or frame.get('nonce') != nonce:
                 continue
+            deadline = session_deadline
             yield frame
         if len(pending) > MAX_RECORD_BYTES:
             raise ValueError('设备回传行过长。')

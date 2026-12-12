@@ -206,7 +206,7 @@
   };
   byId('cmRun').onclick=async()=>{
     if(busy||!compiled)return;busy=true;result=null;showResult();buttons();const rev=revision,built=compiled;status('Run：正在生成信源、传输并译码…');
-    try{const received=studio?await studio.runJob('run',{program:built.program,token:built.token}):await api('run',{program:built.program,token:built.token});if(rev!==revision)return;result=received;showResult();status(result.transport==='iq'?`Run 完成：已回放 ${result.advanced.iq.samples} 个复采样，恢复 ${result.sink.count} 个比特。`:result.transport==='analog'?`Run 完成：${result.analog.scheme} 恢复 ${result.sink.count} 个模拟样本，RMSE ${result.metrics.rmse.toPrecision(4)}。`:`Run 完成：信宿收到 ${result.sink.count} ${result.sink.kind==='analog'?'个样本':'个比特'}，错误比特 ${result.metrics.bit_errors} / ${result.metrics.bit_count}。`)}
+    try{const received=studio?await studio.runJob('run',{program:built.program,token:built.token}):await api('run',{program:built.program,token:built.token});if(rev!==revision)return;result=received;showResult();status(result.uart?.batch?`Run 完成，交付 ${result.metrics.received_frames} / ${result.metrics.expected_frames} 帧，重传 ${result.metrics.retransmissions} 次，比较 ${result.metrics.compared_bits} 位。`:result.transport==='iq'?`Run 完成：已回放 ${result.advanced.iq.samples} 个复采样，恢复 ${result.sink.count} 个比特。`:result.transport==='analog'?`Run 完成：${result.analog.scheme} 恢复 ${result.sink.count} 个模拟样本，RMSE ${result.metrics.rmse.toPrecision(4)}。`:`Run 完成：信宿收到 ${result.sink.count} ${result.sink.kind==='analog'?'个样本':'个比特'}，错误比特 ${result.metrics.bit_errors} / ${result.metrics.bit_count}。`)}
     catch(error){status(error.message,true)}finally{busy=false;buttons()}
   };
   function download(name,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -266,6 +266,11 @@
     if(!result){byId('cmDetails').textContent='';return}
     const m=result.metrics;
     if(result.transport==='uart'){
+      if(result.uart.batch){
+        byId('cmDetails').textContent='双板连续收发电脑参考  交付 '+m.received_frames+' / '+m.expected_frames+
+          ' 帧  重传 '+m.retransmissions+' 次。打开开发板可查看逐帧时间线和 CSV。';
+        return;
+      }
       byId('cmDetails').textContent='电脑 UART 字节回环  '+result.uart.baudrate+' Baud  '+result.uart.valid_bits+' 个有效编码比特打包为 '+result.uart.packed_bytes.length+' 字节。开发板面板可运行引脚实测。';return;
     }
     if(result.transport==='iq'){byId('cmDetails').textContent=`I/Q 录波：${result.advanced.iq.name}   ${result.advanced.iq.samples} 点   ${result.advanced.sample_rate} Hz   恢复 ${result.sink.count} 个比特`;return;}
@@ -284,14 +289,16 @@
   }
   function showResult(){
     studio?.onResult(result);
-    byId('cmNoSignal').hidden=!!result;byId('cmSignalLed').classList.toggle('on',!!result);byId('cmSignalStatus').textContent=result?'信号已抵达':'无信号';byId('cmLegend').hidden=!result;
+    const arrived = !!result && (!result.uart?.batch || result.metrics.received_frames > 0);
+    byId('cmNoSignal').hidden=arrived;byId('cmSignalLed').classList.toggle('on',arrived);byId('cmSignalStatus').textContent=arrived?'信号已抵达':result?'本批交付 0 帧':'无信号';byId('cmLegend').hidden=!arrived;
+    byId('cmBoardTimelineLink').hidden=!result?.uart?.batch;
     byId('cmTextResult').hidden=!result?.text;byId('cmReceivedText').textContent=result?.text?.received||'';
     const m=result?.metrics,analog=result?.sink.kind==='analog',direct=result?.transport==='analog',wave=result?.analog||result?.baseband||result?.advanced;
     const uart=result?.transport==='uart';
     const rows=uart?[
-      ['译码后误码率',(100*m.ber).toFixed(3)+'%',m.bit_errors+' / '+m.bit_count+' bit'],
+      ['译码后误码率',m.ber==null?'无可比较位':(100*m.ber).toFixed(3)+'%',m.bit_errors+' / '+m.bit_count+' bit'],
       ['有效编码比特',String(m.coded_bit_count),'按有效长度拆包'],
-      ['串口速率',result.uart.baudrate+' Baud','电脑参考回环'],
+      ['串口速率',result.uart.baudrate+' Baud',result.uart.batch?'双板连续收发参考':'电脑参考回环'],
       ['收到帧数',m.received_frames+' / '+m.expected_frames,'丢帧 '+m.lost_frames]
     ]:result?.transport==='iq'?[['录波采样数',String(result.advanced.iq.samples),'完整复数 I/Q 采样'],['接收比特数',String(result.sink.count),result.advanced.scheme],['采样率',result.advanced.sample_rate+' Hz','录波元数据'],['接收功率',m.rx_power.toPrecision(4),'判决前平均复功率']]:direct?[
       ['信宿 RMSE',m.rmse.toPrecision(4),'相对原始模拟信源'],
@@ -304,6 +311,8 @@
     byId('cmStageLabel').hidden=!result?.advanced?.stages.length;
     byId('cmStage').innerHTML='<option value="">选择处理积木…</option>'+(result?.advanced?.stages||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
     byId('cmSinkCaption').textContent=result?`${analog?'接收模拟波形':'接收比特序列'}   显示前 ${result.sink.plot_count} / ${result.sink.count} ${analog?'点':'位'}`:'信宿等待接收';
+    if (result?.uart?.batch) byId('cmSinkCaption').textContent = arrived
+      ? '第 '+result.uart.display_frame+' 帧  '+byId('cmSinkCaption').textContent : '本批交付 0 帧';
     byId('cmWindow').hidden=!result||result.sink.count<=result.sink.plot_count;byId('cmOffset').max=result?Math.max(0,result.sink.count-result.sink.plot_count):0;byId('cmOffset').value=0;
     byId('cmLegend').querySelector('span:last-child').hidden=!!analog;
     byId('cmAnalogWarnings').hidden=!wave||!wave.warnings.length;

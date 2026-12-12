@@ -36,6 +36,9 @@ def _export_files(generated):
         guide = '用跳线连接本板 TX 与 RX。USB 用于部署与回读。'
     else:
         guide = '在板内计算符号，USB 回传各积木输出。'
+    if 'batch_config' in generated:
+        metadata['batch_config'] = generated['batch_config']
+        guide += ' 单次 RUN 连续收发整批 DATA。等待确认模式还需接收端 TX 接发送端 RX，ACK 通过板间 UART 回传。'
     files['experiment.json'] = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
     files['README.txt'] = '\n'.join([f"RandomSign  {generated['board']}  {generated['language']}  {role or generated['experiment']}",
                                     setup, pins, guide, '手动运行命令', f"RUN {generated['artifact_id']} 0001", ''])
@@ -46,7 +49,7 @@ def source_zip(generated):
     if 'endpoints' in generated:
         files = {role+'/'+name: content for role, ep in generated['endpoints'].items()
                  for name, content in _export_files(ep).items()}
-        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge')},
+        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference') if k in generated},
                                               ensure_ascii=False, indent=2) + '\n'
         files['README.txt'] = '分别打开 tx 和 rx 目录。按两端 README 接线，在工作台点击运行双板实验。\n'
         label = 'dual-uart'

@@ -1,0 +1,184 @@
+from time import ticks_ms, ticks_diff, sleep_ms
+from binascii import hexlify
+
+FRAMES = @FRAMES@
+INTERVAL = @INTERVAL_MS@
+WAIT_ACK = @ARQ@
+RETRIES = @RETRIES@
+TIMEOUT = @TIMEOUT_MS@
+BIT_COUNT = @BIT_COUNT@
+MAX_RAW = 13 + (BIT_COUNT + 7) // 8
+
+
+def fault(index, attempt):
+    delta = index - @FAULT_FIRST@ + 1
+    period = @FAULT_EVERY@
+    if delta >= 0 and (delta == 0 or period and delta % period == 0) and @FAULT_ATTEMPT@ in (0, attempt):
+        return @FAULT@
+    return 0
+
+
+def packed(bits):
+    data = bytearray((len(bits)+7)//8)
+    for i, bit in enumerate(bits):
+        data[i//8] |= bit << (7-i%8)
+    return data
+
+
+def packet(kind, tag, seq, attempt, bits):
+    raw = bytearray(b'RS\x02')
+    raw.append(kind)
+    raw.extend(tag.to_bytes(2, 'big'))
+    raw.extend(seq.to_bytes(2, 'big'))
+    raw.append(attempt)
+    raw.extend(len(bits).to_bytes(2, 'big'))
+    raw.extend(packed(bits))
+    raw.extend(crc16(raw).to_bytes(2, 'big'))
+    return raw
+
+
+def write_packet(port, raw):
+    wire = bytearray(b'\x7e')
+    for v in raw:
+        if v in (125, 126):
+            wire.append(125)
+            v ^= 32
+        wire.append(v)
+    wire.append(126)
+    if port.write(wire) != len(wire):
+        raise OSError('UART write')
+    port.flush()
+
+
+def read_packet(port, timeout, finish_ms=0):
+    start = ticks_ms()
+    raw = bytearray()
+    started = escaped = False
+    while ticks_diff(ticks_ms(), start) < timeout:
+        part = port.read(1)
+        if not part:
+            continue
+        v = part[0]
+        if v == 126:
+            if started and raw and not escaped:
+                return raw
+            raw = bytearray()
+            started, escaped = True, False
+        elif started:
+            if not raw and not escaped and finish_ms:
+                start, timeout = ticks_ms(), finish_ms
+            if escaped:
+                raw.append(v ^ 32)
+                escaped = False
+            elif v == 125:
+                escaped = True
+            else:
+                raw.append(v)
+            if len(raw) > MAX_RAW:
+                started = False
+    return None
+
+
+def word(raw, pos):
+    return raw[pos] << 8 | raw[pos+1]
+
+
+def header(raw, kind, tag, count):
+    return (raw is not None and len(raw) == 13 + (count+7)//8 and
+            raw[:3] == b'RS\x02' and raw[3] == kind and word(raw,4) == tag and word(raw,9) == count)
+
+
+def valid_crc(raw):
+    return crc16(raw[:-2]) == word(raw, len(raw)-2)
+
+
+def log_event(nonce, start, seq, attempt, kind, raw=b''):
+    send({'type':'batch', 'nonce':nonce, 'seq':seq, 'attempt':attempt, 'event':kind,
+          'ms':ticks_diff(ticks_ms(),start), 'data':hexlify(raw).decode()})
+
+
+@DIRECTION@
+def run_experiment(nonce):
+    # uart_link [@BRIDGE@]
+    port = open_link(@BAUDRATE@, 1)
+    start = ticks_ms()
+    base = int(nonce[-4:], 16)
+    tag = crc16(nonce.encode())
+    states = [@PN_STATES@]
+    for index in range(FRAMES):
+        if index:
+            sleep_ms(INTERVAL)
+        seq = (base + index) & 65535
+        source, bits = frame_blocks(nonce, index, [], states)
+        log_event(nonce, start, seq, 0, 'source', packed(source))
+        for attempt in range(1, 2 + WAIT_ACK * RETRIES):
+            damage = fault(index, attempt)
+            raw = packet(68, tag, seq, attempt, bits)
+            if damage == 1:
+                bit = @FAULT_BIT@ - 1
+                raw[11 + bit//8] ^= 1 << (7-bit%8)
+            if damage == 2:
+                log_event(nonce, start, seq, attempt, 'drop_data')
+            else:
+                write_packet(port, raw)
+                log_event(nonce, start, seq, attempt, 'flip' if damage == 1 else 'send', raw)
+            if not WAIT_ACK:
+                break
+            wait = ticks_ms()
+            ack = None
+            while ticks_diff(ticks_ms(), wait) < TIMEOUT:
+                ack = read_packet(port, TIMEOUT - ticks_diff(ticks_ms(), wait))
+                if header(ack, 65, tag, 0) and word(ack,6) == seq and ack[8] == attempt and valid_crc(ack):
+                    log_event(nonce, start, seq, attempt, 'acked', ack)
+                    break
+            else:
+                log_event(nonce, start, seq, attempt, 'timeout')
+                if attempt == RETRIES + 1:
+                    log_event(nonce, start, seq, attempt, 'exhausted')
+                continue
+            break
+    elapsed = ticks_diff(ticks_ms(), start)
+    write_packet(port, packet(69, tag, base, 0, []))
+    send({'type':'duration', 'nonce':nonce, 'ms':elapsed})
+    endpoint_event(nonce, 'done', 'ok')
+
+
+@DIRECTION@
+def run_experiment(nonce):
+    # uart_link [@BRIDGE@]
+    port = open_link(@BAUDRATE@, 1)
+    base = int(nonce[-4:], 16)
+    tag = crc16(nonce.encode())
+    start = ticks_ms()
+    last = -1
+    endpoint_event(nonce, 'ready', 'ready')
+    active = ticks_ms()
+    while ticks_diff(ticks_ms(), active) < @IDLE_MS@:
+        raw = read_packet(port, @READ_MS@, @READ_MS@)
+        if header(raw, 69, tag, 0) and word(raw,6) == base and raw[8] == 0 and valid_crc(raw):
+            endpoint_event(nonce, 'done', 'ok')
+            return
+        if not header(raw, 68, tag, BIT_COUNT):
+            continue
+        seq, attempt = word(raw,6), raw[8]
+        index = (seq-base) & 65535
+        if index >= FRAMES or not 1 <= attempt <= 1+WAIT_ACK*RETRIES:
+            continue
+        active = ticks_ms()
+        if not valid_crc(raw):
+            log_event(nonce, start, seq, attempt, 'crc_error', raw)
+            continue
+        omit_ack = fault(index, attempt) == 3
+        if WAIT_ACK and not omit_ack:
+            write_packet(port, packet(65, tag, seq, attempt, []))
+        log_event(nonce, start, seq, attempt, 'received', raw)
+        if index > last:
+            last = index
+            bits = [(raw[11+i//8] >> (7-i%8)) & 1 for i in range(BIT_COUNT)]
+            _, sink = frame_blocks(nonce, index, bits, [])
+            log_event(nonce, start, seq, attempt, 'deliver', packed(sink))
+        else:
+            log_event(nonce, start, seq, attempt, 'duplicate')
+        if WAIT_ACK:
+            log_event(nonce, start, seq, attempt, 'drop_ack' if omit_ack else 'ack_sent')
+    endpoint_event(nonce, 'done', 'idle')

@@ -1,0 +1,13 @@
+#pragma once
+#ifdef ESP_PLATFORM
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+static uint32_t clock_ms() { return uint32_t(esp_timer_get_time() / 1000); }
+static void pause_ms(unsigned ms) { if (ms) vTaskDelay((ms + portTICK_PERIOD_MS - 1) / portTICK_PERIOD_MS); }
+static void drain_uart() { ESP_ERROR_CHECK(uart_wait_tx_done(UART_NUM_1, portMAX_DELAY)); }
+#else
+static uint32_t clock_ms() { return uint32_t(time_us_64() / 1000); }
+static void pause_ms(unsigned ms) { sleep_ms(ms); }
+static void drain_uart() { uart_tx_wait_blocking(uart0); }
+#endif

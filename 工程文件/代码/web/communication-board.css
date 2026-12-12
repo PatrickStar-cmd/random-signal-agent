@@ -60,3 +60,12 @@
 .cm-board-endpoint .cm-board-fields{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);margin-bottom:6px}
 .cm-board-frame{padding:8px 10px;border:2px solid #b7d5dd;border-radius:9px;background:#edf7f8;color:#294b63;overflow-wrap:anywhere;font-size:12px}
 .cm-board-frame p{margin:3px 0}
+.cm-board-batch{margin:12px 0;padding:10px;border:2px solid #a5c9d5;border-radius:10px;background:#f1f8fa;color:#244d63}
+.cm-board-batch h4,.cm-board-batch p{margin:4px 0 8px}
+.cm-batch-frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;max-height:156px;overflow:auto;padding:3px}
+.cm-batch-frames button{min-height:28px;padding:2px;border:2px solid #7caeb0;border-radius:6px;background:#e5f4f0;color:#215758;font-variant-numeric:tabular-nums}
+.cm-batch-frames .retried{background:#fff2dc;border-color:#c5944d;color:#674611}
+.cm-batch-frames .lost{background:#fce9e6;border-color:#c68582;color:#743a37}
+.cm-batch-frames button[aria-pressed=true]{outline:2px solid #254c74;outline-offset:-1px;font-weight:800}
+.cm-board-batch ol{margin:0;padding-left:24px;overflow-wrap:anywhere;font-size:12px}
+.cm-board-batch li{padding:3px 0}.cm-board-batch li span,.cm-board-batch li small{color:#3c6076}
