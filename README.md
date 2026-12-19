@@ -20,7 +20,7 @@
 
 🎓 面向 **UESTC 随机信号与通信原理课程**，支持本地计算、固定种子复现，以及可选的模型辅助对话。
 
-[🌐 实验预览](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 下载 v0.5.6](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.6)   [📘 安装指南](RELEASE.md)
+[🌐 实验预览](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 下载 v0.6.0](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.6.0)   [📘 安装指南](RELEASE.md)
 
 ## 🧭 快速导航
 
@@ -40,7 +40,7 @@
 | 功能 | 可以完成的实验 |
 | --- | --- |
 | 🐳 可爱海洋界面 | 海蓝/薰衣草紫渐变、AI 立体鲸鱼插画，桌面/平板/手机自适应。 |
-| 📡 通信实验室（v0.5.6） | 249 个可添加积木、165 个示例、4 类实验工具和 12 个课程；Scratch 拼接、完整图实验、基线复跑与成果交付。 |
+| 📡 通信实验室（v0.6.0） | 249 个可添加积木、165 个示例、4 类实验工具和 12 个课程；Scratch 拼接、完整图实验、基线复跑与成果交付。 |
 | 🔑 模型 API 配置 | 在页面选择服务与模型、填写 Key、测试并应用；可按会话记住配置。已包含在 v0.4.12 部署包中。 |
 | 📄 PDF 分析报告（v0.4.12） | 填写标题、作者与目的，预览后导出中文简版或标准版，包含矢量图表、真实指标和复现信息。 |
 | 🩺 信号诊断实验室 | STFT 时频图联动异常区间，六类可复现故障注入、盲测揭晓评分，以及保留原始观测的验证实验。 |
@@ -75,6 +75,7 @@
 | 🔄 收转换器 | 线路译码、解交织、解扰、CRC 校验、重复码/Hamming 纠错、硬/软 Viterbi、Turbo BCJR、LDPC 迭代，以及 PCM/压扩/DPCM/增量重构。Huffman/ADPCM/BCH/RS 译码、组包；码捕获、解扩、RAKE、SC/MRC、Alamouti、MIMO ZF/MMSE、ZF-SIC/MMSE-SIC、周期导频跟踪、MIMO-OFDM、OFDMA 分用户恢复与 FHSS 解跳；MUSIC 测角、自动 MVDR、连续帧重组和 OFDM 测距测速。 |
 | 📺 信宿 | 显示接收比特、文本与模拟波形，支持叠加原始信源、标记错误位和浏览完整接收序列。音频播放、图像重建与 PSNR、文件下载和 SHA256 核验。 |
 
+- 🐳 **v0.6.0 通信实验智能体与多通道虚拟仪器** 用中文搭建收发链路，预览后应用到 Scratch 画布。逐级定位差错，比较三种调制，按 BER 约束优化吞吐率并独立复验。八台虚拟仪器共用最多四路信号。[实验指南](工程文件/代码/docs/communications-v060.md)   [工程与数据样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)
 - 🛠️ **v0.5.6 板端独立运行与实验工作台升级** 用按键、上电或定时启动实验，断开电脑后由开发板收发。工作台支持源码联动、双板部署、波形触发、无线配对、A/B 对比和实验报告。共 49 类板端积木（含信宿）、43 个板端示例。[十个新实验与接线说明](工程文件/代码/docs/communications-v056.md)
 - 📡 **v0.5.5 波形收发与多平台通信实验** 新增 10 个示例。用 PWM 与 ADC 传输 I/Q，比较符号同步、载波恢复和均衡效果。选择 Wi-Fi、BLE 或无线透传，连接 STM32 Nucleo F446RE 和 Arduino Nano ESP32 做跨平台串口实验。[实验指南](工程文件/代码/docs/communications-v055.md)
 - 🌊 **v0.5.4 双板数字基带** 选择 12 个在线示例，用两块开发板传输比特或 I/Q，在线调参，查看星座、逐帧纠错和重传过程。扫描信噪比或量化精度，导出曲线数据与回放记录。[在线实验指南](工程文件/代码/docs/communications-v054.md)
@@ -193,7 +194,7 @@ Agent 采集与分析 → 保存实验快照 → 查看故障诊断 → 打开�
 
 ### 1. 获取项目
 
-下载并解压 v0.5.6 的[部署 ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.6/random-signal-agent-v0.5.6-deploy.zip)，在解压目录中的 `工程文件/代码` 打开终端。
+下载并解压 v0.6.0 的[部署 ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-deploy.zip)，在解压目录中的 `工程文件/代码` 打开终端。
 
 也可以克隆仓库：
 
@@ -415,7 +416,7 @@ Diting brings Random Signals and Communication Principles experiments into one o
 
 🎓 Built for **UESTC Random Signals and Communication Principles coursework**, with local computation, seeded reproduction and optional model-assisted dialogue.
 
-[🌐 Experiment preview](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 Download v0.5.6](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.6)   [📘 Installation guide](RELEASE.md)
+[🌐 Experiment preview](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 Download v0.6.0](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.6.0)   [📘 Installation guide](RELEASE.md)
 
 ## 🧭 Explore
 
@@ -435,7 +436,7 @@ Diting brings Random Signals and Communication Principles experiments into one o
 | Capability | What you can do |
 | --- | --- |
 | 🐳 Ocean UI | Layered ocean/lilac gradients and AI-generated 3D whale art for desktop, tablet and mobile. |
-| 📡 Communication lab (v0.5.6) | 249 addable blocks, 165 presets, 4 experiment tools and 12 courses: Scratch-style assembly, whole-graph experiments, baseline replay and verified bundles. |
+| 📡 Communication lab (v0.6.0) | 249 addable blocks, 165 presets, 4 experiment tools and 12 courses: Scratch-style assembly, whole-graph experiments, baseline replay and verified bundles. |
 | 🔑 Model API setup | Choose a provider/model, enter a key and test/apply in the UI; optional per-session persistence. |
 | 📄 PDF analysis reports (v0.4.12) | Preview and export Chinese brief/standard reports with vector plots, measured metrics, optional diagnosis and reproduction details. |
 | 🩺 Diagnostic laboratory | Linked STFT and event timeline, six seeded fault types, blind challenge evaluation, and reversible evidence-based processing trials. |
@@ -470,6 +471,7 @@ Drag in blocks, edit their parameters, click **🔨 Build** to check the pipelin
 | 🔄 Receive converters | Line decoding, deinterleaving, descrambling, CRC checks, repetition/Hamming correction, hard/soft Viterbi, iterative LDPC and PCM/companding/DPCM/delta reconstruction. Huffman/ADPCM/BCH/RS decoding, reassembly, code acquisition, despreading, RAKE, SC/MRC, Alamouti and MIMO ZF/MMSE. |
 | 📺 Sink | Received bits, text and analog waveforms, with source overlays, bit-error markers and full-sequence browsing. Audio playback, image reconstruction/PSNR and downloadable files with SHA256 comparison. |
 
+- 🐳 **v0.6.0 Communication lab assistant and multichannel instruments** Describe a link, preview its Scratch blocks, run it and trace bit errors to a receiver stage. Compare three modulation schemes, tune parameters under a BER constraint and verify the candidate with independent seeds. Eight instruments share up to four channels. [Lab guide](工程文件/代码/docs/communications-v060.md)   [Example projects and data](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)
 - 🛠️ **v0.5.6 autonomous boards and experiment workspace** Start on boot, on a timer or at a button press. Explore 43 board examples with linked source, two-board deployment, triggered capture, radio pairing, A/B comparison and HTML reports. [Ten new experiments and wiring guide](工程文件/代码/docs/communications-v056.md)
 - 📡 **v0.5.5 waveform and cross-platform lab** Try 10 new examples. Send I/Q through PWM and ADC, inspect synchronization, carrier recovery and equalization, or test Wi-Fi, BLE and transparent serial radios. Pair an STM32 Nucleo F446RE or Arduino Nano ESP32 over UART. [Lab guide in Chinese](工程文件/代码/docs/communications-v055.md)
 - 🌊 **v0.5.4 双板数字基带** 选择 12 个在线示例，用两块开发板传输比特或 I/Q，在线调参，查看星座、逐帧纠错和重传过程。扫描信噪比或量化精度，导出曲线数据与回放记录。[在线实验指南](工程文件/代码/docs/communications-v054.md)
@@ -582,7 +584,7 @@ Use **Python 3.12–3.14** or **Docker Compose v2**. v0.4.12 uses FastAPI; deplo
 
 ### 1. Get the project
 
-Download the v0.5.6 [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.6/random-signal-agent-v0.5.6-deploy.zip) and extract it, then open a terminal in `工程文件/代码` inside the extracted folder.
+Download the v0.6.0 [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-deploy.zip) and extract it, then open a terminal in `工程文件/代码` inside the extracted folder.
 
 Or clone the repository:
 

@@ -23,6 +23,7 @@ window.createCommunicationLayout = function(core) {
   const settings=menu('⚙️ 参数','cm-global-menu'),oldSettings=find('.cm-settings');
   settings.append(oldSettings);oldSettings.querySelectorAll('[data-global]').forEach(e=>e.setAttribute('form','cmForm'));oldSettings.open=true;oldSettings.querySelector('summary').hidden=true;
   for(const id of ['cmBuildBadge','cmJobProgress','cmJobBar','cmExperienceStatus'])move(id,status);
+  status.append(find('.ca-launch'));
   find('.cm-projects').hidden=true;find('.cm-project-bar').hidden=true;
 
   const mobile=make('nav','cm-mobile-nav','<button type="button" data-mobile="palette">🧱 积木库</button><button type="button" data-mobile="chain">🧬 链路</button><button type="button" data-mobile="params">🎛️ 参数</button><button type="button" data-mobile="results">📊 结果</button>');

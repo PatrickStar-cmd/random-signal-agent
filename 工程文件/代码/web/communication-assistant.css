@@ -1,0 +1,82 @@
+.workflow-nav .ci-nav{display:flex;align-items:center;justify-content:center;flex:1;white-space:nowrap;gap:8px;padding:10px 12px;border:0;background:transparent;color:#51698b;font-size:15px;box-shadow:none;border-radius:11px}
+.workflow-nav .ci-nav:hover{background:#f2f5fc;color:#2754c2}
+.ca-launch{margin-left:auto;display:flex;align-items:center;justify-content:end;flex-wrap:wrap;gap:8px}
+.cm-view .ca-launch button{padding:7px 12px;border:2px solid #94b2e6;background:linear-gradient(#fff,#ecf5ff);color:#294478;border-radius:11px;font-size:14px;font-weight:700}
+.cm-view .ca-launch #cmAssistant{color:white;background:linear-gradient(110deg,#176bc7,#7256ca);border-color:#505bc1;box-shadow:0 3px 7px #445aba24}
+.ca-panel[hidden],.ca-panel [hidden]{display:none!important}
+.ca-panel{--sea:#075d83;--stroke:#b1cbea;position:fixed;z-index:48;inset:82px 22px 20px auto;width:min(428px,calc(100vw - 28px));max-width:none;display:flex;flex-direction:column;overflow:hidden;border:3px solid #779fdb;border-radius:22px;background:linear-gradient(155deg,#e3f7ff 0,#f8faff 43%,#eeeaff);box-shadow:0 18px 58px #283f8052;color:#253e63;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+.ca-panel.ca-wide{width:min(720px,calc(100vw - 44px))}
+.ca-panel.ca-full{inset:10px;width:auto;height:auto;border-radius:18px}
+.ca-panel *{box-sizing:border-box}
+.ca-panel .ca-head{display:flex;gap:7px;align-items:center;padding:11px 12px;background:linear-gradient(120deg,#d4f6fa,#eee4ff);border-bottom:2px solid #b3d3ec}
+.ca-head img{width:52px;height:48px;object-fit:contain}
+.ca-head div{flex:1;line-height:1.2}
+.ca-head b{display:block;color:#213e69;font-size:17px}
+.ca-head small{font-size:10px;letter-spacing:1.2px;color:#34668a}
+.ca-panel :is(button,input,select,textarea){min-width:0;padding:7px 10px;line-height:1.45;font:inherit;font-size:13px;color:#234670;border-radius:10px;border:2px solid #a6c0e6;background:#fcfeff;box-shadow:none;outline-offset:2px}
+.ca-panel button{font-weight:650;cursor:pointer;white-space:normal;height:auto}
+.ca-panel button:hover:enabled{background:#e7f5ff;border-color:#5f91d4;transform:translateY(-1px)}
+.ca-panel button:disabled{opacity:.53;cursor:default}
+.ca-panel :is(button,input,select,textarea):focus-visible,.ca-launch button:focus-visible{outline:3px solid #227bd9}
+.ca-panel .ca-head button{font-size:12px;padding:6px 9px}
+.ca-panel #caClose{font-size:20px;line-height:18px}
+.ca-panel .ca-primary,.ca-panel .ca-primary:hover:enabled{background:linear-gradient(110deg,#2169c9,#6c55c8);color:#fff;border-color:#515fc8}
+.ca-panel .ca-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:10px 12px 6px}
+.ca-nav button{padding:8px 2px}
+.ca-nav button[aria-pressed=true]{background:#e7e3ff;border-color:#917cce;color:#453780}
+.ca-context{display:flex;gap:5px;align-items:center;justify-content:space-between;margin:0 14px;padding:2px 0 8px;font-size:12px;font-weight:650;color:#466486;border-bottom:1px solid #c1d7ef}
+.ca-panel .ca-context button{padding:2px 8px;color:#066979;background:#efffff;border-color:#8bcacb}
+.ca-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:14px;scrollbar-gutter:stable;scrollbar-color:#9eb8e2 transparent}
+.ca-full .ca-scroll>section,.ca-full footer>div{max-width:1000px;margin:auto}
+.ca-panel h3,.ca-panel h4{color:#27466f;margin:3px 0 9px;line-height:1.4}
+.ca-panel h3{font-size:17px}
+.ca-panel h4{font-size:14px;margin-top:9px}
+.ca-panel p{margin:5px 0 10px;white-space:pre-wrap;overflow-wrap:anywhere;color:#395577}
+.ca-panel small{display:block;overflow-wrap:anywhere;color:#476986}
+.ca-hero,.ca-card{padding:14px;border-radius:16px;border:2px solid var(--stroke);background:#fff;margin-bottom:12px}
+.ca-hero{background:linear-gradient(145deg,#f8feff,#ebf1ff)}
+.ca-hero button{display:block;width:100%;text-align:left;margin:7px 0;background:#fff}
+.ca-hero button span{font-size:16px;margin-right:5px}
+.ca-panel .ca-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px}
+.ca-panel .ca-user,.ca-panel .ca-answer{padding:10px 13px;border-radius:15px;box-shadow:0 2px 4px #567db914}
+.ca-panel .ca-user{margin-left:12%;background:#eae5ff;border:2px solid #c5b6f1;color:#423373;border-bottom-right-radius:4px}
+.ca-panel .ca-answer{margin-right:5%;background:#f4fdff;border:2px solid #a9d7e5;border-top-left-radius:4px}
+.ca-panel .ca-card h4{margin-top:0}
+.ca-card.ca-watch{border-color:#deb584;background:#fffbef}
+.ca-card.ca-error{border-color:#eb9fb6}
+.ca-card.ca-repair{background:#edfffa;border-color:#83cbc1}
+.ca-panel .ca-chain{display:flex;gap:5px;flex-wrap:wrap}
+.ca-chain span{color:#244873;font-size:12px;font-weight:650;padding:5px 9px;background:#deecff;border-radius:7px;border:1px solid #97bce0}
+.ca-chain :is(.ca-tx_converter,.ca-rx_converter){color:#56478b;background:#ede7ff;border-color:#b5a1dc}
+.ca-chain :is(.ca-demodulator,.ca-modulator){color:#115a64;background:#d8f5f1;border-color:#57bfb7}
+.ca-chain .ca-channel{color:#894b25;background:#fff0da;border-color:#e3ac74}
+.ca-metrics,.ca-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:7px;margin:10px 0}
+.ca-metrics div{padding:8px 11px;background:#e4f3f9;border-radius:9px}
+.ca-metrics dt{font-size:12px;color:#42617c}.ca-metrics dd{margin:2px 0;color:#164977;font-weight:700;font-size:15px}
+.ca-steps{display:grid;gap:6px}.ca-steps button{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left}
+.ca-steps small{text-align:right;font-weight:500}
+.ca-panel details{padding:10px;border:2px solid #c3d7ec;border-radius:13px;margin:10px 0;background:#f5fbff}
+.ca-panel summary{color:#34547d;font-weight:700;cursor:pointer}
+.ca-panel summary:hover{color:#006f9e}
+.ca-panel details[open]>summary{margin-bottom:9px}
+.ca-panel label{display:grid;min-width:0;gap:3px;font-weight:600;font-size:13px;color:#3a5073}
+.ca-panel .ca-check{display:flex;align-items:center;gap:6px}
+.ca-panel .ca-check input{width:15px;height:15px}
+.ca-axis{margin-top:12px;border-top:1px solid #cddbec;padding-top:8px}
+.ca-axis small{margin:5px auto}
+.ca-panel progress{height:10px;width:100%;accent-color:#4179cc;margin-top:10px}
+.ca-panel .ca-plot{width:100%;max-height:330px;display:block;background:white;border:2px solid #c4d9ed;margin-top:10px;border-radius:13px}
+.ca-plot text{font-size:11px;fill:#52647c}.ca-key{font-size:12px;margin:7px auto}
+.ca-panel .ca-table{margin:10px 0;overflow:auto;max-height:300px;border:2px solid #bfd5ee;border-radius:12px;background:#fff}
+.ca-table table{width:100%;font-size:12px;border-collapse:collapse;line-height:1.45}
+.ca-table th,.ca-table td{padding:7px 6px;text-align:left;border-bottom:1px solid #c0d2e8;overflow-wrap:anywhere}
+.ca-table th{position:sticky;top:0;background:#e6f1fe}
+.ca-table button{white-space:nowrap;padding:3px 6px}
+.ca-panel footer{border-top:2px solid #bed1e5;padding:10px 13px;background:#f4f8ff}
+.ca-panel #caStatus{font-size:12px;color:#27638c;max-height:68px;overflow:auto;overflow-wrap:anywhere}
+.ca-panel #caStatus.ca-error{color:#af3145}
+.ca-panel #caComposer textarea{width:100%;resize:vertical;display:block;margin-top:6px;min-height:55px;max-height:155px}
+.ca-panel #caComposer select{flex:auto}
+#cmProgram .ca-mark{outline:4px solid #eb8c27;outline-offset:3px}
+@media(max-width:1150px){.ca-panel{right:12px;top:96px;width:min(394px,calc(100vw - 24px))}.workflow-nav .ci-nav{padding:8px 4px;font-size:13px}}
+@media(max-width:760px){.cm-project-bar>.cm-panel-heading{align-items:flex-start;flex-wrap:wrap;gap:8px}.cm-view .ca-launch button{font-size:12px;padding:5px 7px}.ca-launch{gap:5px;justify-content:flex-start}.workflow-nav .ci-nav{font-size:11px;gap:5px}.ca-panel{inset:auto 6px 6px;width:auto;height:min(86dvh,800px);border-radius:16px}.ca-panel #caWide{display:none}.ca-panel.ca-full{height:auto}.ca-panel .ca-head{padding:6px 8px}.ca-head img{width:39px}.ca-head b{font-size:15px}.ca-nav button{font-size:12px}.ca-panel .ca-nav{padding:7px}.ca-scroll{padding:10px;scrollbar-gutter:auto}.ca-panel .ca-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ca-panel #caComposer textarea{font-size:16px}.ca-panel #caComposer .ca-row{gap:4px}.ca-panel #caComposer .ca-row button{padding:7px}.ca-panel #caComposer select{width:35%}}

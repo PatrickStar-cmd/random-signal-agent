@@ -1,5 +1,26 @@
 # 代码执行与日志阅读
 
+## v0.6.0 通信实验智能体与多通道虚拟仪器
+
+运行下列命令启动本地工作区。在「通信实验室」点击「实验助手」或「虚拟仪器」，按[实验指南](communications-v060.md)操作。本地规划沿用当前工程参数，模型规划读取「模型与设置」中的连接。
+
+```powershell
+.\.venv\Scripts\python.exe server.py --host 127.0.0.1 --port 8000
+```
+
+在同一目录另开终端执行专项验证。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/test_communication_copilot.py
+.\.venv\Scripts\python.exe scripts/test_communication_link_diagnosis.py
+.\.venv\Scripts\python.exe scripts/test_communication_study.py
+.\.venv\Scripts\python.exe scripts/test_communication_instruments.py
+node scripts/verify_communications_ui.js
+.\.venv\Scripts\python.exe scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
+```
+
+Python 测试输出通过数及失败用例。前端检查见 `logs/communications-v0412/verification-ui.json`，发布包验证见 `logs/release/latest.log`。部署冒烟输出的 `checks` 记录通信规划、诊断、实验任务和仪器测量。
+
 ## v0.5.6 板端独立运行与实验工作台升级
 
 按[十个新实验](communications-v056.md)依次生成、导出或运行。工程目录执行以下命令，分别验证板端模块与前端。

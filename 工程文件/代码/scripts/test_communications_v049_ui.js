@@ -21,6 +21,8 @@ function layoutIntegration(){
   }
   root=new Node('section');const byId=id=>{if(!elements.has(id)){const label=new Node('label'),e=new Node('input');e.id=id;label.append(e);root.append(label)}return elements.get(id)};
   const projectbar=new Node('div');projectbar.className='cm-project-bar';root.append(projectbar);
+  const html=fs.readFileSync(__dirname+'/../web/chat.html','utf8');
+  projectbar.innerHTML=html.slice(html.indexOf('<div class="ca-launch">'),html.indexOf('<div class="cm-project-tools">'));
   const settings=new Node('details');settings.className='cm-settings';settings.innerHTML='<summary>参数</summary>';root.append(settings);
   const sandbox={document:{createElement:tag=>new Node(tag)},window:{},byId,root,matchMedia:()=>({matches:false}),core:{root,byId,esc:v=>v,get:()=>({})}};
   const experience=fs.readFileSync(__dirname+'/../web/communication-experience.js','utf8');
@@ -32,7 +34,7 @@ function layoutIntegration(){
   const controls=elements.get('cmExecutionTools'),debug=root.querySelector('.cm-debug-menu');
   assert.ok(debug&&controls.closest('.cm-debug-menu')===debug);
   assert.equal(root.querySelector('.cm-projects').hidden,true);
-  for(const id of ['cmBreakpointRun','cmJobResume']){assert.ok(elements.get(id));for(let e=elements.get(id);e;e=e.parentElement)assert.equal(e.hidden,false,id+' remains outside the hidden project panel');}
+  for(const id of ['cmBreakpointRun','cmJobResume','cmAssistant','cmInstruments']){assert.ok(elements.get(id));for(let e=elements.get(id);e;e=e.parentElement)assert.equal(e.hidden,false,id+' remains outside the hidden project panel');}
 }
 function batch(p){return {programs:[p,clone(p)],names:['基线','优化'],settings:{},mode:'link',completed:4,total:4,complete:true,latency_reference:'帧时长',
   summaries:[{program_index:0,name:'基线',runs:2,ber:.1,ber_interval:[.05,.2]},{program_index:1,name:'优化',runs:2,ber:.02,ber_interval:[.005,.06]}],

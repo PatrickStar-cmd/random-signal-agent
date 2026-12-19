@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="communication-scratch-v0412.css">
   <link rel="stylesheet" href="communication-workbench-v0412.css">
   <link rel="stylesheet" href="communication-board.css">
+  <link rel="stylesheet" href="communication-assistant.css">
+  <link rel="stylesheet" href="communication-instruments.css">
   <link rel="stylesheet" href="communication-delivery-v0412.css">
   <link rel="stylesheet" href="communication-learning.css">
   <link rel="stylesheet" href="communication-experiments.css">
@@ -35,6 +37,7 @@
     <a href="#comparisonPanel" data-view-link="comparison"><span class="nav-emoji" aria-hidden="true">📊</span><span>对比与报告</span></a>
     <a href="#diagnosticPanel" data-view-link="diagnostics"><span class="nav-emoji" aria-hidden="true">🔎</span><span>诊断实验室</span></a>
     <a href="#communicationsPanel" data-view-link="communications"><span class="nav-emoji" aria-hidden="true">📡</span><span>通信实验室</span></a>
+    <button type="button" class="ci-nav" id="cmInstrumentNav" aria-haspopup="dialog"><span class="nav-emoji" aria-hidden="true">📟</span><span>虚拟仪器</span></button>
     <a href="#modelPanel" data-view-link="settings"><span class="nav-emoji" aria-hidden="true">⚙️</span><span>模型与设置</span></a>
   </nav>
 <section data-view="workspace" aria-label="信号工作区">
@@ -250,7 +253,11 @@
   </div>
   <form id="cmForm" novalidate><fieldset id="cmFields">
     <section class="cm-panel cm-project-bar" aria-label="通信工程工具栏">
-      <header class="cm-panel-heading"><div class="cm-project-title"><span class="cm-heading-icon" aria-hidden="true">🧩</span><div><h3 id="cmProjectName">我的通信工程</h3><span class="cm-kicker">OCEAN LINK / BLOCK STUDIO</span></div></div><span id="cmBuildBadge" class="cm-badge">等待构建</span></header>
+      <header class="cm-panel-heading"><div class="cm-project-title"><span class="cm-heading-icon" aria-hidden="true">🧩</span><div><h3 id="cmProjectName">我的通信工程</h3><span class="cm-kicker">OCEAN LINK / BLOCK STUDIO</span></div></div><div class="ca-launch">
+        <span id="cmBuildBadge" class="cm-badge">等待构建</span>
+        <button type="button" id="cmInstruments" aria-haspopup="dialog">📟 虚拟仪器</button>
+        <button type="button" id="cmAssistant" aria-controls="caPanel" aria-expanded="false">🐳 实验助手</button>
+      </div></header>
       <div class="cm-project-tools"><div class="cm-toolbar"><label class="cm-preset-label">实验示例<select id="cmPreset"><option value="">从空白开始</option></select></label><button type="button" id="cmUndo" disabled title="撤销上一步">↶ 撤销</button><button type="button" id="cmRedo" disabled title="重做">↷ 重做</button><button type="button" id="cmReset">清空</button></div><div class="cm-build-actions"><button id="cmBuild" class="primary" type="submit"><span aria-hidden="true">🔨</span> Build</button><button id="cmRun" class="primary" type="button" disabled><span aria-hidden="true">▶️</span> Run</button></div><div class="cm-file-actions"><button type="button" id="cmExport">📤 导出工程</button><button type="button" id="cmImport">📥 导入工程</button><input id="cmFile" type="file" accept=".json,application/json" hidden></div></div>
         <details class="cm-settings"><summary>实验参数 <span>随机种子与采样 / 符号时钟</span></summary><div class="cm-fields"><label>随机种子<input id="cmSeed" data-global="seed" type="number" min="0" max="4294967294" step="1" value="42" required></label><label>模拟采样率 / Hz<input id="cmSampleRate" data-global="sample_rate" type="number" min="16" max="48000" step="any" value="256" required></label><label>模拟样本数<input id="cmSampleCount" data-global="sample_count" type="number" min="32" max="1024" step="1" value="256" required></label><label>传输符号率 / Baud<input id="cmSymbolRate" data-global="symbol_rate" type="number" min="1" max="100000" step="any" value="1000" required></label></div></details>
     </section>
@@ -555,6 +562,9 @@
   <script src="communication-board-workspace.js"></script>
   <script src="communication-board-experiments.js"></script>
   <script src="communication-board.js"></script>
+  <script src="communication-instruments.js"></script>
+  <script src="communication-study.js"></script>
+  <script src="communication-assistant.js"></script>
   <script src="communication-delivery-v0412.js"></script>
   <script src="communication-experience.js"></script>
   <script src="communications.js"></script>

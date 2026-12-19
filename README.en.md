@@ -19,7 +19,7 @@ Diting brings Random Signals and Communication Principles experiments into one o
 
 🎓 Built for **UESTC Random Signals and Communication Principles coursework**, with local computation, seeded reproduction and optional model-assisted dialogue.
 
-[🌐 Experiment preview](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 Download v0.5.6](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.6)   [📘 Installation guide](RELEASE.md)
+[🌐 Experiment preview](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 Download v0.6.0](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.6.0)   [📘 Installation guide](RELEASE.md)
 
 ## 🧭 Explore
 
@@ -39,7 +39,7 @@ Diting brings Random Signals and Communication Principles experiments into one o
 | Capability | What you can do |
 | --- | --- |
 | 🐳 Ocean UI | Layered ocean/lilac gradients and AI-generated 3D whale art for desktop, tablet and mobile. |
-| 📡 Communication lab (v0.5.6) | 249 addable blocks, 165 presets, 4 experiment tools and 12 courses: Scratch-style assembly, whole-graph experiments, baseline replay and verified bundles. |
+| 📡 Communication lab (v0.6.0) | 249 addable blocks, 165 presets, 4 experiment tools and 12 courses: Scratch-style assembly, whole-graph experiments, baseline replay and verified bundles. |
 | 🔑 Model API setup | Choose a provider/model, enter a key and test/apply in the UI; optional per-session persistence. |
 | 📄 PDF analysis reports (v0.4.12) | Preview and export Chinese brief/standard reports with vector plots, measured metrics, optional diagnosis and reproduction details. |
 | 🩺 Diagnostic laboratory | Linked STFT and event timeline, six seeded fault types, blind challenge evaluation, and reversible evidence-based processing trials. |
@@ -74,6 +74,7 @@ Drag in blocks, edit their parameters, click **🔨 Build** to check the pipelin
 | 🔄 Receive converters | Line decoding, deinterleaving, descrambling, CRC checks, repetition/Hamming correction, hard/soft Viterbi, iterative LDPC and PCM/companding/DPCM/delta reconstruction. Huffman/ADPCM/BCH/RS decoding, reassembly, code acquisition, despreading, RAKE, SC/MRC, Alamouti and MIMO ZF/MMSE. |
 | 📺 Sink | Received bits, text and analog waveforms, with source overlays, bit-error markers and full-sequence browsing. Audio playback, image reconstruction/PSNR and downloadable files with SHA256 comparison. |
 
+- 🐳 **v0.6.0 Communication lab assistant and multichannel instruments** Describe a link, preview its Scratch blocks, run it and trace bit errors to a receiver stage. Compare three modulation schemes, tune parameters under a BER constraint and verify the candidate with independent seeds. Eight instruments share up to four channels. [Lab guide](工程文件/代码/docs/communications-v060.md)   [Example projects and data](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)
 - 🛠️ **v0.5.6 autonomous boards and experiment workspace** Start on boot, on a timer or at a button press. Explore 43 board examples with linked source, two-board deployment, triggered capture, radio pairing, A/B comparison and HTML reports. [Ten new experiments and wiring guide](工程文件/代码/docs/communications-v056.md)
 - 📡 **v0.5.5 waveform and cross-platform lab** Try 10 new examples. Send I/Q through PWM and ADC, inspect synchronization, carrier recovery and equalization, or test Wi-Fi, BLE and transparent serial radios. Pair an STM32 Nucleo F446RE or Arduino Nano ESP32 over UART. [Lab guide in Chinese](工程文件/代码/docs/communications-v055.md)
 - 🌊 **v0.5.4 digital baseband** Run 12 new experiments with bit, floating-point or fixed-point I/Q transport. Tune parameters on the same firmware, inspect decoding and ACK events, sweep SNR or precision, and replay captured results. [Online experiments](工程文件/代码/docs/communications-v054.md)
@@ -188,7 +189,7 @@ Use **Python 3.12–3.14** or **Docker Compose v2**. v0.4.12 uses FastAPI; deplo
 
 ### 1. Get the project
 
-Download the v0.5.6 [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.6/random-signal-agent-v0.5.6-deploy.zip) and extract it, then open a terminal in `工程文件/代码` inside the extracted folder.
+Download the v0.6.0 [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-deploy.zip) and extract it, then open a terminal in `工程文件/代码` inside the extracted folder.
 
 Or clone the repository:
 

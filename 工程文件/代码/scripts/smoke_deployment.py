@@ -34,7 +34,11 @@ def check(base_url):
     assert b'<html' in request('/').lower()
     release = json.loads((ROOT / 'config/release.json').read_text(encoding='utf-8'))
     assert health['version'] == release['version'], 'Running application version differs from this package'
-    for asset in ('ocean-whale.webp', 'ocean-waves.svg', 'ocean.css', 'ocean.js', 'app.js', 'diagnostics.js', 'communications.css', 'communications.js', 'communication-experience.js', 'model-settings.css', 'model-settings.js', 'report.js'):
+    for asset in ('ocean-whale.webp', 'ocean-waves.svg', 'ocean.css', 'ocean.js', 'app.js', 'diagnostics.js',
+                  'communications.css', 'communications.js', 'communication-experience.js',
+                  'communication-assistant.css', 'communication-assistant.js', 'communication-study.js',
+                  'communication-instruments.css', 'communication-instruments.js',
+                  'model-settings.css', 'model-settings.js', 'report.js'):
         delivered = request('/' + asset)
         assert delivered == (ROOT / 'web' / asset).read_bytes(), f'Missing or stale packaged asset: {asset}'
     artwork = request('/ocean-whale.webp')
@@ -122,15 +126,44 @@ def check(base_url):
     scanned=json.loads(request('/api/communications/sweep',{'program':compiled['program'],'token':compiled['token'],'settings':{'block_id':'block-3','start':0,'stop':2,'step':2,'frames':2,'target_errors':100}}))
     assert scanned['complete'] and len(scanned['points'])==2 and scanned['confidence']==.95
     session = 'deployment-' + uuid.uuid4().hex
-    for key in ('agc_soft','resample_receiver','fractional_equalizer','ofdm_cfo_tracking','burst_interleave'):
-        compiled=json.loads(request('/api/communications/build',{'program':communication_catalog['presets'][key]['program']}))
-        job=json.loads(request('/api/communications/job-start',{'session_id':session,'kind':'run','payload':{'program':compiled['program'],'token':compiled['token']}}))
+
+    def lab(action, **params):
+        return json.loads(request('/api/communications/'+action, {'session_id':session, **params}))
+
+    def run_job(kind, **payload):
+        job=lab('job-start',kind=kind,payload=payload)
         deadline=time.monotonic()+30
         while True:
-            value=json.loads(request('/api/communications/job-status',{'session_id':session,'id':job['id']}))
+            value=lab('job-status',id=job['id'])
             if value['status'] in ('completed','failed','cancelled'):break
             assert time.monotonic()<deadline;time.sleep(.05)
         assert value['status']=='completed',value
+        return value
+
+    draft=lab('copilot',document={'document_schema':2,'program':communication_catalog['presets']['digital']['program']},
+              model=False,text='搭建 Hamming 编码与 QPSK 调制的通信系统，高斯白噪声信道，信噪比设置为 8 dB。')
+    blocks=draft['document']['program']['blocks']
+    assert draft['intent']=='edit' and draft['engine']=='local' and blocks[3]['params']['esn0_db']==8
+    assert [b['kind'] for b in blocks]==['random_bits','hamming_encode','mod_qpsk','awgn','demod_qpsk','hamming_decode','sink']
+    diagnosis=lab('link-diagnose',document=draft['document'])
+    assert diagnosis['valid'] and diagnosis['token']==draft['token']
+    assert len(diagnosis['stages'])==len(blocks) and diagnosis['metrics']['bit_count']>0
+    instruments=lab('instruments',channels=[{'source':'generator'},{'source':'generator','reference':True}],
+                    generator={'kind':'qpsk','snr':120,'sps':8},scheme='qpsk',sps=8,count=256)
+    assert instruments['count']==256 and instruments['correlation']['lag']==0
+    assert instruments['errors']['bits']==64 and instruments['errors']['ber']==0
+    assert all(instruments[k] for k in ('spectrum','constellation','eye','timefreq'))
+    study=lab('study-plan',document=draft['document'],text='比较 BPSK、QPSK 和 16QAM 在不同信噪比下的性能。',
+              settings={'trials':1,'db_values':[0,6]})
+    assert study['settings']['mode']=='compare' and study['estimated_runs']==6
+    built=lab('workbench-build',document=study['document'])
+    experiment=run_job('workbench-study',document=study['document'],token=built['token'],settings=study['settings'])['result']
+    assert experiment['complete'] and experiment['completed']==len(experiment['rows'])==6
+    assert all(0<=r['metrics']['ber']<=1 and 0<=r['metrics']['theory_ber']<=1 for r in experiment['rows'])
+
+    for key in ('agc_soft','resample_receiver','fractional_equalizer','ofdm_cfo_tracking','burst_interleave'):
+        compiled=json.loads(request('/api/communications/build',{'program':communication_catalog['presets'][key]['program']}))
+        value=run_job('run',program=compiled['program'],token=compiled['token'])
         assert value['result']['metrics']['ber']<.02
         assert len(value['observations'])==len(compiled['program']['blocks'])
     project={'document_schema':2,'name':'通信部署验收','program':compiled['program'],'result':value['result']}
@@ -218,7 +251,9 @@ def check(base_url):
     assert request(f'/api/experiments/export?session_id={diagnostic_session}&format=zip').startswith(b'PK')
     return {'status': 'passed', 'session_id':session, 'saved_experiment':saved['id'], 'csv_sha256':hashlib.sha256(data).hexdigest(),
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
-            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
+            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab',
+                       'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study',
+                       'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
 
 
 def check_persistence(base_url, previous):

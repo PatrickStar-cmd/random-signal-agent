@@ -1045,5 +1045,5 @@ window.createCommunicationBoard = function (core, ctx) {
     field,lab,currentRecord,openReplay,operation,request,payload,synchronized,status,switchPane,
     project:()=>generated,deviceIds
   });
-  return {render, invalidate, buttons, replaceProgram(){online=false;previousArtifact='';field('Trigger').value='';}};
+  return {render, invalidate, buttons, currentRecord, replaceProgram(){online=false;previousArtifact='';field('Trigger').value='';}};
 };

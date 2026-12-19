@@ -87,6 +87,11 @@ def main():
         assert (code / 'docs/communications-v054.md').is_file()
         assert (code / 'docs/communications-v055.md').is_file()
         assert (code / 'docs/communications-v056.md').is_file()
+        assert (code / 'docs/communications-v060.md').is_file()
+        for name in ('assistant.js','study.js','assistant.css','instruments.js','instruments.css'):
+            assert (code / 'web' / ('communication-'+name)).is_file()
+        for name in ('copilot','copilot_local','link_diagnosis','study','study_search','instruments'):
+            assert (code / 'src' / ('communication_'+name+'.py')).is_file()
         assert (code / 'web/communication-board-hardware.js').is_file()
         for name in ('workspace','experiments'):
             assert (code / 'web' / ('communication-board-'+name+'.js')).is_file()
@@ -153,6 +158,8 @@ def main():
             run([python, 'scripts/test_report_history.py'])
             run([python, 'scripts/test_communications.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_communication_board*.py'])
+            for name in ('copilot', 'link_diagnosis', 'study', 'instruments'):
+                run([python, 'scripts/test_communication_'+name+'.py'])
             run([python, 'scripts/test_communications_advanced.py'])
             run([python, 'scripts/test_communications_experience.py'])
             run([python, 'scripts/test_communications_rf.py'])
@@ -200,7 +207,8 @@ def main():
                                     'communication_v0411_graph','communication_v0411_segments','communication_v0411_cfar','communication_v0411_exports',
                                     'communication_v0412_workbench','communication_v0412_tools','communication_v0412_courses',
                                     'communication_v0412_delivery','communication_v0412_report','communication_v0412_integration',
-                                    'board_source_export','board_host_reference','board_device_protocol']
+                                    'board_source_export','board_host_reference','board_device_protocol',
+                                    'communication_copilot','link_diagnosis','study_plan','workbench_study','virtual_instruments']
             finally:
                 if process is not None and process.poll() is None:
                     if os.name == 'nt':

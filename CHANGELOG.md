@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.0 通信实验智能体与多通道虚拟仪器 2026-12-20
+
+- 🐳 用中文创建、修改和讲解 Scratch 链路，Build 校验后预览，可应用、运行、撤销与重做。
+- 🔍 对照逐级信号、接收分支和开发板回读，定位错误积木，同输入复跑修复方案。
+- 🧪 支持单因素、多因素、消融、蒙特卡洛及 BPSK、QPSK、16QAM 理论对照，导出 JSON 和 CSV。
+- 🎯 用贝叶斯、遗传、粒子群和 Pareto 搜索参数，支持误码上限、早停和独立种子复验。
+- 📟 八台虚拟仪器同步分析最多四路信号，支持积木节点、板端样本、信号工作区、音频和表格数据。
+
+[实验指南](工程文件/代码/docs/communications-v060.md)   [下载样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)
+
 ## v0.5.6 板端独立运行与实验工作台升级 2026-12-19
 
 - 🔌 上电、周期和按键触发单板数字基带与双板 UART，LED 提示交付结果，通过 USB 读回最近 8 批摘要。

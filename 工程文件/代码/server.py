@@ -175,6 +175,31 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
 
     @app.post('/api/communications/{action}')
     async def communication_action(action: str, request: Request):
+        if action in ('copilot','link-diagnose','study-plan','instruments'):
+            if request.headers.get('content-type','').split(';')[0]!='application/json':
+                raise ValueError('实验工具使用 JSON 请求。')
+            payload=await body(request)
+            session=session_key(payload.get('session_id'))
+            document=payload.get('document')
+            if action=='instruments':
+                from src import communication_instruments as instruments
+                return await run_in_threadpool(locked,session,lambda:instruments.measure(
+                    payload,agent.get_session(session),communication_jobs,session))
+            if action=='link-diagnose':
+                from src.communication_link_diagnosis import diagnose
+                return await run_in_threadpool(diagnose,document,payload.get('record'))
+            if action=='study-plan':
+                from src import communication_study
+                return await run_in_threadpool(communication_study.plan,document,payload.get('text',''),payload.get('settings'))
+            from src import communication_copilot
+            from src.llm_client import LLMClientError
+            client=model_settings.client(session) if payload.get('model') is True else None
+            if client is not None and not client.configured:
+                raise ValueError('请在模型与设置中连接模型，或选择本地规划。')
+            try:
+                return await run_in_threadpool(communication_copilot.plan,document,payload.get('text'),payload.get('selected_id'),client)
+            except LLMClientError as exc:
+                raise ValueError(str(exc)) from exc
         if action.startswith('board-'):
             from src.communication_board_api import dispatch
             if request.headers.get('content-type', '').split(';')[0] != 'application/json':

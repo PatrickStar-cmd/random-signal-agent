@@ -85,7 +85,7 @@ class Jobs:
         for old in sorted(p.parent.glob('*.json'),key=lambda q:q.stat().st_mtime,reverse=True)[30:]: old.unlink()
     def start(self,session,kind,payload):
         from src import communications as c
-        if kind not in ('debug','run','sweep','continuous','branches','experiments','rf-task','sweep2d','protocol','amc','classroom','classroom-stage','batch','batch-replay','target-search','pareto','scenario','classroom-recheck','branch-merge','protocol-compare','graph','workbench-run','workbench-debug','workbench-task'): raise ValueError('未知通信任务类型。')
+        if kind not in ('debug','run','sweep','continuous','branches','experiments','rf-task','sweep2d','protocol','amc','classroom','classroom-stage','batch','batch-replay','target-search','pareto','scenario','classroom-recheck','branch-merge','protocol-compare','graph','workbench-run','workbench-debug','workbench-task','workbench-study'): raise ValueError('未知通信任务类型。')
         if not isinstance(payload,dict): raise ValueError('任务参数无效。')
         if kind.startswith('workbench-'):
             from src import communication_workbench_v0412 as workbench
@@ -190,7 +190,10 @@ class Jobs:
                 if durable: self.persist(job,value)
             if job.kind.startswith('workbench-'):
                 from src import communication_workbench_v0412 as workbench
-                if job.kind=='workbench-task':
+                if job.kind=='workbench-study':
+                    from src import communication_study
+                    result=communication_study.run(p['document'],p.get('settings',{}),progress,job.cancel)
+                elif job.kind=='workbench-task':
                     result=workbench.run_task(p['document'],p.get('settings',{}),progress,job.cancel,p.get('resume'))
                 else:
                     with self.lock: cache=self.graph_caches.setdefault(job.session,{})

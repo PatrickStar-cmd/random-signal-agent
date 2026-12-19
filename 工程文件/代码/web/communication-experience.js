@@ -49,7 +49,11 @@ window.createCommunicationExperience = function (core) {
   nextContext.runDocument=doc=>workbench.runDocument(doc);
   const delivery=window.createCommunicationDeliveryV0412?.(core,nextContext);
   const board=window.createCommunicationBoard?.(core,nextContext);
-  const enhancements=[window.createCommunicationReceiverV0410(core,nextContext),window.createCommunicationFramingV0410(core,nextContext),window.createCommunicationExperimentV0410(core,nextContext),window.createCommunicationFlowV0410(core,nextContext),window.createCommunicationViewsV0410(core,nextContext),graphEditor,workbench,delivery,board].filter(Boolean);
+  const record=()=>board?.currentRecord?.();
+  const instruments=window.createCommunicationInstruments?.(core,{request,observations:()=>observations,record});
+  const copilot=window.createCommunicationAssistant?.(core,{...nextContext,record,instruments,
+    cancelStudy:()=>activeJob?.kind==='workbench-study' && request('job-control',{id:activeJob.id,control:'cancel'})});
+  const enhancements=[copilot,window.createCommunicationReceiverV0410(core,nextContext),window.createCommunicationFramingV0410(core,nextContext),window.createCommunicationExperimentV0410(core,nextContext),window.createCommunicationFlowV0410(core,nextContext),window.createCommunicationViewsV0410(core,nextContext),graphEditor,workbench,delivery,board].filter(Boolean);
   const report=window.createCommunicationReport(core,{meta:()=>meta,persist,documentValue,request,session});
   const savedFormIds=/^cm(?:Scan|Protocol|Packet|Retries|Feedback|HARQBudget|AMC|Breakpoint(?:Metric|Operator|Value)|ContinuousFrames|Sweep(?:Start|Stop|Step|Frames|Errors|Values|Name))/;
   function rememberForm(event){const e=event.target;if(e.id&&savedFormIds.test(e.id)&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName)&&e.type!=='file'){(meta.formValues||(meta.formValues={}))[e.id]=e.value;persist();}}
@@ -211,6 +215,7 @@ window.createCommunicationExperience = function (core) {
     while(true){
       job=await request('job-status',{id:job.id});activeJob=job;buttons(get().busy);
       if(job.revision!==lastRevision){lastRevision=job.revision;const p=job.progress||{},completed=p.completed_frames??p.completed??job.observations.length,total=p.total_frames??p.total??get().program.blocks.length;
+        if(job.kind==='workbench-study')copilot?.progress(p);
         rememberJob(job);if(p.breakpoint){const hit=p.breakpoint;byId('cmBreakpointStatus').textContent=`🛑 ${hit.label}   ${hit.rule.metric==='always'?'已到达断点':hit.rule.metric+' = '+hit.actual}   点击继续或下一积木`;if(meta.graph)graphEditor?.select(hit.block_id,true);else core.selectBlock(hit.block_id.replace(/^linear\//,''));}
         byId('cmJobProgress').textContent=`${({queued:'排队中',running:'执行中',paused:'已暂停',completed:'已完成',cancelled:'已停止',failed:'执行失败',interrupted:'可续跑'})[job.status]||job.status}   ${completed} / ${total}${job.error?'   '+job.error:''}`;byId('cmJobBar').max=Math.max(1,total);byId('cmJobBar').value=completed;
         if(job.observations.length)setObservations(job.observations,job.id);if(job.kind==='workbench-debug'&&p.observation){graphEditor?.select(p.observation.id,true);}
