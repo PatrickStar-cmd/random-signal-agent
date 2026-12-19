@@ -44,6 +44,14 @@ def _export_files(generated):
         metadata.update({k:generated[k] for k in ('online','role','wire_config','program','controls','settings') if k in generated})
         manual = ports.commands(generated,'000000000001')
         guide += ' 逐行发送，依次核对 hello、configured 和运行回读。双向自检需交叉连接 TX 与 RX 并共地。'
+    if generated.get('hardware'):
+        hardware = metadata['hardware'] = generated['hardware']
+        pins = hardware['pins'][role]
+        guide = ' '.join(hardware['guide'])
+        if generated['board'] in codegen.live.hw.PLATFORM_BOARDS:
+            setup = '安装 PlatformIO Core，在工程根目录运行 pio run 构建，使用工作台选择设备并部署。'
+        if role in ('tx','rx'):
+            guide += ' 两端先 HELLO，依次发送 RX CFG 和 TX CFG。RX RUN 出现 ready 后再执行 TX RUN。'
     files['experiment.json'] = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
     files['README.txt'] = '\n'.join([f"RandomSign  {generated['board']}  {generated['language']}  {role or generated['experiment']}",
                                     setup, pins, guide, '手动运行命令', *manual, ''])
@@ -54,10 +62,12 @@ def source_zip(generated):
     if 'endpoints' in generated:
         files = {role+'/'+name: content for role, ep in generated['endpoints'].items()
                  for name, content in _export_files(ep).items()}
-        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference','online','program','controls','settings','wire_config','memory_bytes') if k in generated},
+        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference','online','program','controls','settings','wire_config','memory_bytes','hardware') if k in generated},
                                               ensure_ascii=False, indent=2) + '\n'
         files['README.txt'] = '分别打开 tx 和 rx 目录。按两端 README 接线，在工作台点击运行双板实验。\n'
-        label = 'dual-uart'
+        if generated.get('hardware'):
+            files['README.txt'] = '分别打开 tx 和 rx 目录。'+' '.join(generated['hardware']['guide'])+'\n'
+        label = 'dual-'+generated.get('hardware',{}).get('medium','uart')
     else:
         files = _export_files(generated)
         label = '-'.join((generated['board'], generated['experiment'], generated['language']))

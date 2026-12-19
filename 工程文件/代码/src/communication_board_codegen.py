@@ -10,7 +10,7 @@ from src.communication_workbench_v0412 import build_document, diagnose
 
 TEMPLATES = Path(__file__).with_name('board_templates')
 ESP32 = 'esp32s3'
-BOARDS = ('pico', 'pico_w', ESP32)
+BOARDS = ('pico', 'pico_w', ESP32, *live.hw.PLATFORM_BOARDS)
 LANGUAGES = ('cpp', 'micropython')
 LEGACY_KINDS = {'bit_pattern', 'text', 'pn_bits', 'repeat_encode', 'hamming_encode', 'mod_bpsk',
          'mod_qpsk', 'ideal', 'demod_bpsk', 'demod_qpsk', 'uart_loopback', 'uart_link', 'bit_flip',
@@ -344,7 +344,9 @@ def generate(document, language, board, targets=None, online=False, settings=Non
     if large:
         raise BoardCodeError(f'板端每个积木最多输出 {MAX_SAMPLES} 个数据，请缩短信源或降低重复次数。', large)
     kinds = {b['kind'] for b in blocks}
-    if compiled.get('online') or online or kinds - LEGACY_KINDS:
+    choices = targets.values() if 'uart_link' in kinds and isinstance(targets,dict) else [{'board':board}]
+    platform = any(isinstance(t,dict) and t.get('board') in live.hw.PLATFORM_BOARDS for t in choices)
+    if compiled.get('online') or online or kinds - LEGACY_KINDS or platform:
         try:
             return live.generate(built, language, board, targets, {} if settings is None else settings)
         except ValueError as exc:

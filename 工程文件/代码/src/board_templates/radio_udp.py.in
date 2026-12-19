@@ -1,0 +1,44 @@
+class RadioPort(FrameStream):
+    sock = None
+
+    def configure(self):
+        import network
+        import select
+        import socket
+        with open('rs_wifi.json') as f:
+            config = json.load(f)
+        if (not isinstance(config, dict) or
+                not all(isinstance(config.get(k), str) for k in ('ssid','password','peer')) or
+                not config['ssid'] or not config['peer']):
+            raise ValueError('rs_wifi.json')
+        self.wlan = network.WLAN(network.WLAN.IF_STA)
+        self.wlan.active(True)
+        if not self.wlan.isconnected():
+            self.wlan.connect(config['ssid'], config['password'])
+            start = time.ticks_ms()
+            while not self.wlan.isconnected():
+                if time.ticks_diff(time.ticks_ms(), start) > 15000:
+                    self.wlan.disconnect()
+                    raise OSError('Wi-Fi')
+                time.sleep_ms(100)
+        def address(host):
+            return socket.getaddrinfo(host, @PORT@, socket.AF_INET, socket.SOCK_DGRAM)[0][-1]
+        self.peer = address(config['peer'])
+        if self.sock is not None:
+            self.sock.close()
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(address('0.0.0.0'))
+        self.poller = select.poll()
+        self.poller.register(self.sock, select.POLLIN)
+        self.reset()
+
+    def write(self, frame):
+        return self.sock.sendto(frame, self.peer)
+
+    def next_frame(self):
+        if self.poller.poll(2):
+            frame, sender = self.sock.recvfrom(541)
+            if (sender == self.peer and 2 < len(frame) <= 540 and
+                    frame[0] == frame[-1] == 126):
+                return frame
+        return b''

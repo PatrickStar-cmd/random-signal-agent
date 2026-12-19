@@ -1,0 +1,37 @@
+static void run(const char *nonce,const Config &cfg) {
+    wave_ok=true;
+    receiver=Receiver();
+    if (!std::strcmp(role,"rx")) {
+        std::printf("RS050 {\"type\":\"ready\",\"nonce\":\"%s\"}\n",nonce);
+        std::fflush(stdout);
+    }
+    uint32_t start=clock_ms();
+    Signal signal;
+    Bytes source;
+    Trace trace;
+    bool valid=run_steps(cfg,0,1,signal,source,&trace);
+    uint32_t duration=clock_ms()-start;
+    if (wave_ok) {
+        trace.frame=trace.attempt=1;
+        print_trace(nonce,trace);
+        if (receiver.acquired) {
+            std::printf("RS050 {\"type\":\"wave\",\"nonce\":\"%s\",\"offset\":%u,\"clipped\":%u,\"locked\":%s,\"score\":",
+                nonce,receiver.offset,receiver.clipped,receiver.locked?"true":"false");
+            print_axis(receiver.score);
+            std::printf(",\"frequency_hz\":");
+            if (receiver.corrected) print_axis(receiver.hz); else std::printf("null");
+            std::printf(",\"phase_deg\":");
+            if (receiver.corrected) print_axis(receiver.phase); else std::printf("null");
+            std::printf(",\"gain\":");
+            if (receiver.corrected) print_axis(receiver.gain); else std::printf("null");
+            std::printf(",\"taps\":");
+            Signal filter;
+            filter.iq.swap(receiver.taps);
+            print_node(filter);
+            std::printf("}\n");
+        }
+    }
+    std::printf("RS050 {\"type\":\"done\",\"nonce\":\"%s\",\"ms\":%u,\"ok\":%s,\"valid\":%s}\n",
+        nonce,unsigned(duration),wave_ok?"true":"false",valid?"true":"false");
+    std::fflush(stdout);
+}

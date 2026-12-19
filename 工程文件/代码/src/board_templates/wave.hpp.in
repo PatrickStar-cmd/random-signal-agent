@@ -1,0 +1,109 @@
+#pragma once
+#include "wave_io.hpp"
+
+static const Symbols training = []() {
+    const int pattern[] = {0,1,3,0,2,3,2,0,0,3,1,2,1,1,3,2};
+    Symbols v;
+    for (int repeat=0;repeat<2;repeat++)
+        for (int k:pattern) v.emplace_back((1-(k&2))/std::sqrt(2.),(1-2*(k&1))/std::sqrt(2.));
+    return v;
+}();
+
+struct Receiver {
+    Symbols data, taps;
+    unsigned clipped=0, offset=0;
+    double score=-1, hz=0, phase=0, gain=1;
+    bool acquired=false,locked=false,corrected=false;
+};
+static Receiver receiver;
+static bool wave_ok;
+
+static void sample_wave(Symbols &iq, const Config &cfg, unsigned count) {
+    const unsigned sps=cfg[Fault];
+    Symbols samples(count);
+    if (std::strcmp(role,"rx")) {
+        unsigned k=sps;
+        for (IQ z:training) for (unsigned j=0;j<sps;j++) samples.at(k++)=z;
+        for (IQ z:iq) for (unsigned j=0;j<sps;j++) samples.at(k++)=z;
+    }
+    wave_ok = exchange(samples,sps,cfg[Interval],cfg[Timeout]/100.,receiver.clipped);
+    iq.swap(samples);
+}
+
+static void synchronize(Symbols &iq, const Config &cfg, RandomStream &noise) {
+    const unsigned sps=cfg[Fault];
+    const double delta=2*pi*cfg[FaultFirst]/(1000.*cfg[Interval]*sps);
+    const double angle=pi*cfg[Phase]/18000.;
+    for (int k=int(iq.size())-1;k>=0;--k) {
+        if (unsigned(k)>=sps) iq[k] += iq[k-sps]*(cfg[FaultEvery]/1000.);
+        iq[k] *= std::polar(1.,angle+(k-int(sps))*delta);
+    }
+    if (cfg[Snr]<6000) add_noise(iq,cfg[Snr],noise);
+    auto average = [&](unsigned pos) {
+        IQ sum{};
+        for(unsigned i=0;i<sps;i++) sum += iq[pos+i];
+        return sum/double(sps);
+    };
+    for (unsigned i=0;i<=3*sps;i++) {
+        IQ total{},last{};
+        double energy=0;
+        for (unsigned k=0;k<training.size();k++) {
+            IQ z=average(i+k*sps)*std::conj(training[k]);
+            if (k) {
+                total+=z*std::conj(last);
+                energy+=.5*(std::norm(z)+std::norm(last));
+            }
+            last=z;
+        }
+        double score=std::abs(total)/(energy+1e-8);
+        if (score>receiver.score) {receiver.score=score;receiver.offset=i;}
+    }
+    receiver.locked=receiver.score>=cfg[FaultAttempt]/100.;
+    for (unsigned k=0;k<iq.size()/sps-3;k++) receiver.data.push_back(average(receiver.offset+k*sps));
+    iq.assign(receiver.data.begin()+training.size(),receiver.data.end());
+    receiver.acquired=true;
+}
+
+static void recover(Symbols &iq,const Config &cfg) {
+    Symbols &x=receiver.data;
+    IQ repeated{},h{};
+    for (unsigned k=0;k<16;k++) repeated+=x[k+16]*std::conj(x[k]);
+    double omega=std::arg(repeated)/16;
+    for (unsigned k=0;k<training.size();k++) h+=x[k]*std::polar(1.,-omega*k)*std::conj(training[k]);
+    h/=double(training.size());
+    const double angle=std::arg(h);
+    receiver.hz=omega*cfg[Interval]/(2*pi);
+    receiver.phase=angle*180/pi;
+    receiver.gain=std::abs(h);
+    receiver.corrected=true;
+    for(unsigned k=0;k<x.size();k++) x[k]*=std::polar(1.,-angle-omega*k)/std::max(receiver.gain,.001);
+    iq.assign(x.begin()+training.size(),x.end());
+}
+
+static void equalize(Symbols &iq,unsigned taps,double mu) {
+    const Symbols &x=receiver.data;
+    Symbols &weights=receiver.taps;
+    weights.assign(taps,IQ());
+    weights.front()=1.;
+    auto filter = [&](unsigned k) {
+        IQ v{};
+        for(unsigned j=0;j<taps;j++) v+=weights[j]*x[k-j];
+        return v;
+    };
+    for(int pass=0;pass<6;pass++) for (unsigned k=taps-1;k<training.size();k++) {
+        double power=.001;
+        for(unsigned j=0;j<taps;j++) power+=std::norm(x[k-j]);
+        IQ step=mu*(training[k]-filter(k))/power;
+        for(unsigned j=0;j<taps;j++) weights[j]+=step*std::conj(x[k-j]);
+    }
+    for (unsigned k=0;k<iq.size();k++) iq[k]=filter(k+training.size());
+}
+
+static bool wave_step(const std::string &kind,const Config &cfg,const Step &step,Symbols &iq, RandomStream &noise) {
+    if (kind=="wave_link") sample_wave(iq,cfg,cfg.length(step));
+    else if (kind=="board_sync") synchronize(iq,cfg,noise);
+    else if (kind=="board_carrier") recover(iq,cfg);
+    else if (kind=="board_equalizer") equalize(iq,step.a,cfg[FaultBit]/1000.);
+    else return false;
+    return true;
+}

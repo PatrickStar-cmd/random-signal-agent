@@ -279,15 +279,23 @@
       </div>
       <div id="cmBoardBody" class="cm-board-body">
         <div id="cmBoardPresets" class="cm-board-preset"><label>开发板示例<select id="cmBoardPreset"></select></label><button type="button" id="cmBoardLoad">载入示例</button></div>
-        <div id="cmBoardSingleTargets" class="cm-board-fields"><label>编程语言<select id="cmBoardLanguage"><option value="cpp">C++</option><option value="micropython">MicroPython</option></select></label><label>目标板卡<select id="cmBoardTarget"><option value="pico">Pico</option><option value="pico_w">Pico W</option><option value="esp32s3" title="ESP32-S3-DevKitC-1-N8">ESP32-S3 N8</option></select></label></div>
+        <p id="cmBoardPresetHint" hidden></p>
+        <div id="cmBoardLinkConfig" class="cm-board-fields" hidden></div>
+        <p id="cmBoardTargetHint" class="cm-board-target-hint" hidden></p>
+        <section id="cmBoardHardware" class="cm-board-hardware" hidden>
+          <h4 id="cmBoardLinkName"></h4>
+          <dl id="cmBoardPinsGuide"></dl>
+          <ol id="cmBoardGuide"></ol>
+        </section>
+        <div id="cmBoardSingleTargets" class="cm-board-fields"><label>编程语言<select id="cmBoardLanguage"><option value="cpp">C++</option><option value="micropython">MicroPython</option></select></label><label>目标板卡<select id="cmBoardTarget"></select></label></div>
         <div id="cmBoardPairTargets" class="cm-board-pair" hidden>
           <fieldset class="cm-board-endpoint"><legend>📤 发送端</legend>
-            <div class="cm-board-fields"><label>板卡<select id="cmBoardtxTarget"><option value="pico" selected>Pico</option><option value="pico_w">Pico W</option><option value="esp32s3" title="ESP32-S3-DevKitC-1-N8">ESP32-S3 N8</option></select></label><label>语言<select id="cmBoardtxLanguage"><option value="cpp" selected>C++</option><option value="micropython">MicroPython</option></select></label></div>
+            <div class="cm-board-fields"><label>板卡<select id="cmBoardtxTarget"></select></label><label>语言<select id="cmBoardtxLanguage"><option value="cpp" selected>C++</option><option value="micropython">MicroPython</option></select></label></div>
             <button type="button" id="cmBoardtxExport">下载本端源码</button>
             <div id="cmBoardtxDevicePane" hidden><label>本端 USB 设备<select id="cmBoardtxDevice"><option value="">请选择设备</option></select></label>
               <p id="cmBoardtxSetup"></p><div class="cm-board-actions"><button type="button" id="cmBoardtxBuild">编译固件</button><a id="cmBoardtxFirmware" hidden download>下载固件</a><button type="button" id="cmBoardtxDeploy">写入程序</button></div></div></fieldset>
           <fieldset class="cm-board-endpoint"><legend>📥 接收端</legend>
-            <div class="cm-board-fields"><label>板卡<select id="cmBoardrxTarget"><option value="pico">Pico</option><option value="pico_w">Pico W</option><option value="esp32s3" title="ESP32-S3-DevKitC-1-N8" selected>ESP32-S3 N8</option></select></label><label>语言<select id="cmBoardrxLanguage"><option value="cpp">C++</option><option value="micropython" selected>MicroPython</option></select></label></div>
+            <div class="cm-board-fields"><label>板卡<select id="cmBoardrxTarget"></select></label><label>语言<select id="cmBoardrxLanguage"><option value="cpp">C++</option><option value="micropython" selected>MicroPython</option></select></label></div>
             <button type="button" id="cmBoardrxExport">下载本端源码</button>
             <div id="cmBoardrxDevicePane" hidden><label>本端 USB 设备<select id="cmBoardrxDevice"><option value="">请选择设备</option></select></label>
               <p id="cmBoardrxSetup"></p><div class="cm-board-actions"><button type="button" id="cmBoardrxBuild">编译固件</button><a id="cmBoardrxFirmware" hidden download>下载固件</a><button type="button" id="cmBoardrxDeploy">写入程序</button></div></div></fieldset>
@@ -342,6 +350,7 @@
           <p id="cmBoardObserveHint"></p>
           <div id="cmBoardReplayNodes" hidden><label>回放积木<select id="cmBoardReplayNode"></select></label></div>
           <details id="cmBoardReplayParams" class="cm-board-group" hidden><summary>实验参数</summary><dl id="cmBoardReplayValues" class="cm-board-metrics"></dl></details>
+          <label id="cmBoardWaveCompare" hidden>波形来源<select id="cmBoardWaveSource"><option value="reference">电脑参考</option><option value="device">板端回读</option></select></label>
           <dl id="cmBoardReplayMetrics" class="cm-board-metrics" hidden></dl>
           <section id="cmBoardBatch" class="cm-board-batch" aria-labelledby="cmBoardBatchHeading" hidden>
           <h4 id="cmBoardBatchHeading">逐帧时间线</h4>
@@ -358,6 +367,21 @@
           <section id="cmBoardTrace" class="cm-board-trace" hidden>
             <h4 id="cmBoardTraceTitle"></h4>
             <div id="cmBoardTraceErrors"></div>
+            <section id="cmBoardWave" class="cm-board-wave" aria-label="PWM 与 ADC 波形对照" hidden>
+              <h4 id="cmBoardWaveState"></h4>
+              <svg id="cmBoardWavePlot" viewBox="0 0 420 242" role="img" aria-label="发送和接收 I/Q 采样波形与符号同步位置"></svg>
+              <div class="cm-board-actions">
+                <label>接收采样点<input id="cmBoardWaveCursor" type="range" min="0" step="1" value="0"></label>
+                <button type="button" id="cmBoardWaveLocate">定位同步点</button>
+              </div>
+              <output id="cmBoardWaveSample" for="cmBoardWaveCursor"></output>
+              <dl id="cmBoardWaveMetrics" class="cm-board-metrics"></dl>
+              <div id="cmBoardWaveEvm"></div>
+              <details id="cmBoardWaveFilter" class="cm-board-group">
+                <summary>均衡器复数抽头</summary>
+                <ol id="cmBoardWaveTaps"></ol>
+              </details>
+            </section>
             <div id="cmBoardTraceSteps"></div>
             <div id="cmBoardTraceScatter" hidden>
               <h4>星座对照</h4>
@@ -474,6 +498,7 @@
   <script src="communication-graph-v0411.js"></script>
   <script src="communication-workbench-plots-v0412.js"></script>
   <script src="communication-workbench-v0412.js"></script>
+  <script src="communication-board-hardware.js"></script>
   <script src="communication-board-lab.js"></script>
   <script src="communication-board.js"></script>
   <script src="communication-delivery-v0412.js"></script>

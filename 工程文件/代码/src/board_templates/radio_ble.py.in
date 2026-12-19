@@ -1,0 +1,131 @@
+class RadioPort(FrameStream):
+    # Each ATT value uses the default 20-byte limit. The first three bytes
+    # describe the frame number, fragment index with end flag, and body length.
+    def __init__(self):
+        import bluetooth
+        self.ble = bluetooth.BLE()
+        self.ble.active(True)
+        self.ble.config(rxbuf=2048)
+        self.conn = None
+        self.handle = None
+        self.counter = 0
+        self.status = None
+        self.name = b'RS-%03d' % @RADIO_ID@
+        self.adv = b'\x02\x01\x06\x07\x09' + self.name
+        self.characteristic = bluetooth.UUID('4b53a052-5681-4a53-9b6d-c6151c846b02')
+        self.ble.irq(self.irq)
+        if ROLE == 'rx':
+            service = bluetooth.UUID('4b53a052-5681-4a53-9b6d-c6151c846b01')
+            flags = bluetooth.FLAG_WRITE | bluetooth.FLAG_INDICATE
+            handles = self.ble.gatts_register_services(((service, ((self.characteristic, flags),)),))
+            self.handle = handles[0][0]
+            self.ble.gatts_set_buffer(self.handle, 1024, True)
+
+    def configure(self):
+        self.reset()
+        self.frames = []
+        self.parts = bytearray()
+        self.incoming = None
+        if ROLE == 'rx':
+            if self.conn is None:
+                self.ble.gap_advertise(50000, adv_data=self.adv)
+            return
+        if self.conn is None:
+            self.handle = None
+            self.peer = None
+            self.status = None
+            self.ble.gap_scan(2000, 30000, 30000)
+            self.wait(4000)
+            if self.peer is None:
+                raise OSError('BLE peer')
+            self.ble.gap_connect(self.peer[0], self.peer[1], 3000)
+            self.wait(4500)
+        if self.handle is None:
+            self.ble.gattc_discover_characteristics(self.conn, 1, 0xffff)
+            self.wait(5000)
+            if self.handle is None:
+                self.ble.gap_disconnect(self.conn)
+                raise OSError('BLE characteristic')
+
+    def wait(self, timeout):
+        start = time.ticks_ms()
+        while self.status is None:
+            if time.ticks_diff(time.ticks_ms(), start) >= timeout:
+                raise OSError('BLE timeout')
+            time.sleep_ms(1)
+        status, self.status = self.status, None
+        if status:
+            raise OSError('BLE transfer')
+
+    def irq(self, event, data):
+        # MicroPython reuses IRQ memoryviews on the next event.
+        if event == 5:  # scan result
+            kind, address, adv_type, _, payload = data
+            if adv_type == 0 and bytes(payload) == self.adv:
+                self.peer = kind, bytes(address)
+        elif event == 6:  # scan complete
+            self.status = 0
+        elif event in (1, 7):  # central or peripheral connected
+            self.conn = data[0]
+            if ROLE == 'tx':
+                self.status = 0
+        elif event in (2, 8):
+            self.conn = None
+            self.status = -1
+        elif event == 11 and data[0] == self.conn and data[4] == self.characteristic:
+            self.handle = data[2]
+        elif event == 12:  # characteristic discovery complete
+            self.status = data[1]
+        elif event in (17, 20) and data[0] == self.conn:
+            self.status = data[2]  # write response or indication confirmation
+        elif event == 3 and data[0] == self.conn and data[1] == self.handle:
+            self.feed(self.ble.gatts_read(self.handle))
+        elif event == 19 and data[0] == self.conn and data[1] == self.handle:
+            self.feed(bytes(data[2]))
+
+    def feed(self, data):
+        # The server's append buffer can contain several writes per IRQ.
+        offset = 0
+        while offset + 3 <= len(data):
+            number, index, size = data[offset:offset+3]
+            offset += 3
+            if not 1 <= size <= 17 or offset + size > len(data):
+                self.incoming = None
+                return
+            if not index & 127:
+                self.incoming = number
+                self.parts = bytearray()
+            if number == self.incoming and len(self.parts) == (index & 127) * 17:
+                self.parts.extend(data[offset:offset+size])
+                if index & 128:
+                    if len(self.parts) <= 540 and len(self.frames) < 8:
+                        self.frames.append(self.parts)
+                    self.incoming = None
+                elif size != 17 or len(self.parts) >= 540:
+                    self.incoming = None
+            offset += size
+
+    def write(self, frame):
+        self.counter = (self.counter + 1) & 255
+        for offset in range(0, len(frame), 17):
+            if self.conn is None:
+                raise OSError('BLE disconnected')
+            body = frame[offset:offset+17]
+            final = offset + len(body) == len(frame)
+            header = bytes((self.counter, offset // 17 | (128 if final else 0), len(body)))
+            piece = header + bytes(body)
+            self.status = None
+            if ROLE == 'tx':
+                self.ble.gattc_write(self.conn, self.handle, piece, 1)
+            else:
+                self.ble.gatts_indicate(self.conn, self.handle, piece)
+            self.wait(2000)
+        return len(frame)
+
+    def next_frame(self):
+        if self.frames:
+            return self.frames.pop(0)
+        if self.conn is None:
+            raise OSError('BLE disconnected')
+        time.sleep_ms(1)
+        return b''

@@ -1,0 +1,72 @@
+// USB console for the host, independent 3.3 V UART for the second board.
+#include "arduino_port.hpp"
+#include <Arduino.h>
+#include <cstdarg>
+
+void setup() { Serial.begin(@CONSOLE_BAUD@); }
+void loop() { experiment(); }
+
+uint32_t clock_ms() { return millis(); }
+uint32_t clock_us() { return micros(); }
+void pause_ms(unsigned ms) { if (ms) delay(ms); }
+
+bool console_read(char *line, size_t capacity) {
+    size_t n = 0;
+    for (;;) {
+        int ch = Serial.read();
+        if (ch < 0) {
+            delay(1);
+            continue;
+        }
+        if (ch == '\n') {
+            line[n] = '\0';
+            return true;
+        }
+        if (n + 1 < capacity) line[n++] = char(ch);
+    }
+}
+
+void console_printf(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    Serial.vprintf(format, args);
+    va_end(args);
+}
+
+void console_write(char byte) { Serial.write(byte); }
+void console_flush() { Serial.flush(); }
+
+#if defined(ARDUINO_ARCH_STM32)
+static Uart data_uart(PA10, PA9);  // USART1 RX D2, TX D8
+#else
+static HardwareSerial &data_uart = Serial1;
+#endif
+
+void link_open(unsigned baud) {
+#if defined(ARDUINO_ARCH_STM32)
+    data_uart.begin(baud, SERIAL_8N1);
+#else
+    data_uart.setRxBufferSize(4096);
+    data_uart.begin(baud, SERIAL_8N1, D9, D8);  // Nano ESP32 RX GPIO18, TX GPIO17
+#endif
+    while (data_uart.available()) data_uart.read();
+}
+
+void link_write(const uint8_t *bytes, size_t count) {
+    data_uart.write(bytes, count);
+}
+
+bool link_read(uint8_t &byte, unsigned timeout_ms) {
+    const uint32_t start = millis();
+    do {
+        int ch = data_uart.read();
+        if (ch >= 0) {
+            byte = uint8_t(ch);
+            return true;
+        }
+        delay(1);
+    } while (millis() - start < timeout_ms);
+    return false;
+}
+
+void drain_uart() { data_uart.flush(); }

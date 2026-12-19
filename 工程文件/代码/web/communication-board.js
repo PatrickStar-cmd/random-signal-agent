@@ -12,6 +12,7 @@ window.createCommunicationBoard = function (core, ctx) {
   byId('cmRun').after(toggle);
 
   const field = id => byId('cmBoard' + id);
+  const hardware = window.createCommunicationBoardHardware(core,field);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   let generated = null, build = null, measured = null, inventory = null;
   let generation = 0, refreshId = 0, timer = 0, signature = '', working = false, pending = false;
@@ -25,15 +26,19 @@ window.createCommunicationBoard = function (core, ctx) {
   let boundDevices = '';
   const buildCache = new Map();
   let batchIndex = 0, focusTimeline = false;
-  const paired = () => get().program?.blocks.some(b => b.kind === 'uart_link');
+  const paired = hardware.pair;
   const choice = (role = '') => ({language:field(role+'Language').value, board:field(role+'Target').value});
   const target = () => paired() ? {targets:{tx:choice('tx'), rx:choice('rx')}} : choice();
   const isCpp = () => choice().language === 'cpp';
   const isEsp = board => board === 'esp32s3';
+  const serialFlash = board => isEsp(board) || hardware.platform(board);
   const statusName = {ok:'通过', timeout:'接收超时', crc_error:'CRC 错误', sequence_error:'序号不匹配',
     length_error:'有效位数不匹配', frame_error:'帧头错误'};
-  const pins = board => isEsp(board) ? ['GPIO17','GPIO18'] : ['GP0','GP1'];
+  const pins = board => ({esp32s3:['GPIO17','GPIO18'],nucleo_f446re:['D8 (PA9)','D2 (PA10)'],
+    arduino_nano_esp32:['D8 (GPIO17)','D9 (GPIO18)']}[board] || ['GP0','GP1']);
   function setupHint(c) {
+    if (c.board==='nucleo_f446re') return '连接板载 ST-LINK USB，选择虚拟串口。PlatformIO 通过 ST-LINK 烧录。';
+    if (c.board==='arduino_nano_esp32') return '连接原生 USB CDC 串口，保留 Arduino 原厂引导。PlatformIO 通过 DFU 烧录。';
     if (isEsp(c.board)) return c.language === 'cpp' ? '从 ESP-IDF 终端启动工作台。选择 USB 转 UART 端口写入 BIN。' :
       '安装 ESP32_GENERIC_S3 解释器后，通过固件控制台对应的 USB 串口上传 main.py。';
     return c.language === 'cpp' ? '按住 BOOTSEL 接入 USB，选择启动盘写入 UF2，再选择运行态串口。' :
@@ -44,12 +49,13 @@ window.createCommunicationBoard = function (core, ctx) {
   const device = (role = '') => inventory?.devices.find(d => d.id === field(role+'Device').value);
   function accepts(d, board) {
     if (!d) return false;
-    if (d.kind === 'bootsel') return !isEsp(board);
+    if (d.kind === 'bootsel') return !serialFlash(board);
+    if (hardware.platform(board)) return d.kind==='serial' && d.family===board;
     return d.kind === 'serial' && (!d.family || d.family === (isEsp(board) ? 'esp32s3' : 'pico'));
   }
   function writable(d, c, firmware) {
     return accepts(d, c.board) && (c.language === 'cpp' ?
-      firmware && d.kind === (isEsp(c.board) ? 'serial' : 'bootsel') : d.kind === 'serial');
+      (firmware || hardware.platform(c.board)) && d.kind === (serialFlash(c.board) ? 'serial' : 'bootsel') : d.kind === 'serial');
   }
   const status = message => {field('Status').textContent = message;};
   const nameFor = id => get().definitions[get().program?.blocks.find(b => b.id === id)?.kind]?.label || id;
@@ -59,7 +65,7 @@ window.createCommunicationBoard = function (core, ctx) {
   const currentMeasurement = () => playback && pane==='Observe' ? playback.result : measured;
   const settingsKey = settings => JSON.stringify(Object.entries(settings).sort(([a],[b])=>a.localeCompare(b)));
   const presetGroups = [
-    ['在线实验','board_live_'], ['双板收发','board_link_'], ['单板实验','board_']
+    ['实物通信','board_hw_'], ['在线实验','board_live_'], ['双板收发','board_link_'], ['单板实验','board_']
   ];
   const presets = Object.entries(get().catalog?.presets || {});
   field('Preset').innerHTML = presetGroups.map(([label,prefix],index) => {
@@ -109,6 +115,9 @@ window.createCommunicationBoard = function (core, ctx) {
     field('SingleDevice').hidden = pair;
     field('PairTargets').hidden = !targets || !pair;
     field('Presets').hidden = pane==='Observe' && !!playback;
+    field('Hardware').hidden = pane!=='Device' || !generated?.hardware;
+    hardware.showSettings(targets);
+    field('Language').disabled=locked || hardware.locked('');
     field('CodeActions').hidden = !generated;
     field('ToLive').hidden = !pair && !generated?.online;
     field('Basis').hidden = !generated || !!(pane==='Observe' && playback);
@@ -118,31 +127,37 @@ window.createCommunicationBoard = function (core, ctx) {
     field('Deploy').hidden = pair;
     field('Build').disabled = locked || !local || !generated || pair;
     field('Deploy').disabled = locked || !local || !generated || !writable(device(), choice(), build);
-    field('Deploy').textContent = isCpp() ? '烧录固件' : '上传程序';
+    deploymentLabels('',build);
     field('Firmware').hidden = pair || !build;
     field('CppSetup').hidden = pair || !isCpp();
     field('MicroSetup').hidden = pair || isCpp();
     field('CppHint').textContent = field('MicroHint').textContent = setupHint(choice());
     field('FirmwareHelp').href = 'https://micropython.org/download/' +
       ({pico:'RPI_PICO',pico_w:'RPI_PICO_W',esp32s3:'ESP32_GENERIC_S3'}[choice().board]) + '/';
-    field('Measure').textContent = pair ? '运行双板实验' : '运行并回读';
+    field('Measure').textContent = generated?.hardware?.medium==='wave' ? '采集并回读' : pair ? '运行双板实验' : '运行并回读';
     const ready = role => device(role)?.kind === 'serial' && accepts(device(role), choice(role).board);
     field('Measure').disabled = locked || !local || !generated || (pair ?
       !roles.every(ready) || device('tx')?.id === device('rx')?.id : !ready(''));
     if (pair) for (const role of roles) {
       const c = choice(role), cpp = c.language === 'cpp';
       for (const name of ['Target','Language','Device']) field(role+name).disabled = locked;
+      field(role+'Language').disabled = locked || hardware.locked(role);
       field(role+'DevicePane').hidden = pane!=='Device';
       field(role+'Export').hidden = pane==='Device';
       field(role+'Export').disabled = locked || !generated;
       field(role+'Build').hidden = !cpp;
       field(role+'Build').disabled = locked || !local || !generated;
       field(role+'Deploy').disabled = locked || !local || !generated || !writable(device(role), c, builds[role]);
-      field(role+'Deploy').textContent = cpp ? '烧录固件' : '上传程序';
+      deploymentLabels(role,builds[role]);
       field(role+'Firmware').hidden = !builds[role];
       field(role+'Setup').textContent = setupHint(c);
     }
     lab.buttons(locked, !field('Measure').disabled);
+  }
+  function deploymentLabels(role,built) {
+    const c=choice(role), platform=hardware.platform(c.board);
+    field(role+'Build').textContent=platform?'PlatformIO 编译':'编译固件';
+    field(role+'Deploy').textContent=c.language!=='cpp'?'上传程序':platform && !built?'编译并烧录':'烧录固件';
   }
   function sampleText(samples, iq) {
     const limit = iq ? 8 : 64;
@@ -248,13 +263,13 @@ window.createCommunicationBoard = function (core, ctx) {
     const index=Math.max(1,Math.min(count || 1,Math.trunc(Number(field('Index').value)) || 1))-1;
     field('Index').max=count || 1;
     field('Index').value=index+1;
-    field('Symbols').hidden = !iq;
-    if (iq) drawSymbols(sample || [],output,index);
+    field('Symbols').hidden = !iq || step.kind==='wave_link';
+    if (!field('Symbols').hidden) drawSymbols(sample || [],output,index);
     field('IndexLabel').hidden = !count || !(iq || hamming || viterbi);
-    field('IndexName').textContent = (hamming?'码字序号':viterbi?'译码步数':'符号序号')+'（共 '+(count||0)+'）';
+    field('IndexName').textContent = (hamming?'码字序号':viterbi?'译码步数':step.kind==='wave_link'?'第几个采样点':'符号序号')+'（共 '+(count||0)+'）';
     field('Observation').hidden = !(iq || hamming || viterbi || text || step.kind==='bit_flip');
     if (!field('Observation').hidden) {
-      field('ObservationTitle').textContent = '电脑参考  '+(iq?'星座坐标':hamming?'译码过程':viterbi?'Viterbi 路径度量':text?'UTF-8 文字':'软件注错');
+      field('ObservationTitle').textContent = '电脑参考  '+(step.kind==='wave_link'?'采样坐标':iq?'星座坐标':hamming?'译码过程':viterbi?'Viterbi 路径度量':text?'UTF-8 文字':'软件注错');
       field('ReferenceDetail').textContent = inspectNode(step,index,reference,previous);
       field('MeasuredDetail').textContent = inspectNode(step,index,measuredData,previous);
     }
@@ -330,16 +345,25 @@ window.createCommunicationBoard = function (core, ctx) {
     field('ReplayProgram').hidden = !offline || !playback.document;
     field('Pack').disabled = !project;
     field('Trace').hidden = field('ReplayMetrics').hidden = true;
+    field('WaveCompare').hidden=true;
     field('ObserveHint').textContent = !project ? '载入开发板示例，或导入实验记录。' : '';
     const data = batchData();
     field('Batch').hidden = !data;
     if (!data) {
-      if (project?.online) lab.drawTrace(project,actual || project.expected);
-      const m = actual?.metrics || project?.expected?.metrics;
+      const compare=!!(actual?.trace?.wave && project?.expected?.trace?.wave);
+      field('WaveCompare').hidden=!compare;
+      field('WaveSource').value=field('BatchSource').value;
+      const selected=compare && field('WaveSource').value==='reference' ? project.expected : actual || project?.expected;
+      if (project?.online) lab.drawTrace(project,selected);
+      const m = selected?.metrics;
       if (m) {
         field('ReplayMetrics').hidden = false;
         field('ReplayMetrics').innerHTML = '<div><dt>比较位数</dt><dd>'+esc(String(m.compared_bits ?? '—'))+
           '</dd></div><div><dt>误码率 BER</dt><dd>'+(m.ber==null?'无可比较位':(m.ber*100).toPrecision(4)+'%')+'</dd></div>';
+      }
+      if (focusTimeline && selected?.trace?.wave) {
+        focusTimeline=false;
+        field('Wave').scrollIntoView({block:'start'});
       }
       return;
     }
@@ -406,6 +430,11 @@ window.createCommunicationBoard = function (core, ctx) {
   field('TraceFrame').onclick = () => jumpFrame(batchData().frames.findIndex(r=>r.index===batchData().trace.index));
   field('Pins').onclick = () => lab.chooseTrace(batchData().frames[batchIndex].index);
   field('BatchSource').onchange = () => {showBatch(); probe();};
+  field('WaveSource').onchange = () => {
+    field('BatchSource').value=field('WaveSource').value;
+    showBatch();
+    probe();
+  };
   field('BatchCsv').onclick = () => {
     const data = batchData();
     if (!data) return;
@@ -496,7 +525,10 @@ window.createCommunicationBoard = function (core, ctx) {
       showFile();
       showBatch();
       selectSource(true);
-      if (generated.endpoints) {
+      hardware.guide(generated.hardware);
+      if (generated.hardware) {
+        field('Wiring').textContent='';
+      } else if (generated.endpoints) {
         field('Wiring').textContent = '发送端 '+pins(choice('tx').board)[0]+'（TX）接接收端 '+pins(choice('rx').board)[1]+
           '（RX），两板 GND 相连。两路 USB 分别连接电脑。';
         if (generated.batch_config?.arq || generated.online) field('Wiring').textContent += ' ACK 回线从接收端 '+
@@ -532,12 +564,14 @@ window.createCommunicationBoard = function (core, ctx) {
     field('Source').hidden = true;
     field('Firmware').removeAttribute('href');
     field('Wiring').textContent = '';
+    hardware.guide(null);
     issues([]);
     showMeasurement();
     buttons();
   }
   function render() {
     if (panel.hidden) return;
+    if (hardware.normalize() && inventory) fillDevices();
     const g = ctx.meta().graph;
     const next = JSON.stringify([target(), get().program, !!g, ctx.meta().tools, online]);
     if (signature !== next) {
@@ -552,6 +586,7 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   function invalidate() {if (!panel.hidden) render(); else if (generated || pending) {signature = ''; clearProject();}}
   function switchPane(name) {
+    const focusContent=focusTimeline;
     if (pane==='Observe' && name!=='Observe' && playback) {
       playback=null;
       batchIndex=0;
@@ -568,7 +603,7 @@ window.createCommunicationBoard = function (core, ctx) {
     if (name==='Observe') showBatch();
     if (name==='Code' && generated) selectSource(true);
     else probe();
-    if (!panel.hidden && matchMedia('(max-width:1000px)').matches) panel.scrollIntoView({block:'start'});
+    if (!panel.hidden && !focusContent && matchMedia('(max-width:1000px)').matches) panel.scrollIntoView({block:'start'});
   }
   function togglePanel(open) {
     panel.hidden = !open;
@@ -596,7 +631,16 @@ window.createCommunicationBoard = function (core, ctx) {
   field('Close').onclick = () => {focusTimeline = false; togglePanel(false);};
   field('Language').onchange = render;
   field('Target').onchange = changedTarget;
-  function changedTarget() { if (inventory) fillDevices(); render(); }
+  function changedTarget() {
+    hardware.normalize();
+    if (inventory) fillDevices();
+    render();
+    buttons();
+  }
+  root.addEventListener('cm-preset-loaded',event=>{
+    hardware.preset(event.detail);
+    changedTarget();
+  });
   for (const role of roles) {
     field(role+'Target').onchange = changedTarget;
     field(role+'Language').onchange = render;
@@ -634,7 +678,7 @@ window.createCommunicationBoard = function (core, ctx) {
       if (id !== refreshId) return;
       inventory = value;
       fillDevices();
-      const labels = {sdk:'Pico SDK', esp_idf:'ESP-IDF', cmake:'CMake', ninja:'Ninja', compiler:'Arm 编译器', mpremote:'mpremote', serial:'pyserial'};
+      const labels = {sdk:'Pico SDK', esp_idf:'ESP-IDF', platformio:'PlatformIO', cmake:'CMake', ninja:'Ninja', compiler:'Arm 编译器', mpremote:'mpremote', serial:'pyserial'};
       field('Tools').textContent = '已就绪工具  ' + (Object.keys(labels).filter(k => inventory.tools[k]).map(k => labels[k]).join(' / ') || '无');
     } catch (error) {
       if (id !== refreshId) return;
@@ -698,15 +742,19 @@ window.createCommunicationBoard = function (core, ctx) {
     const link = field(role+'Firmware');
     link.href = '/api/board/firmware/'+encodeURIComponent(result.build_id);
     link.download = result.filename;
-    link.textContent = isEsp(choice(role).board) ? '下载 BIN' : '下载 UF2';
+    link.textContent = serialFlash(choice(role).board) ? '下载 BIN' : '下载 UF2';
+  }
+  async function compileFirmware(role) {
+    const result = await request('build', rolePayload(role));
+    if (role) builds[role] = result; else build = result;
+    const key = (generated.endpoints?.[role] || generated).artifact_id;
+    if (key) buildCache.set(key,result);
+    firmwareLink(role,result);
+    return result;
   }
   function compileBoard(role) {
     return operation('正在编译'+(roleName[role] || '开发板')+'固件…', async () => {
-      const result = await request('build', rolePayload(role));
-      if (role) builds[role] = result; else build = result;
-      const key = (generated.endpoints?.[role] || generated).artifact_id;
-      if (key) buildCache.set(key,result);
-      firmwareLink(role,result);
+      const result = await compileFirmware(role);
       status((roleName[role] || '')+'固件编译通过  '+result.size+' 字节');
     });
   }
@@ -717,6 +765,11 @@ window.createCommunicationBoard = function (core, ctx) {
     const verb = choice(role).language === 'cpp' ? '写入固件并替换当前程序' : '上传并替换 main.py';
     if (!window.confirm('向 '+(roleName[role] || '')+' '+selected.label+' '+verb+'？')) return;
     return operation('正在向 '+selected.label+' 写入程序…', async () => {
+      if (hardware.platform(choice(role).board) && !(role ? builds[role] : build)) {
+        status('PlatformIO 正在编译 '+selected.label+' 的固件…');
+        await compileFirmware(role);
+        status('正在向 '+selected.label+' 写入固件…');
+      }
       await request('deploy', {...rolePayload(role), device_id:selected.id, build_id:(role ? builds[role] : build)?.build_id});
       synced = '';
       firmware = '';
@@ -840,7 +893,7 @@ window.createCommunicationBoard = function (core, ctx) {
   };
   const lab = window.createCommunicationBoardLab(core,{
     field, status, request, operation, payload, switchPane, buttons, paired, parameterState, synchronized,
-    blockName:nameFor, project:()=>generated, ids:deviceIds, inspectBlock, openReplay, currentRecord
+    blockName:nameFor, project:()=>generated, ids:deviceIds, inspectBlock, openReplay, currentRecord, drawWave:hardware.drawWave
   });
   return {render, invalidate, buttons, replaceProgram(){online=false;previousArtifact='';}};
 };

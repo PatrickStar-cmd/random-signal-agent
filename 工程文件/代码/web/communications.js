@@ -73,8 +73,14 @@
       return `<label for="${id}">${label}<input id="${id}" ${data} type="number" min="${spec.min}" max="${spec.max}" step="${spec.type==='integer'?'1':'any'}" value="${val??''}" required></label>`;
     }).join('');
   }
+  function linkFields(b){
+    return ['medium',b.params.medium===1?'radio_port':b.params.medium===2?'radio_id':'baudrate','timeout_ms'];
+  }
+  const waveLink=()=>program?.blocks.find(b=>b.kind==='wave_link')?.params;
+  const uartLink=()=>program?.blocks.find(b=>b.kind==='uart_link')?.params;
+  const mediumLabel=()=>uartLink()?.medium?definitions.uart_link.params.medium.choice_labels[uartLink().medium]:'UART';
   function summaryHTML(b){
-    const def=definitions[b.kind],preferred=b.kind==='iq_source'?['name','rate_hz']:b.kind.startsWith('demod_')&&Object.hasOwn(def.params,'equalizer')?['equalizer','adaptive_algorithm']:b.kind==='mod_baseband'?['pulse','sps']:b.kind==='mod_pam'?['order','pulse']:Object.keys(def.params).slice(0,2);
+    const def=definitions[b.kind],preferred=b.kind==='uart_link'?linkFields(b):b.kind==='iq_source'?['name','rate_hz']:b.kind.startsWith('demod_')&&Object.hasOwn(def.params,'equalizer')?['equalizer','adaptive_algorithm']:b.kind==='mod_baseband'?['pulse','sps']:b.kind==='mod_pam'?['order','pulse']:Object.keys(def.params).slice(0,2);
     return preferred.map(key=>{const spec=def.params[key],value=Object.hasOwn(b.params,key)?b.params[key]:spec.default;
       const label=spec.type==='boolean'?(value?'开启':'关闭'):spec.type==='select'?(spec.choice_labels?.[value]??value):value;
       const text=label===null||label===''?'待填写':String(label);
@@ -82,7 +88,9 @@
     }).join('');
   }
   function inlineHTML(b){
-    return Object.entries(definitions[b.kind].params).filter(([,spec])=>spec.type!=='text').slice(0,2).map(([key,spec])=>{
+    const fields=definitions[b.kind].params;
+    const entries=b.kind==='uart_link'?linkFields(b).map(key=>[key,fields[key]]):Object.entries(fields).filter(([,spec])=>spec.type!=='text').slice(0,2);
+    return entries.map(([key,spec])=>{
       const value=b.params[key]??spec.default,data=`data-inline-block="${esc(b.id)}" data-inline-param="${esc(key)}" aria-label="${esc(definitions[b.kind].label+' '+spec.label)}"`;
       if(spec.type==='boolean')return `<label class="cm-scratch-inline"><input type="checkbox" ${data} ${value?'checked':''}>${esc(spec.label)}</label>`;
       if(spec.type==='select')return `<label class="cm-scratch-inline">${esc(spec.label)}<select ${data}>${spec.choices.map(v=>`<option value="${esc(String(v))}" ${v===value?'selected':''}>${esc(String(spec.choice_labels?.[v]??v))}</option>`).join('')}</select></label>`;
@@ -94,7 +102,12 @@
     if(pane.dataset.blockId)inspectorState.set(pane.dataset.blockId,[...pane.querySelectorAll('details[open]')].map(d=>d.dataset.group));
     const b=program.blocks.find(item=>item.id===selectedId),def=definitions[b.kind],entries=Object.entries(def.params);
     pane.dataset.blockId=b.id;
-    const sections=b.kind.startsWith('demod_')&&Object.hasOwn(def.params,'equalizer')?[
+    const sections=b.kind==='uart_link'?[
+      ['链路介质',linkFields(b).map(key=>[key,def.params[key]])],
+      ['📦 载荷与固件',entries.filter(([key])=>['mode','precision','online'].includes(key))],
+      ['🔁 发送与确认',entries.filter(([key])=>['frames','interval_ms','arq','retries'].includes(key))],
+      ['🌊 信道与注错',entries.filter(([key])=>key.startsWith('fault')||['loss_ppm','delay_ms','jitter_ms'].includes(key))]
+    ]:b.kind.startsWith('demod_')&&Object.hasOwn(def.params,'equalizer')?[
       ['基础参数',entries.filter(([k])=>['compensate','filter','cutoff_hz','sample_offset'].includes(k))],
       ['🕒 符号同步',entries.filter(([k])=>['timing_mode','loop_bandwidth','gate_spacing'].includes(k))],
       ['🎛️ 均衡设置',entries.filter(([k])=>['equalizer','adaptive_algorithm','step_size'].includes(k))],
@@ -127,7 +140,7 @@
     if(!program.blocks.some(b=>b.id===selectedId))selectedId=program.blocks[0].id;
     const preset=Object.values(catalog.presets).find(p=>JSON.stringify(p.program)===JSON.stringify(program));
     byId('cmProjectName').textContent=preset?.label||'我的通信工程';
-    byId('cmClockSummary').textContent=`Rs = ${program.symbol_rate} Baud   种子 ${program.seed}`;
+    byId('cmClockSummary').textContent=`Rs = ${waveLink()?.rate??program.symbol_rate} Baud   种子 ${program.seed}`;
     byId('cmProgram').innerHTML=(program.blocks.length===1?'<div class="cm-empty"><span aria-hidden="true">🧩</span>从积木工坊添加信源，<br>开始搭建通信链路。</div>':'<div class="cm-start">🚩 当实验开始</div>')+program.blocks.map((b,i)=>{
       const def=definitions[b.kind];
       const id=esc(b.id),select=`<button type="button" class="cm-block-select" data-cm-select="${id}" aria-pressed="${b.id===selectedId}" aria-label="编辑 ${esc(def.label)} 参数"><strong>${b.kind==='sink'?'📺 ':''}${esc(def.label)}</strong><span class="cm-slots" hidden>${summaryHTML(b)}</span></button>`;
@@ -166,10 +179,11 @@
     }
     invalidate();
     byId('cmProjectName').textContent='我的通信工程';
-    byId('cmClockSummary').textContent=`Rs = ${program.symbol_rate} Baud   种子 ${program.seed}`;
+    byId('cmClockSummary').textContent=`Rs = ${waveLink()?.rate??program.symbol_rate} Baud   种子 ${program.seed}`;
     if(el.dataset.param){const b=program.blocks.find(b=>b.id===el.dataset.blockId),card=[...byId('cmProgram').querySelectorAll('[data-cm-id]')].find(card=>card.dataset.cmId===b.id);card.querySelector('.cm-slots').innerHTML=summaryHTML(b);const input=card.querySelector('[data-inline-param="'+el.dataset.param+'"]');if(input&&document.activeElement!==input){if(input.type==='checkbox')input.checked=!!b.params[el.dataset.param];else input.value=b.params[el.dataset.param];}}
   });
   root.addEventListener('change',event=>{
+    if(event.target.dataset.param==='medium')renderProgram();
     const el=event.target;if(!el.dataset.inlineParam||busy)return;if(!el.checkValidity()){el.reportValidity();return;}
     const b=program.blocks.find(v=>v.id===el.dataset.inlineBlock),spec=definitions[b.kind].params[el.dataset.inlineParam];
     change(()=>{b.params[el.dataset.inlineParam]=spec.type==='boolean'?el.checked:spec.type==='select'?spec.choices.find(v=>String(v)===el.value):Number(el.value);studio?.parameterChanged();},'积木参数已更新。');
@@ -196,6 +210,7 @@
     const preset=catalog.presets[event.target.value];if(!preset)return;
     if(program.blocks.length>1&&!await confirmReplace('用示例替换当前链路？可通过“撤销”恢复。')){event.target.value='';return}
     setProgram(preset.program,'示例已载入，点击 Build 构建，再 Run 观察结果。');
+    root.dispatchEvent(new CustomEvent('cm-preset-loaded',{detail:event.target.value}));
   };
   byId('cmReset').onclick=async()=>{if(program.blocks.length>1&&!await confirmReplace('清空当前链路？信宿将保留，可通过“撤销”恢复。'))return;byId('cmPreset').value='';setProgram(empty(),'信宿已就位，从积木箱添加信源。')};
   byId('cmForm').onsubmit=async event=>{
@@ -267,7 +282,7 @@
     const m=result.metrics;
     if(result.transport==='uart'){
       if(result.uart.batch){
-        byId('cmDetails').textContent='双板连续收发电脑参考  交付 '+m.received_frames+' / '+m.expected_frames+
+        byId('cmDetails').textContent='双板 '+mediumLabel()+' 电脑参考  交付 '+m.received_frames+' / '+m.expected_frames+
           ' 帧  重传 '+m.retransmissions+' 次。打开开发板可查看逐帧时间线和 CSV。';
         return;
       }
@@ -275,7 +290,8 @@
     }
     if(result.transport==='iq'){byId('cmDetails').textContent=`I/Q 录波：${result.advanced.iq.name}   ${result.advanced.iq.samples} 点   ${result.advanced.sample_rate} Hz   恢复 ${result.sink.count} 个比特`;return;}
     if(result.transport==='board'){
-      byId('cmDetails').textContent='单板数字基带电脑参考  '+result.constellation.scheme.toUpperCase()+'  '+m.symbol_count+' 个符号';return;
+      const hardware=waveLink(), label=hardware?(hardware.dual?'双板':'单板')+' PWM 与 ADC':'单板数字基带';
+      byId('cmDetails').textContent=label+'电脑参考  '+result.constellation.scheme.toUpperCase()+'  '+m.symbol_count+' 个符号';return;
     }
     if(result.advanced){
       const a=result.advanced,r=a.recovery,f=r.frame;
@@ -292,9 +308,11 @@
   }
   function showResult(){
     studio?.onResult(result);
-    const arrived = !!result && (!result.uart?.batch || result.metrics.received_frames > 0);
+    const capture=result?.transport==='board' && waveLink();
+    const arrived = !!result && (!(result.uart?.batch || capture) || result.metrics.received_frames > 0);
     byId('cmNoSignal').hidden=arrived;byId('cmSignalLed').classList.toggle('on',arrived);byId('cmSignalStatus').textContent=arrived?'信号已抵达':result?'本批交付 0 帧':'无信号';byId('cmLegend').hidden=!arrived;
-    byId('cmBoardTimelineLink').hidden=!result?.uart?.batch;
+    byId('cmBoardTimelineLink').hidden=!result?.uart?.batch && !capture;
+    byId('cmBoardTimelineLink').textContent=capture?'查看采样波形':'查看逐帧时间线';
     byId('cmTextResult').hidden=!result?.text;byId('cmReceivedText').textContent=result?.text?.received||'';
     const m=result?.metrics,analog=result?.sink.kind==='analog',direct=result?.transport==='analog',wave=result?.analog||result?.baseband||result?.advanced;
     const uart=result?.transport==='uart';
@@ -309,6 +327,12 @@
       ['输出信误比',m.rmse<=1e-12?'无误差':m.output_snr_db===null?'—':m.output_snr_db.toFixed(2)+' dB','原始信源功率 / 全段误差功率'],
       ['复包络误差',m.channel_error_percent===null?'—':m.channel_error_percent.toPrecision(4)+'%','补偿后接收包络相对发送包络']
     ]:[['译码后误码率',m?(100*m.ber).toFixed(3)+'%':'—',m?`${m.bit_errors} / ${m.bit_count} bit`:'等待传输'],['传输符号数',m?String(m.symbol_count):'—',m?`${result.baseband?.scheme||result.constellation.scheme.toUpperCase()}   ${program.symbol_rate} Baud`:'等待传输'],['有效码率',m?m.effective_rate.toFixed(3):'—','源比特 / 编码后比特'],[analog?'信宿 RMSE':result?.baseband?'判决前电平 RMSE':'判决前 EVM',m?(analog?m.rmse.toPrecision(4):result.baseband?m.level_rmse.toPrecision(4):m.evm_percent.toPrecision(4)+'%'):'—',analog?'相对原始模拟信源':'相对发送符号']];
+    if(uart && uartLink()?.medium===1)rows[2]=['UDP 端口',String(uartLink().radio_port),mediumLabel()];
+    if(uart && uartLink()?.medium===2)rows[2]=['无线实验组号',String(uartLink().radio_id),mediumLabel()];
+    if(capture){
+      rows[1]=['传输符号数',String(m.symbol_count),result.constellation.scheme.toUpperCase()+'  '+capture.rate+' Baud'];
+      rows.push(['同步相关值',Number(m.sync_score).toFixed(4),capture.sps+' 点/符号  '+m.sample_rate+' Hz']);
+    }
     if(m?.crc_pass!==undefined&&m.crc_pass!==null)rows.push(['CRC 校验',m.crc_pass?'通过':'未通过','整帧接收校验']);
     byId('cmMetrics').innerHTML=rows.map(([label,value,note])=>`<div class="cm-metric"><span>${label}</span><strong>${value}</strong><small>${esc(note)}</small></div>`).join('');
     byId('cmStageLabel').hidden=!result?.advanced?.stages.length;
@@ -324,7 +348,7 @@
     for(const tab of root.querySelectorAll('[data-cm-plot]'))tab.hidden=tab.dataset.cmPlot==='timing'?!recovery?.timing:tab.dataset.cmPlot==='convergence'?!recovery?.equalizer?.updates:tab.dataset.cmPlot==='eye'?!wave?.eye:tab.dataset.cmPlot==='constellation'?!result?.constellation:tab.dataset.cmPlot==='correlation'?!(result?.advanced?.recovery.frame||result?.advanced?.source_correlation):tab.dataset.cmPlot==='ofdm'?!result?.advanced?.ofdm:['transmitter','spectrum'].includes(tab.dataset.cmPlot)?!wave:false;
     root.querySelector('[data-cm-plot="transmitter"]').textContent=result?.baseband?'发送波形':'已调 I / Q';
     root.querySelector('[data-cm-plot="spectrum"]').textContent=result?.baseband?'发送频谱':'已调频谱';
-    root.querySelector('[data-cm-plot="channel"]').textContent=uart&&!result.uart.iq?'UART 拆包比特':result?.baseband?'信道波形':'信道 I / Q';
+    root.querySelector('[data-cm-plot="channel"]').textContent=uart&&!result.uart.iq?mediumLabel()+' 拆包比特':result?.baseband?'信道波形':'信道 I / Q';
     if(wave&&((plot==='constellation'&&!result.constellation)||(plot==='eye'&&!wave.eye)))plot='transmitter';
     if(plot==='stage'||(!wave&&['transmitter','spectrum','eye'].includes(plot)))plot='constellation';
     if(root.querySelector(`[data-cm-plot="${plot}"]`)?.hidden)plot=wave?'transmitter':'constellation';
@@ -376,7 +400,7 @@
     if(result.transport==='uart'&&!result.constellation){
       if(result.uart.iq){byId('cmAnalysisCaption').textContent='本批交付 0 帧，逐帧记录见开发板面板。';return;}
       const samples=result.channel.i,end=Math.max(1,samples.length-1),axis=axes(view,-.15,1.15,end,'编码比特序号');axis.xEnd=end;
-      line(view,samples,axis,'#248b80',true);byId('cmAnalysisCaption').textContent=(result.uart.batch?'双板 UART 参考  ':'电脑 UART 回环拆包结果  ')+samples.length+' / '+result.uart.valid_bits+' 位';return;
+      line(view,samples,axis,'#248b80',true);byId('cmAnalysisCaption').textContent=(result.uart.batch?'双板 '+mediumLabel()+' 参考  ':'电脑 UART 回环拆包结果  ')+samples.length+' / '+result.uart.valid_bits+' 位';return;
     }
     if(plot==='stage'&&result.advanced){
       const s=result.advanced.stages.find(s=>s.id===byId('cmStage').value);if(!s)return;

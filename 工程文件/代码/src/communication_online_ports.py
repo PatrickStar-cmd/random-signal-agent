@@ -21,6 +21,8 @@ def commands(ep, nonce, probe=False):
 
 def _record(stream, kind):
     reply = next(stream)
+    if reply.get('reason') in ('radio_config','radio_link'):
+        raise ValueError('请核对 RADIO.md 中的网络配置、对端地址或蓝牙组号，再重新连接。')
     if reply.get('type') != kind:
         raise ValueError('开发板未按预期响应 ' + kind)
     return reply
@@ -36,7 +38,9 @@ def _collect(stream, ep):
             if type(row.get('ms')) is not int or row['ms'] < 0 or type(row.get('ok')) is not bool:
                 raise ValueError('开发板回读的结束状态异常。')
             return events, trace, row
-        if kind == 'batch':
+        if kind=='wave' and trace and ep.get('hardware',{}).get('medium')=='wave':
+            trace['wave'] = {k:row[k] for k in ('offset','score','locked','clipped','gain','phase_deg','frequency_hz','taps')}
+        elif kind == 'batch':
             if (len(events) >= fields[0]*(fields[3]+2)*5 or type(row.get('ms')) is not int or row['ms']<0
                     or 'rtt_ms' in row and (type(row['rtt_ms']) is not int or row['rtt_ms']<0)):
                 raise ValueError('在线实验回读的事件或时间异常。')
@@ -77,6 +81,42 @@ def _item(label, ok, detail):
     return {'label':label,'ok':bool(ok),'detail':detail}
 
 
+def _wave(project,request,probe,checks,cancel):
+    from src.communication_board_wave import result
+    if 'endpoints' in project:
+        endpoints = project['endpoints']
+        stream = request('rx',2,30)
+        _record(stream,'ready')
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            rx = pool.submit(_collect,stream,endpoints['rx'])
+            try:
+                _,sent,tx_done = _collect(request('tx',2,30),endpoints['tx'])
+                _,trace,done = rx.result()
+            finally:
+                cancel.set()
+        if not tx_done['ok'] or not sent:
+            raise ValueError('发送端 PWM 输出失败。')
+        if trace:
+            info = trace.get('wave')
+            trace = reference.merge_traces(sent,trace)
+    else:
+        _,trace,done = _collect(request('single',2,30),project)
+        info = trace.get('wave') if trace else None
+    if not done['ok'] or not trace:
+        raise ValueError('ADC 等待训练序列超时，请核对 PWM、滤波电路、ADC 引脚与共地。')
+    if not info or set(trace['nodes'])!=set(project['source_map']):
+        raise ValueError('波形捕获或接收机节点回读不完整。')
+    if probe:
+        checks.append(_item('PWM 与 ADC 训练序列',info['locked'],f"同步相关度 {info['score']:.3f}  削顶 {info['clipped']} 点"))
+        return {'ok':info['locked'],'checks':checks}
+    report = result(project['steps'],project['wire_config'],trace,info,done['valid'])
+    report['metrics']['elapsed_ms'] = done['ms']
+    sink = project['steps'][-1]['id']
+    matches = info['locked'] and report['nodes'][sink]==project['expected']['nodes'][sink]
+    return {**report,'status':'ok' if info['locked'] else 'unlocked','matches_reference':matches,
+            'artifact_id':project['artifact_id']}
+
+
 def run_ports(project, ports, nonce, probe=False):
     endpoints = project.get('endpoints',{'single':project})
     sequence = {r:commands(ep,nonce,probe) for r,ep in endpoints.items()}
@@ -95,16 +135,22 @@ def run_ports(project, ports, nonce, probe=False):
         if hello.get('protocol')!=3 or any(hello.get(k)!=ep[k] for k in ('board','language','role','artifact_id')):
             raise ValueError(role.upper()+' 固件、角色或工程与当前选择不一致，请核对端口并部署当前源码。')
         checks.append(_item(role.upper()+' 固件握手',True,f"{ep['board']} {ep['language']} {ep['artifact_id'][:10]}"))
-    for role in endpoints:
-        configured = _record(request(role,1),'configured')
+    medium = project.get('hardware',{}).get('medium')
+    wireless = medium in ('wifi','ble')
+    for role in (('rx','tx') if wireless else endpoints):
+        configured = _record(request(role,1,25 if wireless else 8),'configured')
         if configured.get('token')!=sequence[role][2].split()[-1]:
             raise ValueError(role.upper()+' 运行参数回读不一致。')
     checks.append(_item('运行参数',True,'配置已确认'))
+    if medium=='wave':
+        return _wave(project,request,probe,checks,cancel)
     if 'single' in endpoints:
         return {'ok':True,'checks':checks} if probe else _single(project,request('single',2,30))
     cfg = project['batch_config']
     fields = project['wire_config']
     per_try = cfg['delay_ms']+cfg['jitter_ms']+cfg['timeout_ms']+batch.read_ms(cfg,fields[28])+500
+    if wireless:
+        per_try += 2000
     seconds = 8 if probe else 30+fields[0]*(cfg['interval_ms']+(1+fields[2]*fields[3])*per_try)/1000
     rx_stream = request('rx',2,seconds)
     _record(rx_stream,'ready')
@@ -140,7 +186,7 @@ def measure(project, ids, probe=False):
     if probe:
         tools = device.devices()['tools']
         for role,ep in endpoints.items():
-            required = (['mpremote'] if ep['language']=='micropython' else ['esp_idf'] if ep['board']=='esp32s3'
+            required = (['platformio'] if ep['board'] in online.hw.PLATFORM_BOARDS else ['mpremote'] if ep['language']=='micropython' else ['esp_idf'] if ep['board']=='esp32s3'
                         else ['sdk','compiler','cmake','ninja'])
             missing = [name for name in ['serial',*required] if not tools.get(name)]
             checks.append(_item(role.upper()+' 工具链',not missing,'缺少 '+'、'.join(missing) if missing else '可用'))

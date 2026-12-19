@@ -1,5 +1,19 @@
 # 代码执行与日志阅读
 
+## v0.5.5 波形与无线实验
+
+启动工作台后进入 **通信原理实验室 → 开发板**，按[十个示例的实验指南](communications-v055.md)选板、生成和运行。积木保存采样、同步、均衡和无线参数，修改在线参数后重新运行。Wi-Fi 私人配置保存在板端 `rs_wifi.json`，字段为网络名称 `ssid`、密码 `password` 和对端 IPv4 地址 `peer`。两种新增 C++ 目标通过 PATH 中的 PlatformIO 或用户目录的 PlatformIO 环境构建。
+
+从代码目录运行验证，依次查看各脚本末尾的通过统计和首个异常位置。
+
+```powershell
+python -m unittest discover -s scripts -p "test_communication_board_*.py" -v
+node scripts/verify_communications_ui.js
+python scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
+```
+
+第三条命令连接运行中的工作台，端口按启动参数填写。界面验证记录在 `logs/communications-v0412/verification-ui.json`，部署检查记录在 `logs/deployment/latest.log`。本次本地综合结果见 `logs/board-v055/verification.json`。
+
 ## 在线实验
 
 载入「FEC 与 ARQ 联合传输」，在开发板里生成源码后打开在线实验，指定第 20 帧，运行电脑参考。执行 `python -m unittest discover -s scripts -p "test_communication_board_online*.py"` 检查双端交互、调参、导出和指标，跨语言用例使用 g++。运行 `node scripts/verify_communications_ui.js` 核对页面交互。[实验步骤](communications-v054.md)

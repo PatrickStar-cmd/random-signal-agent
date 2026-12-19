@@ -9,21 +9,24 @@ from pathlib import Path
 
 import numpy as np
 
+from src import communication_board_hardware as hw
+
 SOURCES = {'bit_pattern', 'text', 'pn_bits', 'random_bits'}
 ENCODERS = {'crc_append', 'scramble', 'conv_encode', 'hamming_encode', 'repeat_encode', 'interleave'}
 DECODERS = {'crc_check', 'descramble', 'conv_decode', 'hamming_decode', 'repeat_decode', 'deinterleave'}
 WIDTHS = {'bpsk':1, 'qpsk':2, 'qam16':4, 'dbpsk':1, 'dqpsk':2}
 CHANNELS = {'ideal', 'awgn', 'attenuation', 'phase_shift'}
-KINDS = (SOURCES | ENCODERS | DECODERS | CHANNELS | {'bit_flip', 'uart_link', 'board_errors', 'sink'} |
+KINDS = (hw.WAVE_KINDS | SOURCES | ENCODERS | DECODERS | CHANNELS | {'bit_flip', 'uart_link', 'board_errors', 'sink'} |
          {prefix + scheme for scheme in WIDTHS for prefix in ('mod_', 'demod_')})
 LINK_KEYS = ('frames', 'interval_ms', 'arq', 'retries', 'timeout_ms', 'fault', 'fault_first',
              'fault_every', 'fault_attempt', 'fault_bit')
 ERROR_KEYS = ('bit_error_ppm', 'burst_start', 'burst_len', 'burst_first', 'burst_every', 'burst_alt')
-ONLINE_ONLY = ('mode', 'precision', 'loss_ppm', 'delay_ms', 'jitter_ms', 'online')
+ONLINE_ONLY = ('mode', 'precision', 'loss_ppm', 'delay_ms', 'jitter_ms', 'online', *hw.RADIO_PARAMS)
 TEMPLATES = Path(__file__).parent / 'board_templates'
 
 
 def register(block, number, field, blocks):
+    hw.register(block,number,field,blocks)
     blocks['uart_link']['params'].update(
         online=field('在线调参固件', False, 'boolean'),
         mode=field('载荷类型', 0, 'select', choices=[0,1,2], choice_labels={
@@ -87,6 +90,8 @@ def link_config(blocks):
     for b in blocks:
         if b['kind']=='uart_link':
             params.update(b['params'])
+        if b['kind']=='wave_link':
+            params['wave'] = b['params']
     return params
 
 
@@ -94,7 +99,7 @@ def needs_online(items):
     from src.communications import BLOCKS
     kinds = {b['kind'] for b in items}
     if 'uart_link' not in kinds:
-        return 'board_errors' in kinds
+        return bool(kinds & (hw.WAVE_KINDS | {'board_errors'}))
     cfg = link_config(items)
     return (any(cfg[n] != BLOCKS['uart_link']['params'][n]['default'] for n in ONLINE_ONLY) or
             bool(kinds & {'board_errors','random_bits','conv_encode','interleave','scramble','crc_append'}) or
@@ -115,6 +120,10 @@ def build(program):
     cfg = link_config(items)
     kinds = [b['kind'] for b in items]
     paired = 'uart_link' in kinds
+    wave = cfg.get('wave')
+    wave_stage = ''
+    if wave and paired:
+        raise ValueError('请选择一种物理传输介质。')
     plan, stack = [], []
     count = 0
     phase = 'source'
@@ -159,6 +168,23 @@ def build(program):
             padded_count = count
             count = math.ceil(count/WIDTHS[scheme]) + int(scheme.startswith('d'))
             phase = 'symbols'
+        elif kind=='wave_link':
+            require(phase=='symbols' and not wave_stage,'PWM 输出前请接入调制器。')
+            require(abs(p['frequency_hz']) < p['rate']/32,'频偏绝对值须小于符号速率的 1/32。')
+            wave_stage = 'samples'
+            symbol_count = count
+            count = (count+35)*p['sps']
+            require(count<=800,'波形采样上限为 800 点，请缩短信源或减少每符号采样点数。')
+            phase = 'capture'
+        elif kind=='board_sync':
+            require(wave_stage=='samples','请将符号同步接在 PWM 与 ADC 之后。')
+            wave_stage, phase, count = 'sync','channel',symbol_count
+        elif kind=='board_carrier':
+            require(phase=='channel' and wave_stage=='sync','请在符号同步之后恢复载波。')
+            wave_stage = 'carrier'
+        elif kind=='board_equalizer':
+            require(phase=='channel' and wave_stage in ('sync','carrier'),'均衡器接在同步或载波恢复之后。')
+            wave_stage = 'equalizer'
         elif kind=='uart_link':
             require(bridge is None and phase in ('source','tx','symbols'),'一条链路只使用一个板间 UART。')
             require(bool(cfg['mode']) == (phase=='symbols'),'调制后选择浮点或定点 I/Q，传输比特请选择比特模式。')
@@ -171,11 +197,12 @@ def build(program):
             require(not cfg['fault'] or cfg['fault_attempt']<=1+cfg['arq']*cfg['retries'],'注错尝试序号超过可用次数。')
             phase = 'channel' if cfg['mode'] else 'rx'
         elif kind in CHANNELS:
+            require(not wave,'请在 PWM 与 ADC 积木中设置波形信道参数。')
             require(phase=='channel' or (not paired and phase=='symbols'),'请将信道放在 I/Q 接收后、解调前。')
             require(kinds.count(kind)==1,'同一种在线信道积木只放置一次。')
             phase = 'channel'
         elif kind.startswith('demod_'):
-            require(phase=='channel' and kind[6:]==scheme,'解调器应与发送端配对，且位于信道之后。')
+            require((not wave or wave_stage in ('sync','carrier','equalizer')) and phase=='channel' and kind[6:]==scheme,'解调器应与发送端配对，且位于信道之后。')
             count = padded_count
             phase = 'rx'
         elif kind=='board_errors':
@@ -192,19 +219,22 @@ def build(program):
         require(count<=2048, '每块积木最多处理 2048 个数据，请缩短信源。')
         plan.append({'id':b['id'],'kind':kind,'label':c.BLOCKS[kind]['label'],'input_count':before,
                      'count':size if kind in SOURCES else count,
-                     'output':'复基带符号' if phase in ('symbols','channel') else '比特'})
+                     'output':'复基带符号' if phase in ('symbols','channel','capture') else '比特'})
     if kinds[-1]!='sink':
         raise ValueError('链路末端需要信宿。')
+    model = 'PWM 与 ADC 基带波形' if wave else hw.LABELS[cfg['medium']] if paired else '单板'
     token = hashlib.sha256(json.dumps(program, sort_keys=True, ensure_ascii=False, separators=(',',':')).encode()).hexdigest()
     return {'program':program,'plan':plan,'token':token,'source_kind':'digital','transport':'uart' if paired else 'board','online':True,
             'summary':f'{len(items)} 个积木   每帧 {count} 位   {cfg["frames"]} 帧',
-            'model':'在线数字基带   双板 UART' if paired else '在线数字基带   单板'}
+            'model':'在线数字基带   '+model}
 
 
 def _fixed(b):
     p = b['params']
     keys = ('degree','initial') if 'degree' in p else ('codeword','position') if 'codeword' in p else (
         'width','columns','factor','compensate')
+    if b['kind']=='board_equalizer':
+        return [p['taps'],0]
     return ([int(p[k]) for k in keys if k in p]+[0,0])[:2]
 
 
@@ -218,7 +248,8 @@ def controls(program, trace_frame=1):
     for block in program['blocks']:
         k = block['kind']
         keys = {'text':['text'], 'uart_link':[*LINK_KEYS,'loss_ppm','delay_ms','jitter_ms'],
-                'board_errors':ERROR_KEYS, 'awgn':['esn0_db'], 'phase_shift':['degrees'], 'attenuation':['db']}.get(k,[])
+                'wave_link':['rate','sps','amplitude','phase','frequency_hz','echo','snr'],
+                'board_sync':['threshold'],'board_equalizer':['mu'],'board_errors':ERROR_KEYS, 'awgn':['esn0_db'], 'phase_shift':['degrees'], 'attenuation':['db']}.get(k,[])
         if k=='uart_link' and block['params'].get('mode')==2:
             keys.append('precision')
         for name in keys:
@@ -285,6 +316,13 @@ def parameters(compiled, trace=1):
     fields += [errors[k] for k in ERROR_KEYS]
     fields += [cfg[k] for k in ('loss_ppm','delay_ms','jitter_ms')]
     fields += [trace,0,plan[-1]['count'],payload,text]
+    if 'wave' in cfg:
+        # Waveform runs use the packet scheduler slots for sample clock and receiver settings.
+        w = cfg['wave']
+        fields[1] = w['rate']
+        fields[4:10] = [w['amplitude'],w['sps'],round(1000*w['frequency_hz']),round(1000*w['echo']),
+                        by_kind['board_sync']['threshold'],round(1000*by_kind.get('board_equalizer',{}).get('mu',.55))]
+        fields[13], fields[15] = round(100*w['snr']),round(100*w['phase'])
     return fields + [r['count'] for r in plan]
 
 
@@ -294,6 +332,12 @@ def _endpoint(role, target, rows, program_steps, cfg, fields):
         raise ValueError('请分别选择两端的板型和语言。')
     board, language = target['board'], target['language']
     esp, cpp = board==gen.ESP32, language=='cpp'
+    if board in hw.PLATFORM_BOARDS and not cpp:
+        raise ValueError('STM32 与 Arduino 请选择 C++。')
+    if 'wave' in cfg and board in hw.PLATFORM_BOARDS:
+        raise ValueError('PWM 与 ADC 波形实验请选择 Pico、Pico W 或 ESP32-S3。')
+    if cfg['medium'] in (1,2) and (cpp or board not in ('pico_w','esp32s3')):
+        raise ValueError('Wi-Fi 和 BLE 请在两端选择 Pico W 或 ESP32-S3 的 MicroPython。')
     entry = ('main/main.cpp' if esp else 'main.cpp') if cpp else 'main.py'
     files = {}
     template = (TEMPLATES / ('online.cpp.in' if cpp else 'online.py.in')).read_text('utf8')
@@ -320,6 +364,20 @@ def _endpoint(role, target, rows, program_steps, cfg, fields):
         body.append('    '+(('{'+values+'}') if cpp else ('('+values+')'))+',')
         spans[row[0]] = {'file':entry,'start':line+i,'end':line+i}
     files[entry] = prefix+'\n'.join(body)+suffix
+    if board in hw.PLATFORM_BOARDS:
+        from src import communication_board_platforms as platforms
+        files,entry = platforms.adapt(files,entry,board,role,cfg['baudrate'])
+    if cfg['medium']:
+        from src import communication_board_radio as radio
+        files,entry = radio.adapt(files,entry,board,language,role,cfg)
+    if 'wave' in cfg:
+        from src import communication_board_wave as wave
+        wave.adapt(files,entry,board,cpp)
+    if 'wave' in cfg or cfg['medium'] or board in hw.PLATFORM_BOARDS:
+        lines = files[entry].splitlines()
+        for span,statement in zip(spans.values(),body):
+            number = lines.index(statement)+1
+            span.update(file=entry,start=number,end=number)
     artifact = hashlib.sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     files[entry] = files[entry].replace('@ARTIFACT@',artifact)
     return {'files':files,'source_map':spans,'entry_file':entry,'artifact_id':artifact,'role':role,'board':board,
@@ -338,7 +396,8 @@ def generate(built, language, board, targets, settings):
              'format':'iq' if r['output']=='复基带符号' else 'bits',
              **(b['params'] if b['kind']=='bit_flip' else {})} for b,r in zip(blocks,plan)]
     program_steps = steps(program)
-    split = next((i for i,b in enumerate(blocks) if b['kind']=='uart_link'),None)
+    bridge_kind = 'wave_link' if cfg.get('wave',{}).get('dual') else 'uart_link'
+    split = next((i for i,b in enumerate(blocks) if b['kind']==bridge_kind),None)
     if split is None:
         targets = {'single':{'board':board,'language':language}}
         sections = {'single':slice(None)}
@@ -360,11 +419,16 @@ def generate(built, language, board, targets, settings):
     common = {'steps':rows,'expected':expected,'memory_bytes':memory,'controls':options,'program':program,
               'settings':{f['key']:f['value'] for f in options},'online':True,'wire_config':fields,
               'host_tools':[t['id'] for t in built['document']['tools']]}
+    if 'wave' in cfg or cfg['medium'] or any(ep['board'] in hw.PLATFORM_BOARDS for ep in endpoints.values()):
+        common['hardware'] = hw.describe(endpoints,cfg)
+        for ep in endpoints.values():
+            ep['hardware'] = common['hardware']
     if split is None:
         return {**endpoints['single'],**common,'expected':report}
     files, ranges = {}, {}
     for role,ep in endpoints.items():
-        ep['batch_config'] = cfg
+        if 'wave' not in cfg:
+            ep['batch_config'] = cfg
         ep['expected'] = {k:{key:v for key,v in expected[k].items() if key in ep['source_map']}
                           for k in ('nodes','syndromes')}
         if role=='tx' and cfg['mode']:
@@ -372,6 +436,7 @@ def generate(built, language, board, targets, settings):
         files.update({role+'/'+name:content for name,content in ep['files'].items()})
         ranges.update({k:{**s,'file':role+'/'+s['file']} for k,s in ep['source_map'].items()})
     key = hashlib.sha256(''.join(ep['artifact_id'] for ep in endpoints.values()).encode()).hexdigest()
-    return {**common,'experiment':'link','endpoints':endpoints,'files':files,'source_map':ranges,
-            'entry_file':'tx/'+endpoints['tx']['entry_file'],'artifact_id':key,'batch_config':cfg,
-            'batch_reference':report,'frame':batch.sample_frame(report['frames'][0],fields[28]),'bridge':blocks[split]['id']}
+    dual = {'expected':report} if 'wave' in cfg else {
+        'batch_config':cfg,'batch_reference':report,'frame':batch.sample_frame(report['frames'][0],fields[28])}
+    return {**common,**dual,'experiment':'link','endpoints':endpoints,'files':files,'source_map':ranges,
+            'entry_file':'tx/'+endpoints['tx']['entry_file'],'artifact_id':key,'bridge':blocks[split]['id']}

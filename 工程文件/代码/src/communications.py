@@ -209,6 +209,7 @@ PRESETS.update(iq.presets(preset))
 PRESETS.update(communication_codecs.polar.presets(preset))
 PRESETS.update(communication_codecs.turbo.presets(preset))
 PRESETS.update(online.presets(preset))
+PRESETS.update(online.hw.presets(preset))
 
 
 def catalog():
@@ -270,6 +271,9 @@ def normalize(raw, draft=False):
             specs = BLOCKS[kind]['params']
             if all(values[n] == specs[n]['default'] for n in online.ONLINE_ONLY):
                 for n in online.ONLINE_ONLY:
+                    del values[n]
+            elif all(values[n] == specs[n]['default'] for n in online.hw.RADIO_PARAMS):
+                for n in online.hw.RADIO_PARAMS:
                     del values[n]
             if all(v == specs[n]['default'] for n,v in values.items() if n not in ('baudrate','timeout_ms')):
                 values = {n:values[n] for n in ('baudrate','timeout_ms')}

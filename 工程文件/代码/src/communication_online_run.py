@@ -79,6 +79,9 @@ def reference(compiled, fields):
     steps = online.steps(program)
     bridge = next((i for i,b in enumerate(blocks) if b['kind']=='uart_link'),None)
     cfg = online.link_config(blocks)
+    if 'wave' in cfg:
+        from src import communication_board_wave
+        return communication_board_wave.reference(compiled,fields)
     nonce = '000000000000'
     tag = crc_hqx(nonce.encode(),0xffff)
     selected = first = sample = None
@@ -161,6 +164,11 @@ def reference(compiled, fields):
             tx.append(batch.event(index,attempt,'timeout',elapsed))
             if attempt==cfg['retries']+1:
                 tx.append(batch.event(index,attempt,'exhausted',elapsed))
+    # Wireless latency depends on the radio and network, not the UART setting.
+    if cfg['medium']:
+        elapsed = None
+        for item in tx:
+            item.pop('rtt_ms',None)
     result = batch.summarize(cfg,nonce,tx,rx,elapsed,fields[27],fields[28],version=3)
     return annotate(result,blocks,selected,fields[27]), first, sample
 
@@ -202,7 +210,7 @@ def desktop_result(compiled):
         text = {'sent':bytes(dsp.pack_bits(source)).decode('utf8'),
                 'received':bytes(dsp.pack_bits(sink)).decode('utf8','replace')}
     observed = next((nodes[b['id']] for b in reversed(blocks)
-                     if b['id'] in nodes and b['kind'] in online.CHANNELS | {'uart_link'}),[])
+                     if b['id'] in nodes and b['kind'] in online.CHANNELS | {'uart_link','board_sync','board_carrier','board_equalizer'}),[])
     iq = bool(observed and isinstance(observed[0], (tuple,list)))
     constellation = None
     if iq and sink:
@@ -212,6 +220,9 @@ def desktop_result(compiled):
                          'count':min(n,len(observed)),'ideal_i':[z[0] for z in ideal],'ideal_q':[z[1] for z in ideal],
                          'labels':[format(i,'0'+str(width)+'b') for i in range(len(ideal))]}
     uart['iq'] = bool(link['mode'])
+    if 'wave' in link:
+        demod = next(i for i,b in enumerate(blocks) if b['kind'].startswith('demod_'))
+        fields[28] = compiled['plan'][demod]['count']
     return {'token':compiled['token'],'model':compiled['model'],'plan':compiled['plan'],'summary':compiled['summary'],
             'transport':compiled['transport'],'seed':program['seed'],'uart':uart if 'frames' in batch_result else None,
             'text':text,'constellation':constellation,
@@ -219,6 +230,6 @@ def desktop_result(compiled):
                        'effective_rate':fields[27]/fields[28],'symbol_count':len(observed)},
             'sink':{'kind':'digital','values':sink,'reference':source,'sample_rate':None,
                     'count':len(sink),'plot_count':min(n,len(sink))},
-            'channel':{'symbol_rate':program['symbol_rate'],'count':len(observed),'plot_count':min(n,len(observed)),
+            'channel':{'symbol_rate':link.get('wave',{}).get('rate',program['symbol_rate']),'count':len(observed),'plot_count':min(n,len(observed)),
                        'i':[pt[0] for pt in observed[:n]] if iq else observed[:n],
                        'q':[pt[1] for pt in observed[:n]] if iq else [0]*min(n,len(observed))}}

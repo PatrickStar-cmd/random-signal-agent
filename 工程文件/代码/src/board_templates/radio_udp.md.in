@@ -1,0 +1,10 @@
+# Wi-Fi UDP 双板实验
+
+两端可分别选 Pico W 或 ESP32-S3 和 MicroPython，使用同一个允许设备互访的无线局域网。每个 UDP 数据报携带一帧，双方使用端口 @PORT@，按对端 IPv4 地址和端口接收。确认与重传沿用实验室的停等协议。
+
+1. 在路由器上为两板预留局域网地址。把 `rs_wifi.example.json` 复制到工程目录外的私人目录，分别命名为 `tx.json`、`rx.json`。填写 Wi-Fi 名称 `ssid`、口令 `password` 和对端 IPv4 地址 `peer`。例如发送板使用 192.168.1.20，接收板使用 192.168.1.21，则 tx.json 的 peer 填 192.168.1.21，rx.json 的 peer 填 192.168.1.20。
+2. 安装 `python -m pip install mpremote`。在两端各自的工程目录上传对应的配置。示例命令为 `python upload_wifi.py COM5 D:\private\tx.json` 和 `python upload_wifi.py COM6 D:\private\rx.json`，按实际端口和文件路径替换。脚本核对板型后将文件写为板上 `rs_wifi.json` 并重启。凭据保留在私人文件和开发板中，分享时使用工作台导出的空白模板。
+3. 分别部署两端的 `main.py`。在工作台选择对应端口，运行连接自检，再运行实验。两端保持 USB 控制台连接，数据和 ACK 通过 Wi-Fi 传输。推荐超时 400 ms、帧间隔 20 ms。手动运行时先配置接收板，再配置发送板，在接收板返回 ready 后启动发送板。
+4. 更换网络时重新上传各端配置并重启开发板。实验完成后可执行 `python -m mpremote connect COM5 fs rm :rs_wifi.json + reset` 清理对应端口的板端配网文件。
+
+[MicroPython WLAN](https://docs.micropython.org/en/latest/library/network.WLAN.html)  [UDP socket](https://docs.micropython.org/en/latest/library/socket.html)  [mpremote](https://docs.micropython.org/en/latest/reference/mpremote.html)

@@ -15,6 +15,8 @@ import tempfile
 import threading
 import time
 
+from src import communication_board_platforms as platforms
+
 
 FIRMWARE = {
     'pico': 'https://micropython.org/download/RPI_PICO/',
@@ -82,7 +84,7 @@ def _connected():
         from serial.tools.list_ports import comports
         for port in comports():
             family = ('pico' if port.vid == 0x2E8A else 'esp32s3' if port.vid == 0x303A or
-                      (port.vid, port.pid) == (0x10c4, 0xea60) else None)
+                      (port.vid, port.pid) == (0x10c4, 0xea60) else platforms.usb_family(port.vid, port.pid))
             if family:
                 yield {'id': f'serial:{port.device}:{port.serial_number or ""}', 'kind': 'serial',
                        'label': f'{port.description} ({port.device})', 'path': port.device, 'family': family}
@@ -92,6 +94,7 @@ def devices():
     capabilities = {k: bool(v) for k, v in _toolchain().items() if k != 'picotool_config'}
     capabilities.update({k: bool(importlib.util.find_spec(k)) for k in ('serial', 'mpremote')})
     capabilities['esp_idf'] = bool(_esp_tools())
+    capabilities['platformio'] = bool(platforms.platformio())
     return {'devices': [{k: v for k, v in d.items() if k != 'path'} for d in _connected()],
             'tools': capabilities, 'micropython_firmware': FIRMWARE}
 
@@ -103,10 +106,10 @@ def _select(device_id, kind):
     raise ValueError('请刷新设备并选择已连接的 ' + ('RP2040 BOOTSEL 盘。' if kind == 'bootsel' else '开发板 USB 串口。'))
 
 
-def _command(args, timeout, env=None):
+def _command(args, timeout, env=None, cwd=None):
     try:
         result = subprocess.run(args, capture_output=True, text=True, encoding='utf-8',
-                                errors='replace', timeout=timeout, env=env)
+                                errors='replace', timeout=timeout, env=env, cwd=cwd)
     except subprocess.TimeoutExpired as exc:
         raise ValueError('工具执行超时，请检查工具链或 USB 连接。') from exc
     if result.returncode:
@@ -148,9 +151,12 @@ def _build_esp(generated):
 
 
 def build_firmware(generated):
-    if generated['language'] != 'cpp' or generated['board'] not in FIRMWARE:
+    board = generated['board']
+    if generated['language'] != 'cpp' or board not in FIRMWARE.keys() | platforms.BOARDS.keys():
         raise ValueError('请选择受支持板型的 C++ 工程。')
-    if generated['board'] == 'esp32s3':
+    if board in platforms.BOARDS:
+        return _store_firmware(generated, f'randomsign_{board}.bin', platforms.build(generated, _command))
+    if board == 'esp32s3':
         return _store_firmware(generated, 'randomsign_esp32s3.bin', _build_esp(generated))
     tools = _toolchain()
     missing = [k for k in ('sdk', 'compiler', 'cmake', 'ninja') if not tools[k]]
@@ -195,40 +201,50 @@ def _store_firmware(generated, filename, binary):
     return info
 
 
-def firmware_path(build_id, artifact_id=None):
+def firmware_path(build_id, artifact_id=None, board=None):
     if not isinstance(build_id, str) or not re.fullmatch(r'[a-f0-9]{64}', build_id):
         raise ValueError('请选择已构建的固件。')
     folder = CACHE / build_id
     if not (folder / 'manifest.json').is_file():
         raise ValueError('固件尚未构建。')
     info = json.loads((folder / 'manifest.json').read_text(encoding='ascii'))
-    binary = folder / ('randomsign_esp32s3.bin' if info['board'] == 'esp32s3' else 'randomsign_board.uf2')
+    target = info['board']
+    if board is not None and board != target:
+        raise ValueError('固件与目标板型不匹配，请重新构建。')
+    binary = folder / (f'randomsign_{target}.bin' if target in platforms.BOARDS or target == 'esp32s3'
+                       else 'randomsign_board.uf2')
     if not binary.is_file():
         raise ValueError('固件尚未构建。')
-    checked_id = _digest((info['artifact_id'] + _digest(binary.read_bytes())).encode('ascii'))
+    data = binary.read_bytes()
+    checked_id = _digest((info['artifact_id'] + _digest(data)).encode('ascii'))
     if checked_id != build_id or (artifact_id is not None and artifact_id != info['artifact_id']):
         raise ValueError('当前工程与固件不匹配，请重新构建。')
+    if target in platforms.BOARDS:
+        platforms.validate(target, data, info['artifact_id'])
     return binary
 
 
 def deploy(generated, device_id, build_id=None):
     board, language = generated['board'], generated['language']
-    if board not in FIRMWARE or language not in ('cpp', 'micropython'):
+    if not (board in FIRMWARE and language in ('cpp', 'micropython') or
+            board in platforms.BOARDS and language == 'cpp'):
         raise ValueError('请选择支持的板型和语言。')
     with _device_lock:
         if language == 'cpp':
-            binary = firmware_path(build_id, generated['artifact_id'])
-            if board == 'esp32s3':
+            binary = firmware_path(build_id, generated['artifact_id'], board)
+            if board in platforms.BOARDS:
+                platforms.upload(board, _serial_for(device_id, board), binary, _command)
+            elif board == 'esp32s3':
                 device = _serial_for(device_id, board)
                 python, _ = _require_esp_tools()
                 _command([python, '-m', 'esptool', '--chip', 'esp32s3', '--port', device['path'],
                           'write_flash', '0x0', str(binary)], 180)
-                return {'status': 'written', 'device_id': device_id, 'board': board, 'language': language}
-            root = Path(_select(device_id, 'bootsel')['path'])
-            try:
-                shutil.copyfile(binary, root / 'randomsign.uf2')
-            except OSError as exc:
-                raise ValueError('BOOTSEL 写入失败，请检查所选开发板的 USB 连接。') from exc
+            else:
+                root = Path(_select(device_id, 'bootsel')['path'])
+                try:
+                    shutil.copyfile(binary, root / 'randomsign.uf2')
+                except OSError as exc:
+                    raise ValueError('BOOTSEL 写入失败，请检查所选开发板的 USB 连接。') from exc
         else:
             device = _serial_for(device_id, board)
             if not importlib.util.find_spec('mpremote'):
@@ -312,7 +328,7 @@ def _finish(generated, nodes, syndromes, frame):
 
 def _records(serial_port, nonce, seconds=20, cancel=None):
     session_deadline = time.monotonic() + seconds
-    deadline = min(time.monotonic() + 20, session_deadline)
+    deadline = min(time.monotonic() + 25, session_deadline)
     pending = bytearray()
     while time.monotonic() < deadline and not (cancel and cancel.is_set()):
         pending.extend(serial_port.read(min(8192, max(1, serial_port.in_waiting))))
@@ -368,7 +384,7 @@ def _receive(serial_port, generated, nonce):
 
 def _serial_for(device_id, board):
     device = _select(device_id, 'serial')
-    family = 'esp32s3' if board == 'esp32s3' else 'pico'
+    family = 'pico' if board in ('pico', 'pico_w') else board
     if device.get('family', family) != family:
         raise ValueError('请选择与目标板对应的 USB 串口。')
     return device
@@ -378,7 +394,7 @@ def _usb_port(device, board):
     import serial
     # The Pico SDK uses DTR to detect its USB console. On the ESP USB bridge
     # DTR and RTS drive the automatic reset circuit.
-    port = serial.Serial(port=None, baudrate=115200, timeout=0.2, write_timeout=2)
+    port = serial.Serial(port=None, baudrate=platforms.CONSOLE_BAUD.get(board, 115200), timeout=0.2, write_timeout=2)
     if board == 'esp32s3':
         port.dtr = port.rts = False
     port.port = device['path']

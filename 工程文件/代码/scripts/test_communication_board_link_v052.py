@@ -112,7 +112,7 @@ def run_cpp(ep, wire, nonce):
 class LinkTests(unittest.TestCase):
     def test_esp_single_board_regression(self):
         for name, entry in comm.PRESETS.items():
-            if not name.startswith('board_') or name.startswith(('board_link_', 'board_live_')):
+            if not name.startswith('board_') or name.startswith(('board_link_', 'board_live_', 'board_hw_')):
                 continue
             with self.subTest(name=name):
                 p = entry['program']
@@ -139,6 +139,9 @@ class LinkTests(unittest.TestCase):
             for rx in codegen.BOARDS:
                 for tx_lang in codegen.LANGUAGES:
                     for rx_lang in codegen.LANGUAGES:
+                        if any(board in codegen.live.hw.PLATFORM_BOARDS and lang!='cpp'
+                               for board,lang in [(tx,tx_lang),(rx,rx_lang)]):
+                            continue
                         project=generate('board_link_text',tx,tx_lang,rx,rx_lang)
                         with ZipFile(io.BytesIO(source_zip(project).body)) as archive:
                             self.assertIsNone(archive.testzip())

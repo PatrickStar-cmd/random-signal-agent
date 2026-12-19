@@ -1,0 +1,111 @@
+
+outputs = []
+inputs = []
+
+
+def wave_open():
+    from machine import ADC, PWM, Pin
+    if outputs or inputs:
+        return
+    esp = BOARD == 'esp32s3'
+    if ROLE != 'rx':
+        for number in ((4,5) if esp else (14,15)):
+            outputs.append(PWM(Pin(number),freq=40000,duty_u16=32768))
+    if ROLE != 'tx':
+        for number in ((1,2) if esp else (26,27)):
+            channel = ADC(Pin(number))
+            if esp:
+                channel.atten(ADC.ATTN_11DB)
+            inputs.append(channel)
+    time.sleep_ms(4)
+
+
+def axes():
+    return complex(inputs[0].read_u16(),inputs[1].read_u16())
+
+
+def wait_us(target):
+    delta = time.ticks_diff(target,time.ticks_us())
+    if delta>0:
+        time.sleep_us(delta)
+
+
+def exchange(symbols,count,sps,rate,swing):
+    import gc
+    from array import array
+    samples = [z for z in envelope(symbols) for _ in range(sps)] if outputs else []
+    if outputs:
+        duty = [(round(32768+32767*swing*p.real),round(32768+32767*swing*p.imag)) for p in samples[::sps]]
+    if inputs:
+        values = array('H',[0]*(2*count))
+        baseline = sum(axes() for _ in range(32))/32
+    gc.collect()
+    first = 0
+    period = 1000000//(rate*sps)
+    start = time.ticks_us()
+    if not outputs:
+        while abs(axes()-baseline)<12800*swing:
+            if time.ticks_diff(time.ticks_us(),start)>3000000:
+                return None,0
+        start = time.ticks_us()
+        first = sps
+    for k in range(first,count):
+        target = time.ticks_add(start,(k-first)*period)
+        wait_us(target)
+        if outputs and k%sps==0:
+            i,q = duty[k//sps]
+            outputs[0].duty_u16(i)
+            outputs[1].duty_u16(q)
+        if inputs:
+            wait_us(time.ticks_add(target,period//2))
+            values[k*2] = inputs[0].read_u16()
+            values[k*2+1] = inputs[1].read_u16()
+    if outputs:
+        for pwm in outputs:
+            pwm.duty_u16(32768)
+    clipped = 0
+    if inputs:
+        samples = [0j]*first
+        for k in range(first,count):
+            i,q = values[2*k],values[2*k+1]
+            clipped += int(min(i,q)<32 or max(i,q)>65503)
+            samples.append((complex(i,q)-baseline)/(32768*swing))
+    return samples,clipped
+
+
+def run_experiment(port,nonce,cfg):
+    start = time.ticks_ms()
+    link = next(i for i,s in enumerate(STEPS) if s[1]=='wave_link')
+    count = cfg[30+STEPS[link][4]]
+    trace = {'nodes':{},'syndromes':{},'timings_us':{},'viterbi':{},'index':1,'attempt':1}
+    symbols = []
+    valid = True
+    if ROLE!='rx':
+        symbols,t,_ = run_steps(STEPS[:link],cfg,0,1,[])
+        trace['nodes'].update(t['nodes'])
+        trace['timings_us'].update(t['timings_us'])
+    else:
+        send(nonce,'ready')
+    sample_start = clock_us()
+    raw,clipped = exchange(symbols,count,cfg[5],cfg[1],cfg[4]/100)
+    if raw is None:
+        send(nonce,'done',ok=False,ms=time.ticks_diff(time.ticks_ms(),start))
+        return
+    elapsed = elapsed_us(clock_us(),sample_start)
+    if ROLE=='tx':
+        trace['nodes'][STEPS[link][0]] = pairs(raw)
+    else:
+        stop = next(i for i,s in enumerate(STEPS) if s[1].startswith('demod_'))
+        nodes,times,info = process_wave(STEPS[link:stop],cfg,raw,clipped,random_stream(cfg,0,1,2))
+        del raw
+        trace['nodes'].update(nodes)
+        trace['timings_us'].update(times)
+        _,t,valid = run_steps(STEPS[stop:],cfg,0,1,nodes[STEPS[stop-1][0]])
+        for name in ('nodes','timings_us','syndromes','viterbi'):
+            trace[name].update(t[name])
+    trace['timings_us'][STEPS[link][0]] = elapsed
+    duration = time.ticks_diff(time.ticks_ms(),start)
+    send(nonce,'trace',**trace)
+    if ROLE!='tx':
+        send(nonce,'wave',**info)
+    send(nonce,'done',ok=True,ms=duration,valid=valid)

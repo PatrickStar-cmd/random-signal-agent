@@ -1,10 +1,12 @@
-# v0.5.4 Installation and deployment
+# v0.5.5 Installation and deployment
 
-**v0.5.4 双板数字基带通信与在线实验增强** adds 12 Scratch projects for bit and I/Q transmission, channel impairments, forward error correction with ARQ, online parameter sweeps and trace replay. The example bundle contains 144 endpoint projects covering C++ and MicroPython for Pico, Pico W and ESP32-S3. Physical board acceptance is pending. [Online experiments and wiring](工程文件/代码/docs/communications-v054.md)
+**v0.5.5 波形收发与多平台通信实验** adds ten Scratch examples for PWM and ADC baseband links, timing and carrier recovery, adaptive equalization, wireless communication and cross-platform UART. Run the desktop reference first, then choose the hardware for each endpoint. Physical board acceptance is pending. [Experiment guide and wiring](工程文件/代码/docs/communications-v055.md)
 
-Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.4/random-signal-agent-v0.5.4-deploy.zip) for the complete application. The [dual-board example bundle](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.4/random-signal-agent-v0.5.4-board-examples.zip) supplies generated sources and compiled images for the sample projects. Use Python 3.12–3.14 for local USB deployment. [Previous release](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.3)
+Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.5/random-signal-agent-v0.5.5-deploy.zip) for the complete application. The [board examples ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.5/random-signal-agent-v0.5.5-board-examples.zip) includes the Scratch projects, generated sources, firmware and reference results. Use Python 3.12–3.14 for local USB deployment. [Previous release](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.4)
 
-Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.5.4/工程文件/代码` in a deployment archive).
+Pico, Pico W and ESP32-S3 support C++ and MicroPython for waveform experiments. Wi-Fi UDP and BLE use MicroPython on Pico W or ESP32-S3. For STM32 Nucleo F446RE and Arduino Nano ESP32, install PlatformIO Core and make the `platformio` command available to the application.
+
+Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.5.5/工程文件/代码` in a deployment archive).
 
 ## Windows
 
@@ -43,11 +45,13 @@ python scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
 
 The check covers health, Web assets, Agent mode, streaming responses, CSV upload, and synthetic audio download. Browser microphone access requires localhost or HTTPS. GitHub Pages hosts the experiment preview; the complete application runs with the Python backend.
 
-`SHA256SUMS.txt` verifies the deployment ZIP; `RELEASE.json` inside it records the version and source commit. The package contains no virtual environment, API keys, uploaded files, or local logs.
+Use `SHA256SUMS.txt` to verify both ZIP files. The deployment archive includes the version and source commit in `RELEASE.json`. The package contains no virtual environment, API keys, uploaded files, or local logs.
 
 ## 中文说明
 
-下载 v0.5.4 部署包并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose；默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
+下载 [v0.5.5 部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.5/random-signal-agent-v0.5.5-deploy.zip) 并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose；默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
+
+在 **通信原理实验室 → 开发板** 加载 10 个新示例，先运行电脑参考。另可下载[实验工程与固件包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.5/random-signal-agent-v0.5.5-board-examples.zip)，按[实验指南](工程文件/代码/docs/communications-v055.md)选板与接线。真板验收待完成。
 
 完整应用包含对话、分析、上传及音频处理，不需要外部模型密钥即可使用本地工具链。服务器部署、模型配置与日志查看见[部署说明](工程文件/代码/DEPLOY.md)。
 

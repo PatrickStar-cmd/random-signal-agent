@@ -16,6 +16,7 @@ def contract(kind):
     if kind in ('sine','square','gaussian','audio_source'): return ['起点'],'模拟样本'
     if kind in c.SOURCES: return ['起点'],'比特'
     if kind=='sink': return ['比特','模拟样本'],'信宿'
+    if kind in c.online.hw.WAVE_KINDS: return ['复符号'],'复符号'
     if kind=='uart_link': return ['比特','复符号'],'同输入'
     if kind in ('uart_loopback', 'board_errors', 'bit_flip'): return ['比特'],'比特'
     if kind in ('pcm_encode','compand_encode','dpcm_encode','delta_encode','adpcm_encode'): return ['模拟样本'],'比特'
@@ -113,6 +114,14 @@ def complete_receiver(raw):
     def make(k,q=None):
         return {'id':'auto-'+uuid.uuid4().hex[:12],'kind':k,'params':{name:(q or {}).get(name,s['default']) for name,s in c.BLOCKS[k]['params'].items()}}
     uart = next((b for b in blocks if b['kind'] in ('uart_loopback', 'uart_link')), None)
+    wave = next((b for b in blocks if b['kind']=='wave_link'),None)
+    if wave and tx:
+        if not any(b['kind']=='board_sync' for b in blocks):
+            blocks.insert(blocks.index(wave)+1,make('board_sync'))
+        if not any(b['kind'].startswith('demod_') for b in blocks):
+            end = max(i for i,b in enumerate(blocks) if b['kind'] in c.online.hw.WAVE_KINDS)
+            blocks.insert(end+1,make('demod_'+tx['kind'][4:]))
+        return _complete_decoders(p,tx,make)
     if uart is not None:
         if uart['kind']=='uart_link' and tx and tx['kind'][4:] in c.online.WIDTHS:
             if not uart['params'].get('mode'):

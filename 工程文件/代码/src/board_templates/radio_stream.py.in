@@ -1,0 +1,22 @@
+class FrameStream:
+    """Feed complete escaped v3 frames to the shared byte reader."""
+
+    def reset(self):
+        self.frame = b''
+        self.position = 0
+
+    def any(self):
+        return len(self.frame) - self.position
+
+    def read(self, count):
+        if not self.any():
+            self.frame = self.next_frame()
+            self.position = 0
+            if not self.frame:
+                return None
+        data = self.frame[self.position:self.position+count]
+        self.position += len(data)
+        return data
+
+    def flush(self):
+        pass

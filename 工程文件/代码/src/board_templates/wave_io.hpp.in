@@ -1,0 +1,117 @@
+#pragma once
+#ifdef ESP_PLATFORM
+#include "esp_adc/adc_oneshot.h"
+#include "driver/ledc.h"
+static adc_oneshot_unit_handle_t wave_adc;
+static void init_outputs() {
+    ledc_timer_config_t t{};
+    t.speed_mode = LEDC_LOW_SPEED_MODE;
+    t.duty_resolution = LEDC_TIMER_10_BIT;
+    t.timer_num = LEDC_TIMER_0;
+    t.freq_hz = 40000;
+    t.clk_cfg = LEDC_AUTO_CLK;
+    ESP_ERROR_CHECK(ledc_timer_config(&t));
+    for (int i=0;i<2;i++) {
+        ledc_channel_config_t out{};
+        out.gpio_num = 4+i;
+        out.speed_mode = LEDC_LOW_SPEED_MODE;
+        out.channel = ledc_channel_t(i);
+        out.timer_sel = LEDC_TIMER_0;
+        out.duty = 512;
+        ESP_ERROR_CHECK(ledc_channel_config(&out));
+    }
+}
+static void init_inputs() {
+    adc_oneshot_unit_init_cfg_t adc{};
+    adc.unit_id = ADC_UNIT_1;
+    ESP_ERROR_CHECK(adc_oneshot_new_unit(&adc,&wave_adc));
+    adc_oneshot_chan_cfg_t ch{};
+    ch.atten = ADC_ATTEN_DB_12;
+    ch.bitwidth = ADC_BITWIDTH_12;
+    for (int i=0;i<2;i++)
+        ESP_ERROR_CHECK(adc_oneshot_config_channel(wave_adc,adc_channel_t(i),&ch));
+}
+static void duty(unsigned axis,unsigned value) {
+    auto channel = ledc_channel_t(axis);
+    ESP_ERROR_CHECK(ledc_set_duty(LEDC_LOW_SPEED_MODE,channel,value));
+    ESP_ERROR_CHECK(ledc_update_duty(LEDC_LOW_SPEED_MODE,channel));
+}
+static int sample(unsigned axis) {
+    int v;
+    ESP_ERROR_CHECK(adc_oneshot_read(wave_adc,adc_channel_t(axis),&v));
+    return v;
+}
+#else
+#include "hardware/pwm.h"
+#include "hardware/adc.h"
+static void init_outputs() {
+    gpio_set_function(14, GPIO_FUNC_PWM);
+    gpio_set_function(15, GPIO_FUNC_PWM);
+    const unsigned slice = pwm_gpio_to_slice_num(14);
+    pwm_config config = pwm_get_default_config();
+    pwm_config_set_wrap(&config,1023);
+    pwm_config_set_clkdiv(&config,3.0f);
+    pwm_init(slice,&config,false);
+    pwm_set_both_levels(slice,512,512);
+    pwm_set_enabled(slice,true);
+}
+static void init_inputs() {
+    adc_init();
+    adc_gpio_init(26);
+    adc_gpio_init(27);
+}
+static void duty(unsigned axis,unsigned value) { pwm_set_gpio_level(14+axis,value); }
+static int sample(unsigned axis) { adc_select_input(axis); return adc_read(); }
+#endif
+static IQ read_axes() {
+    const double i = sample(0);
+    return IQ(i,sample(1));
+}
+static void set_axes(IQ point, double swing) {
+    duty(0,unsigned(std::lround(512+512*swing*point.real())));
+    duty(1,unsigned(std::lround(512+512*swing*point.imag())));
+}
+static void wait_us(uint32_t deadline) {
+    while (int32_t(clock_us()-deadline)<0) {}
+}
+static void wave_open() {
+    static bool initialized=false;
+    if (initialized) return;
+    if (std::strcmp(role,"rx")) init_outputs();
+    if (std::strcmp(role,"tx")) init_inputs();
+    wait_us(clock_us()+3000);
+    initialized=true;
+}
+
+static bool exchange(Symbols &samples, unsigned sps, unsigned rate, double swing, unsigned &clipped) {
+    bool tx = std::strcmp(role,"rx"), rx = std::strcmp(role,"tx");
+    IQ baseline;
+    if (rx) {
+        for (int i=0;i<32;i++) baseline += read_axes();
+        baseline /= 32.;
+    }
+    unsigned first = 0;
+    const uint32_t interval = 1000000u/(rate*sps);
+    uint32_t start = clock_us();
+    if (!tx) {
+        for (;;) {
+            if (clock_us()-start>3000000u) return false;
+            if (std::abs(read_axes()-baseline)>800*swing) break;
+        }
+        first=sps;
+        start=clock_us();
+    }
+    for (unsigned k=first;k<samples.size();k++) {
+        uint32_t target = start+(k-first)*interval;
+        wait_us(target);
+        if (tx && k%sps==0) set_axes(samples[k],swing);
+        if (rx) {
+            wait_us(target+interval/2);
+            const IQ raw = read_axes();
+            if (raw.real()<=1 || raw.imag()<=1 || raw.real()>=4094 || raw.imag()>=4094) clipped++;
+            samples[k] = (raw-baseline)/(2048*swing);
+        }
+    }
+    if (tx) set_axes({},swing);
+    return true;
+}

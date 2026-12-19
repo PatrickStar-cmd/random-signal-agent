@@ -1,0 +1,16 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+int experiment();
+bool console_read(char *line, size_t capacity);
+void console_printf(const char *format, ...);
+void console_write(char byte);
+void console_flush();
+uint32_t clock_ms();
+uint32_t clock_us();
+void pause_ms(unsigned ms);
+void link_open(unsigned baud);
+void link_write(const uint8_t *bytes, size_t count);
+bool link_read(uint8_t &byte, unsigned timeout_ms);
+void drain_uart();

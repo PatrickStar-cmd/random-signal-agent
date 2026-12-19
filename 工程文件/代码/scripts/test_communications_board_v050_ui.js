@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = ['communication-board-lab.js','communication-board.js']
+const source = ['communication-board-hardware.js','communication-board-lab.js','communication-board.js']
   .map(file=>fs.readFileSync(path.join(__dirname, '../web',file), 'utf8')).join('\n');
 
 function fixture(hostname = 'localhost') {
@@ -322,4 +322,78 @@ test('sweep stops between groups, resumes pending values and retries only failur
   el('SweepJSON').onclick();
   await el('ReplayFile').onchange({target:{files:[{text:async()=>raw}]}});
   assert.match(el('SweepStatus').textContent,/离线回放/);
+});
+
+test('wireless selection locks both radios to MicroPython, then enables PlatformIO one-click upload',async()=>{
+  const f=fixture(), el=f.field;
+  const link={id:'u',kind:'uart_link',params:{medium:1,radio_port:49550}};
+  f.state.program.blocks.splice(1,0,link);
+  f.state.definitions.uart_link={params:{
+    medium:{type:'select',label:'介质',choices:[0,1],choice_labels:{0:'UART',1:'Wi-Fi'}},
+    radio_port:{label:'UDP 端口',type:'integer',min:1,max:65535}
+  }};
+  const project={...f.sample('pico','cpp'),endpoints:{tx:{source_map:{}},rx:{source_map:{}}},
+    hardware:{label:'Wi-Fi UDP',pins:{tx:'UDP 49550'},guide:['准备 rs_wifi.json']}};
+  f.setResponse(async(name,body)=>{
+    if(name==='generate')return project;
+    if(name==='devices')return {tools:{platformio:true},devices:[
+      {id:'A',kind:'serial',family:'arduino_nano_esp32',label:'Nano'},
+      {id:'B',kind:'serial',family:'nucleo_f446re',label:'Nucleo'}]};
+    if(name==='build')return {build_id:'pio-'+body.role,filename:'firmware.bin',size:2000};
+    if(name==='deploy')return {status:'written'};
+  });
+  f.ui.render();await f.generate();
+  assert.equal(el('txTarget').value,'pico_w');assert.equal(el('rxTarget').value,'esp32s3');
+  for(const role of ['tx','rx']){
+    assert.equal(el(role+'Language').value,'micropython');
+    assert.equal(el(role+'Language').disabled,true);
+  }
+  assert.match(el('PinsGuide').innerHTML,/UDP 49550/);
+  link.params.medium=0;
+  f.ui.render();
+  el('txTarget').value='arduino_nano_esp32';el('txTarget').onchange();
+  el('rxTarget').value='nucleo_f446re';el('rxTarget').onchange();
+  await f.generate();await el('Refresh').onclick();
+  assert.equal(el('txLanguage').value,'cpp');assert.equal(el('rxLanguage').disabled,true);
+  assert.match(el('Tools').textContent,/PlatformIO/);
+  assert.doesNotMatch(el('txDevice').innerHTML,/Nucleo/);
+  el('txDevice').value='A';el('txDevice').onchange();
+  assert.equal(el('txDeploy').textContent,'编译并烧录');
+  f.allow(false);await el('txDeploy').onclick();assert(!f.calls.some(c=>c.name==='build'));
+  f.allow(true);await el('txDeploy').onclick();
+  const deploy=f.calls.find(c=>c.name==='deploy').body;
+  assert.equal(deploy.device_id,'A');assert.equal(deploy.build_id,'pio-tx');
+  assert.equal(deploy.targets.tx.board,'arduino_nano_esp32');
+  assert.equal(el('txFirmware').textContent,'下载 BIN');
+});
+
+test('PWM capture supports one or two boards, a zero-based ADC cursor, receiver metrics and replay',async()=>{
+  const f=fixture(), el=f.field, wave={id:'wave',kind:'wave_link',params:{dual:false}};
+  f.state.program.blocks.splice(1,0,wave);
+  const samples=[[0,0],[.1,-.1],[.6,-.3],[.7,-.7]];
+  const trace={index:1,attempt:1,nodes:{s:[1],wave:samples,z:[1]},wave:{
+    samples,sent:samples,rate:50,sps:4,offset:2,locked:true,score:.97,clipped:0,
+    frequency_hz:.5,phase_deg:25,gain:.8,evm_before:24,evm_after:3,taps:[[1,0],[.1,-.3]]
+  }};
+  const project={...f.sample('pico','cpp'),online:true,steps:f.state.program.blocks,
+    expected:{trace,nodes:trace.nodes,metrics:{ber:0,compared_bits:1}}};
+  f.setResponse(async()=>project);f.ui.render();await f.generate();
+  assert.equal(el('SingleTargets').hidden,false);
+  assert.equal(el('Wave').hidden,false);
+  assert.equal((el('WavePlot').innerHTML.match(/<polyline/g)||[]).length,4);
+  assert.match(el('WavePlot').innerHTML,/同步点 n = 2/);
+  assert.match(el('WaveSample').textContent,/10 ms.*0.6.*-0.3/);
+  el('WaveCursor').value='0';el('WaveCursor').oninput();
+  assert.match(el('WaveSample').textContent,/n = 0/);
+  el('WaveLocate').onclick();assert.match(el('WaveSample').textContent,/n = 2/);
+  assert.match(el('WaveMetrics').innerHTML,/0.5 Hz.*25°/);
+  assert.match(el('WaveEvm').innerHTML,/24%.*3%/);
+  assert.equal(el('WaveFilter').hidden,false);
+  let raw;f.core.download=(_,data)=>{raw=data;};el('Pack').onclick();
+  await el('ReplayFile').onchange({target:{files:[{text:async()=>raw}]}});
+  assert.equal(el('ReplayBanner').hidden,false);assert.match(el('WavePlot').innerHTML,/接收 ADC/);
+  el('ExitReplay').onclick();el('CodeTab').onclick();
+  wave.params.dual=true;f.ui.render();await f.generate();
+  assert.equal(el('PairTargets').hidden,false);
+  assert.equal(f.calls.at(-1).body.targets.tx.board,'pico');
 });

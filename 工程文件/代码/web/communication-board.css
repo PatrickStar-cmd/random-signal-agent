@@ -82,11 +82,40 @@
 .cm-board-panel .cm-board-index input{width:6.2em}
 #cmBoardReplayValues{grid-template-columns:repeat(2,minmax(0,1fr))}
 #cmBoardStatus:empty{display:none}
+#cmBoardLinkConfig{align-items:end;margin:7px 0}
+#cmBoardLinkConfig label:only-child{grid-column:1/-1}
+.cm-board-panel .cm-board-target-hint{padding:6px 10px;border-left:4px solid #a09bcb;border-radius:5px;background:#ebeafb;color:#4b4776}
+.cm-board-hardware{background:#e8f6f7;border:2px solid #aacdd8;color:#2d5671;border-radius:10px;margin:9px 0;padding:9px 10px;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.cm-board-hardware h4{margin:0 0 6px}
+.cm-board-hardware dl{margin:4px 0;background:#ffffffb8;border-radius:7px;padding:5px 8px}
+.cm-board-hardware dl div{display:flex;gap:8px;align-items:baseline}
+.cm-board-hardware dt{color:#347377;font-weight:700;flex:none}
+.cm-board-hardware dd{margin:0}
+.cm-board-hardware ol,#cmBoardWaveTaps{padding-left:18px;margin:6px 0 0}
+.cm-board-wave svg{display:block;box-sizing:border-box;width:100%;border:2px solid #b1cddc;border-radius:8px;background:#fbfdff;margin:7px 0}
+.cm-board-wave svg text{fill:#355770;font:13px sans-serif}
+.cm-board-wave label{flex:1}
+.cm-board-wave input{accent-color:#287d85;width:100%;min-width:0;margin:0}
+.cm-board-wave output,#cmBoardWaveTaps{font:12px/1.6 Consolas,monospace;font-variant-numeric:tabular-nums}
+.cm-board-wave output{display:block;background:#fff;padding:6px;border-radius:7px;margin:6px 0}
+.cm-board-wave h4[data-locked=true]{color:#106960}
+.cm-board-wave h4[data-locked=false]{color:#914a21}
+#cmBoardWaveEvm{display:grid;gap:5px;padding:8px;background:#fff;border-radius:7px;font-variant-numeric:tabular-nums}
+#cmBoardWaveEvm div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px;align-items:center}
+#cmBoardWaveEvm span{background:#8675b8;height:8px;border-radius:4px}
+#cmBoardWaveEvm div:last-child span{background:#338b83}
 #cmBoardCodeActions{display:flex;gap:6px}
 @container board (min-width:380px){
   .cm-board-pair:has(#cmBoardtxDevicePane[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
   .cm-board-pair:has(#cmBoardtxDevicePane[hidden]) .cm-board-fields{grid-template-columns:minmax(0,1fr);gap:5px}
   .cm-board-pair:has(#cmBoardtxDevicePane[hidden]) label{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px}
+}
+@container board (max-width:530px){
+  .cm-board-pair[data-platform=true]:has(#cmBoardtxDevicePane[hidden]) label{grid-template-columns:minmax(0,1fr);gap:4px}
+  .cm-board-pair[data-platform=true] select,.cm-board-panel #cmBoardTarget{font-size:12px;padding-inline:5px}
+}
+@container board (max-width:420px){
+  .cm-board-pair[data-platform=true] .cm-board-fields,#cmBoardSingleTargets:has(option[value=nucleo_f446re]:checked,option[value=arduino_nano_esp32]:checked){grid-template-columns:minmax(0,1fr)}
 }
 .cm-board-basis,.cm-board-checks,.cm-board-group,.cm-board-trace,#cmBoardSweepSetup,#cmBoardSweepReport{padding:9px 10px;margin:9px 0;border:2px solid #afcddb;background:#eef8fa;border-radius:10px;color:#315b72;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 .cm-board-basis{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:650;white-space:pre-wrap;text-wrap:balance}

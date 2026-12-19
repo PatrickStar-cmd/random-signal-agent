@@ -1,0 +1,40 @@
+"""Copy a private local configuration to the selected board using mpremote."""
+import ipaddress
+import json
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+
+
+def upload(port, config_file):
+    path = Path(config_file).resolve()
+    try:
+        settings = json.loads(path.read_text(encoding='utf-8'))
+        if (not isinstance(settings, dict) or set(settings) != {'ssid', 'password', 'peer'} or
+                not all(isinstance(value, str) for value in settings.values()) or
+                not settings['ssid']):
+            raise ValueError
+        peer = ipaddress.IPv4Address(settings['peer'])
+        if peer.is_unspecified or peer.is_multicast or peer.is_loopback:
+            raise ValueError
+    except (OSError, ValueError):
+        raise SystemExit('请核对本地 JSON 文件及 ssid、password、peer 三项。') from None
+    board_check = ("import sys; assert sys.implementation._machine == 'Raspberry Pi Pico W with RP2040'"
+                   if '@BOARD@' == 'pico_w' else
+                   "import sys; assert 'ESP32S3' in sys.implementation._machine.upper().replace('-', '')")
+    stage = 'rs_wifi_' + secrets.token_hex(5) + '.tmp'
+    command = [sys.executable, '-m', 'mpremote', 'connect', port, 'exec', board_check,
+               'fs', 'cp', str(path), ':' + stage, '+', 'exec',
+               "import os; os.rename('" + stage + "', 'rs_wifi.json')", 'reset']
+    try:
+        subprocess.run(command, check=True, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (subprocess.SubprocessError, OSError):
+        raise SystemExit('请核对 mpremote、板型、端口及连接状态。') from None
+    print('配网文件已写入所选开发板。')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        raise SystemExit('用法  python upload_wifi.py PORT CONFIG_FILE')
+    upload(sys.argv[1], sys.argv[2])

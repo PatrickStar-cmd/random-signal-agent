@@ -3,7 +3,7 @@ window.createCommunicationBoardLab = function (core, board) {
   'use strict';
   const {esc} = core;
   const {field, status, request, switchPane, operation} = board;
-  const metrics = [
+  const linkMetrics = [
     ['ber', '误码率 BER', '%', m => m.ber],
     ['fer', '误帧率 FER', '%', m => m.fer],
     ['first_success_rate', '首次交付率', '%', m => m.first_success_rate],
@@ -13,14 +13,26 @@ window.createCommunicationBoardLab = function (core, board) {
     ['ack_ms', '平均确认往返时间', 'ms', m => m.ack_ms],
     ['evm_percent', '误差矢量幅度 EVM', '%', m => m.evm_percent]
   ];
+  const waveMetrics = [
+    ['evm_percent','校正后 EVM','%',m=>m.evm_percent],
+    ['evm_before','校正前 EVM','%',(_,w)=>w?.evm_before],
+    ['sync_score','同步相关值','',m=>m.sync_score],
+    ['frequency_hz','估计频偏','Hz',(_,w)=>w?.frequency_hz],
+    ['phase_deg','估计相偏','°',(_,w)=>w?.phase_deg],
+    ['gain','估计增益','倍',(_,w)=>w?.gain],
+    ['clipped','削顶采样数','点',(_,w)=>w?.clipped],
+    ...linkMetrics.filter(([key])=>['ber','fer','delivery_rate'].includes(key))
+  ];
+  let metrics;
   const modeNames = {reference:'电脑参考',device:'板端回读'};
   const controlsPanel = field('Controls');
   let controls = [], defaults = {}, draft = {}, active = false;
   let sweep = null, running = false, stopping = false;
   const valueText = v => v == null ? '—' : String(Number(v.toPrecision(6)));
-  const observation = (metric, m) => {
-    const v = metric[3](m);
-    return Number.isFinite(v) ? v * (metric[2] === '%' && metric[0] !== 'evm_percent' ? 100 : 1) : null;
+  const observation = (metric, result) => {
+    const v = metric[3](result.metrics,result.trace?.wave);
+    if (!Number.isFinite(v)) return null;
+    return metric[2]==='%' && !metric[0].startsWith('evm_') ? Number((100*v).toPrecision(12)) : v;
   };
   const missing = text => {throw Error(text);};
   const option = (value, label, selected = false) => '<option value="'+esc(String(value))+'"'+
@@ -124,6 +136,10 @@ window.createCommunicationBoardLab = function (core, board) {
     if (!c) return;
     let values;
     if (c.type==='select') values = c.choices.map(item=>item.value);
+    else if (c.key==='echo') values = [0,.1,.2,.3,.35,.4,.5,.6,.7,.8];
+    else if (c.key==='frequency_hz') values = [-1,-.75,-.5,-.25,0,.25,.5,.75,1];
+    else if (c.key==='rate') values = [20,30,40,50,60,70,80,90,100];
+    else if (c.key==='amplitude') values = [20,30,40,50,60,70,75];
     else if (c.key==='snr') values = Array.from({length:11},(_,i)=>2*i);
     else if (c.key==='retries') values = [0,1,2,3];
     else if (c.key==='frames') values = [1,10,50,100];
@@ -137,7 +153,6 @@ window.createCommunicationBoardLab = function (core, board) {
   }
   field('SweepKey').onchange = defaultSweep;
   field('SweepSource').onchange = board.buttons;
-  field('Curve').innerHTML = metrics.map(([key,label,unit])=>option(key,label+'  '+unit)).join('');
   function attach(project) {
     active = !!project?.online;
     controls = project?.controls || [];
@@ -147,7 +162,7 @@ window.createCommunicationBoardLab = function (core, board) {
     field('Runtime').hidden = !active;
     field('LiveStart').hidden = active;
     field('LiveHint').textContent = board.paired() ? '启用后，可在同一套在线固件上切换实验参数。' :
-      '载入在线示例，或在编程区拼接板间 UART。';
+      '载入实物通信示例，或拼接板间 UART、PWM 与 ADC 信道。';
     field('Enable').hidden = !board.paired();
     field('SweepReport').hidden = true;
     field('SweepSetup').open = true;
@@ -158,7 +173,10 @@ window.createCommunicationBoardLab = function (core, board) {
     field('SweepSetup').hidden = !choices.length;
     if (!active) return;
     renderControls();
-    const key = ['snr','phase','attenuation','burst_len','precision','retries'].map(k=>choices.find(c=>c.key===k)).find(Boolean) || choices[0];
+    const preferred = project.hardware?.medium==='wave' ?
+      [project.steps.some(s=>s.kind==='board_equalizer')?'echo':project.steps.some(s=>s.kind==='board_carrier')?'frequency_hz':'sps'] :
+      ['snr','phase','attenuation','burst_len','precision','retries'];
+    const key = preferred.map(k=>choices.find(c=>c.key===k)).find(Boolean) || choices[0];
     field('SweepKey').innerHTML = choices.map(c=>option(c.key,c.label,c===key)).join('');
     if (key) field('SweepKey').value = key.key;
     field('SweepFrames').value = 100;
@@ -177,7 +195,7 @@ window.createCommunicationBoardLab = function (core, board) {
   }
   const recordName = 'randomsign-board-experiment';
   function record(project, actual, context, includeSource = true) {
-    const keys = ['artifact_id','board','language','experiment','steps','entry_file','source_map','batch_config','online','controls'];
+    const keys = ['artifact_id','board','language','experiment','steps','entry_file','source_map','batch_config','online','controls','hardware'];
     const info = Object.fromEntries(keys.filter(k=>k in project).map(k=>[k,project[k]]));
     if (includeSource) info.files = project.files;
     if (project.endpoints) info.endpoints = Object.fromEntries(Object.entries(project.endpoints).map(([role,ep])=>
@@ -204,6 +222,10 @@ window.createCommunicationBoardLab = function (core, board) {
             .every(a=>Array.isArray(a) && a.every(Number.isInteger)) ||
           !Object.values(part.trace.viterbi || {}).every(paths=>Array.isArray(paths) &&
             paths.every(row=>Array.isArray(row) && row.length===4)))) missing('探针记录格式有误。');
+      const wave=part.trace?.wave;
+      if (wave && (![wave.sent,wave.samples,wave.taps || []].every(list=>Array.isArray(list) &&
+         list.every(point=>Array.isArray(point) && point.length===2 && point.every(Number.isFinite))) ||
+         !Number.isFinite(wave.sps) || !Number.isFinite(wave.rate))) missing('采样波形格式有误。');
       for (const list of Object.values(part.trace?.nodes || part.nodes || {})) {
         if (!Array.isArray(list) || !list.every(v=>Array.isArray(list[0]) ?
           Array.isArray(v) && v.length===2 && v.every(Number.isFinite) : Number.isFinite(v))) missing('节点数据格式有误。');
@@ -278,16 +300,20 @@ window.createCommunicationBoardLab = function (core, board) {
     }
     const body = board.payload();
     return {format:'randomsign-board-sweep', version:1, source:field('SweepSource').value,
-      key:spec.key, label:spec.label, request:body, settings:base, files:board.project().files,
+      key:spec.key, label:spec.label, medium:board.project().hardware?.medium, request:body, settings:base, files:board.project().files,
       rows:values.map(value=>({value,state:'pending'}))};
   }
   function drawCurve(metric) {
     const rows = [...sweep.rows].sort((a,b)=>a.value-b.value);
-    const samples = rows.map(row=>row.state==='ok' ? observation(metric,(row.record.result || row.record.reference).metrics) : null);
-    const valid = samples.filter(Number.isFinite);
+    const compare = metric===waveMetrics[0];
+    const values = m=>rows.map(row=>row.state==='ok' ? observation(m,row.record.result || row.record.reference) : null);
+    const samples = values(metric), before = compare ? values(waveMetrics[1]) : [];
+    const valid = [...samples,...before].filter(Number.isFinite);
     const chart = field('Chart');
     chart.hidden = !valid.length;
-    field('ChartNote').textContent = valid.length ? sweep.label+'  '+metric[1]+'（'+metric[2]+'）  '+valid.length+' 个有效点' :
+    const description=compare?'紫线 校正前 EVM  绿线 校正后 EVM':metric[1];
+    field('ChartNote').textContent = valid.length ? sweep.label+'  '+description+(metric[2]?'（'+metric[2]+'）':'')+
+      '  '+samples.filter(Number.isFinite).length+' 个有效点' :
       '当前指标暂无有效测量。';
     if (!valid.length) return;
     const low = Math.min(0,...valid), high = Math.max(0,...valid) || 1;
@@ -300,24 +326,35 @@ window.createCommunicationBoardLab = function (core, board) {
       plot += '<line x1="62" x2="332" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#c1d8e6"/>'+
         '<text x="56" y="'+(y(v)+4)+'" text-anchor="end">'+valueText(v)+'</text>';
     }
-    let path = '', gap = true, dots = '', labeled = -Infinity;
-    for (const [i,v] of samples.entries()) {
+    let labeled = -Infinity;
+    for (const i of rows.keys()) {
       const label = valueText(rows[i].value);
       if (x(i)-labeled>=Math.max(42,label.length*8) && (x(i)<=290 || i===rows.length-1)) {
         labeled = x(i);
         plot += '<text x="'+x(i)+'" y="173" text-anchor="middle">'+label+'</text>';
       }
-      if (v==null) {gap=true;continue;}
-      path += (gap?'M':' L')+x(i)+' '+y(v);
-      gap=false;
-      const tip = label+'  '+valueText(v)+' '+metric[2];
-      dots += '<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="#197f86" stroke="white" stroke-width="1.5">'+
-        '<title>'+esc(tip)+'</title></circle>';
     }
-    chart.innerHTML = plot+'<path d="'+path+'" fill="none" stroke="#3672a0" stroke-width="2.5"/>'+dots;
+    function series(list,m,color) {
+      let path='', gap=true, dots='';
+      for (const [i,v] of list.entries()) {
+        if (v==null) {gap=true;continue;}
+        path+=(gap?'M':' L')+x(i)+' '+y(v);
+        gap=false;
+        const tip=valueText(rows[i].value)+'  '+m[1]+'  '+valueText(v)+' '+m[2];
+        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+color+'" stroke="white" stroke-width="1.5">'+
+          '<title>'+esc(tip)+'</title></circle>';
+      }
+      return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.5"/>'+dots;
+    }
+    chart.innerHTML=plot+(compare?series(before,waveMetrics[1],'#8675b8'):'')+series(samples,metric,'#197f86');
   }
   function drawSweep() {
     if (!sweep) return;
+    const options=sweep.medium==='wave'?waveMetrics:linkMetrics;
+    if (metrics!==options) {
+      metrics=options;
+      field('Curve').innerHTML=metrics.map(([key,label,unit])=>option(key,label+'  '+unit)).join('');
+    }
     const rows=sweep.rows, metric=metrics.find(m=>m[0]===field('Curve').value) || metrics[0];
     const done=rows.filter(r=>r.state==='ok').length, failed=rows.filter(r=>r.state==='failed').length;
     const source = (sweep.imported?'离线回放  ':'') + modeNames[sweep.source];
@@ -330,7 +367,7 @@ window.createCommunicationBoardLab = function (core, board) {
     drawCurve(metric);
     field('SweepRows').innerHTML = rows.map((row,i)=>{
       const result = row.state==='ok' && (row.record.result || row.record.reference);
-      const metricValue = result ? observation(metric,result.metrics) : null;
+      const metricValue = result ? observation(metric,result) : null;
       const state = row.state==='failed' ? row.error : row.state==='pending' ? '等待运行' :
         metricValue==null ? '无有效值' : valueText(metricValue)+' '+metric[2];
       return '<div class="cm-board-sweep-row" data-state="'+esc(row.state)+'"><span>'+
@@ -347,11 +384,11 @@ window.createCommunicationBoardLab = function (core, board) {
   };
   field('SweepJSON').onclick = () => downloadJSON('板端参数扫描',sweep);
   field('SweepCsv').onclick = () => {
-    const rows = [['来源','参数','参数值','状态',...metrics.map(m=>m[1]+'（'+m[2]+'）'),'错误信息']];
+    const rows = [['来源','参数','参数值','状态',...metrics.map(m=>m[1]+(m[2]?'（'+m[2]+'）':'')),'错误信息']];
     for (const row of sweep.rows) {
       const result = row.state==='ok' && (row.record.result || row.record.reference);
       rows.push([modeNames[sweep.source],sweep.label,row.value,row.state,
-        ...metrics.map(m=>result ? observation(m,result.metrics) : null),row.error || '']);
+        ...metrics.map(m=>result ? observation(m,result) : null),row.error || '']);
     }
     const cell = value => {
       let text = String(value??'');
@@ -435,7 +472,7 @@ window.createCommunicationBoardLab = function (core, board) {
     const scheme = mod.kind.slice(4);
     const samples = [
       ['发射点',nodes[mod.id] || [],'#7455ad'],
-      ['扰动后',nodes[steps[index-1].id] || [],'#19796f'],
+      [steps.some(s=>s.kind==='wave_link')?'解调前':'扰动后',nodes[steps[index-1].id] || [],'#19796f'],
       [scheme.startsWith('d')?'差分判决点':'判决点',decisionPoints(scheme,nodes[steps[index].id] || []),'#c57429']
     ];
     let max = 1;
@@ -451,6 +488,7 @@ window.createCommunicationBoardLab = function (core, board) {
   function drawTrace(project,data,row) {
     const trace = data?.trace || (project.online && !data?.frames ? data : null);
     if (!project.online && !trace) return;
+    board.drawWave(trace?.wave);
     field('Trace').hidden = false;
     field('TraceScatter').hidden = true;
     field('TraceErrors').textContent = field('TraceSteps').textContent = field('TraceDetail').textContent = '';
@@ -466,11 +504,11 @@ window.createCommunicationBoardLab = function (core, board) {
     field('TraceErrors').textContent = injected+(bits?.length ? '信宿错误位（从 1 起）  '+bits.join('，') :
       target && !target.delivered ? '该帧未交付' : Array.isArray(bits) ? '信宿错误位  0' : '');
     const steps = project.steps;
-    const split = steps.findIndex(s=>s.kind==='uart_link');
+    const split = steps.findIndex(s=>s.kind==='uart_link' || s.kind==='wave_link' && project.endpoints);
     field('TraceSteps').innerHTML = steps.map((step,i)=>{
       const time = trace.timings_us?.[step.id], count = trace.nodes[step.id]?.length;
       const role = split<0||split===i?'':i<split?'发送端  ':'接收端  ';
-      const samples = count==null?'未采集':count+(Array.isArray(trace.nodes[step.id][0])?' 符号':' 位');
+      const samples = count==null?'未采集':count+(step.kind==='wave_link'?' 采样点':Array.isArray(trace.nodes[step.id][0])?' 符号':' 位');
       return '<button type="button" data-trace-id="'+esc(step.id)+'"><span>'+role+esc(step.label||step.id)+'</span>'+
         '<span>'+samples+(time==null?'':'  '+valueText(time)+' μs')+'</span></button>';
     }).join('');
