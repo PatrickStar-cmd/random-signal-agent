@@ -1,0 +1,55 @@
+"""Provision C++ Wi-Fi parameters via USB. No credentials are stored on disk by this script."""
+import ipaddress
+import json
+from pathlib import Path
+import secrets
+import sys
+import time
+import serial
+
+
+def upload(port, path):
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf8'))
+        if not isinstance(data,dict) or not all(isinstance(data.get(k),str) for k in ('ssid','password','peer')):
+            raise ValueError
+        ssid,key,peer = data['ssid'].encode(),data['password'].encode(),data['peer']
+        if not 1<=len(ssid)<=32 or len(key)>63 or b'\0' in ssid+key:
+            raise ValueError
+        if peer!='auto':
+            addr=ipaddress.IPv4Address(peer)
+            if addr.is_unspecified or addr.is_loopback or addr.is_multicast:
+                raise ValueError
+    except (OSError,ValueError):
+        raise SystemExit('请核对私人配置文件 ssid、password、peer。') from None
+
+    device=serial.Serial(port=None,baudrate=115200,timeout=.2,write_timeout=2)
+    if '@BOARD@'=='esp32s3':
+        device.dtr=device.rts=False
+    device.port=port
+    nonce=secrets.token_hex(6)
+    def send(command):
+        device.write((command+'\n').encode('ascii'))
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            line=device.readline()
+            if line.startswith(b'RS050 '):
+                return json.loads(line[6:])
+        raise SystemExit('配网响应超时，请确认端口和 C++ 固件。')
+
+    with device:
+        device.reset_input_buffer()
+        info=send('HELLO '+nonce)
+        expected=('hello',nonce,'@BOARD@','@ROLE@','cpp','@ARTIFACT@')
+        if tuple(info.get(k) for k in ('type','nonce','board','role','language','artifact_id'))!=expected:
+            raise SystemExit('串口与本端无线固件不匹配。')
+        reply=send(' '.join(('WIFI',nonce,ssid.hex(),key.hex() or '-',peer)))
+        if reply!={'type':'wifi','ok':True}:
+            raise SystemExit('配网失败，请检查参数。')
+    print('配网参数已写入开发板内存。')
+
+
+if __name__=='__main__':
+    if len(sys.argv)!=3:
+        raise SystemExit('用法  python upload_wifi.py PORT CONFIG_FILE')
+    upload(*sys.argv[1:])

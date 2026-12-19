@@ -77,6 +77,8 @@ def reference(compiled, fields):
     program = compiled['program']
     blocks = program['blocks']
     steps = online.steps(program)
+    if any(b['kind'] in online.aut.KINDS for b in blocks):
+        steps = [(key,'ideal' if k in online.aut.KINDS else k,a,b,pos) for key,k,a,b,pos in steps]
     bridge = next((i for i,b in enumerate(blocks) if b['kind']=='uart_link'),None)
     cfg = online.link_config(blocks)
     if 'wave' in cfg:

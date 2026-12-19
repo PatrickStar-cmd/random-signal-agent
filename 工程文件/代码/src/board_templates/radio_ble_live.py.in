@@ -1,0 +1,56 @@
+class RadioPort(BLEPort):
+    rssi = None
+    address = ''
+    reconnects = 0
+
+    def configure(self, nonce):
+        self.name = b'RS-%03d-' % @RADIO_ID@ + nonce.encode()
+        self.adv = b'\x02\x01\x06\x14\x09' + self.name
+        self.reconnects = 0
+        self.connect()
+
+    def connect(self):
+        previous = self.conn
+        super().configure()
+        if ROLE == 'tx' and previous is None:
+            self.status = None
+            self.ble.gattc_write(self.conn,self.handle+1,b'\x02\x00',1)
+            self.wait(2000)
+
+    def pair(self):
+        pass
+
+    def irq(self,event,data):
+        if event == 5 and data[2] == 0 and bytes(data[4]) == self.adv:
+            self.rssi = data[3]
+        if event in (1,7):
+            self.address = hexlify(bytes(data[2])).decode()
+        super().irq(event,data)
+        if event in (2,8):
+            self.incoming = None
+            if ROLE == 'rx':
+                self.ble.gap_advertise(50000,adv_data=self.adv)
+                self.reconnects += 1
+
+    def write(self, frame):
+        try:
+            return super().write(frame)
+        except OSError:
+            if ROLE!='tx' or self.conn is not None:
+                raise
+            self.reconnects += 1
+            self.connect()
+            return super().write(frame)
+
+    def next_frame(self):
+        if self.conn is None and not self.frames:
+            if ROLE=='tx':
+                self.reconnects += 1
+                self.connect()
+            time.sleep_ms(1)
+            return b''
+        return super().next_frame()
+
+    def summary(self):
+        return dict(connected=self.conn is not None,rssi_dbm=self.rssi,
+                    peer=self.address,reconnects=self.reconnects)

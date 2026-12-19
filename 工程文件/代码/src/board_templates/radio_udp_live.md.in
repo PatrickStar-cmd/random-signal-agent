@@ -1,0 +1,10 @@
+# Wi-Fi UDP 分组与发现
+
+同一局域网内选择 Pico W 或 ESP32-S3，接收端和发送端分别使用 C++ 或 MicroPython。两端使用端口 @PORT@ 和实验组 @RADIO_ID@。每轮启动时 TX 发送组号及本轮实验标识，RX 响应后双方限定对方的 IPv4 地址和端口。此发现机制用于课堂分组。建议在可信教学局域网内使用。
+
+1. 将 rs_wifi.example.json 复制到私人目录，填写 ssid、password。peer 填 auto 启用局域网广播发现，也可填对端的 IPv4 地址进行定向配对。每端保留各自配置。接入点需允许设备互访。
+2. **C++** 先烧录程序，再在各自工程中执行 python -m pip install pyserial 和 python upload_wifi.py COM5 D:\private\tx.json。替换为该端的串口与配置文件。配置只保留在板端内存，每次断电或复位后重新上传。Pico W 构建需安装 Pico SDK 中的 cyw43-driver 与 lwIP 子模块。
+3. **MicroPython** 先执行 python -m pip install mpremote 和 python upload_wifi.py COM6 D:\private\rx.json。再部署 main.py。配置保存在开发板 rs_wifi.json，实验结束可用 python -m mpremote connect COM6 fs rm :rs_wifi.json + reset 清理。
+4. 运行连接自检和实验。USB 保持连接，DATA、ACK 通过 UDP。设备运行时尝试恢复网络连接，重连计数按当前配置会话记录。Wi-Fi RSSI 来自本端与接入点的链路，RTT 和 P95 统计成功确认的样本，丢包率为最终未交付帧数占比。
+
+[MicroPython WLAN](https://docs.micropython.org/en/latest/library/network.WLAN.html)  [Pico SDK](https://github.com/raspberrypi/pico-sdk)  [ESP-IDF Wi-Fi](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_wifi.html)

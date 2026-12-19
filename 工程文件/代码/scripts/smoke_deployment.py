@@ -92,7 +92,7 @@ def check(base_url):
             assert m['crc_errors'] == 10 and len(pair['batch_reference']['frames']) == 100
         assert set(pair['endpoints']) == {'tx', 'rx'} and pair['expected']['metrics']['ber'] == 0
         assert request('/api/communications/board-export', payload).startswith(b'PK')
-    assert len(communication_catalog['board_kinds']) == 39
+    assert len(communication_catalog['board_kinds']) == 49
     live = [p['program'] for key,p in communication_catalog['presets'].items() if key.startswith('board_live_')]
     assert len(live) == 12
     for program in live:
@@ -108,6 +108,14 @@ def check(base_url):
         payload = {'document':example['program'],**example.get('target',{}),'targets':example.get('targets')}
         result = json.loads(request('/api/communications/board-generate',payload))
         assert result['hardware']['guide'] and result['expected']['metrics']['ber']==0
+        assert request('/api/communications/board-export',payload).startswith(b'PK')
+    studio = [p for k,p in communication_catalog['presets'].items() if k.startswith(('board_auto_', 'board_scope_', 'board_wifi_', 'board_ble_'))]
+    assert len(studio)==10
+    for example in studio:
+        payload = {'document':example['program'],**example.get('target',{}),'targets':example.get('targets'),
+                   'autonomous':example.get('autonomous'),'teaching':True}
+        result = json.loads(request('/api/communications/board-generate',payload))
+        assert result['preflight']['endpoints'] and result['algorithms'] and result['expected']['metrics']['ber']==0
         assert request('/api/communications/board-export',payload).startswith(b'PK')
     program=communication_catalog['presets']['soft_viterbi']['program']
     compiled=json.loads(request('/api/communications/build',{'program':program}))

@@ -86,11 +86,17 @@ def main():
         assert (code / 'src/communication_board_batch.py').is_file()
         assert (code / 'docs/communications-v054.md').is_file()
         assert (code / 'docs/communications-v055.md').is_file()
+        assert (code / 'docs/communications-v056.md').is_file()
         assert (code / 'web/communication-board-hardware.js').is_file()
-        for name in ('hardware','platforms','wave','radio'):
+        for name in ('workspace','experiments'):
+            assert (code / 'web' / ('communication-board-'+name+'.js')).is_file()
+        for name in ('hardware','platforms','wave','radio','autonomous','workspace'):
             assert (code / 'src' / ('communication_board_'+name+'.py')).is_file()
         assert (code / 'src/communication_wave_dsp.py').is_file()
-        for name in ('wave.hpp','wave_io.hpp','wave_run.cpp','wave.py','radio_ble.py','radio_udp.py',
+        for name in ('auto_run.cpp','auto_run.py','auto_arduino.cpp','radio_ble_pico.hpp','radio_ble_esp.hpp',
+                     'radio_udp_pico.hpp','radio_udp_esp.hpp','radio_provision.py','radio_ble_live.py','radio_udp_live.py',
+                     'radio_udp.hpp','radio_ble.hpp','radio_lwipopts.h','radio_btstack_config.h',
+                     'wave.hpp','wave_io.hpp','wave_run.cpp','wave.py','radio_ble.py','radio_udp.py',
                      'radio_udp.md','radio_ble.md','radio_serial.md','radio_stream.py','radio_upload_wifi.py',
                      'arduino_port.hpp','arduino_port.cpp'):
             assert (code / 'src/board_templates' / (name+'.in')).is_file()

@@ -10,13 +10,14 @@ from pathlib import Path
 import numpy as np
 
 from src import communication_board_hardware as hw
+from src import communication_board_autonomous as aut
 
 SOURCES = {'bit_pattern', 'text', 'pn_bits', 'random_bits'}
 ENCODERS = {'crc_append', 'scramble', 'conv_encode', 'hamming_encode', 'repeat_encode', 'interleave'}
 DECODERS = {'crc_check', 'descramble', 'conv_decode', 'hamming_decode', 'repeat_decode', 'deinterleave'}
 WIDTHS = {'bpsk':1, 'qpsk':2, 'qam16':4, 'dbpsk':1, 'dqpsk':2}
 CHANNELS = {'ideal', 'awgn', 'attenuation', 'phase_shift'}
-KINDS = (hw.WAVE_KINDS | SOURCES | ENCODERS | DECODERS | CHANNELS | {'bit_flip', 'uart_link', 'board_errors', 'sink'} |
+KINDS = (aut.KINDS | hw.WAVE_KINDS | SOURCES | ENCODERS | DECODERS | CHANNELS | {'bit_flip', 'uart_link', 'board_errors', 'sink'} |
          {prefix + scheme for scheme in WIDTHS for prefix in ('mod_', 'demod_')})
 LINK_KEYS = ('frames', 'interval_ms', 'arq', 'retries', 'timeout_ms', 'fault', 'fault_first',
              'fault_every', 'fault_attempt', 'fault_bit')
@@ -27,6 +28,7 @@ TEMPLATES = Path(__file__).parent / 'board_templates'
 
 def register(block, number, field, blocks):
     hw.register(block,number,field,blocks)
+    aut.register(block,number,field,blocks)
     blocks['uart_link']['params'].update(
         online=field('在线调参固件', False, 'boolean'),
         mode=field('载荷类型', 0, 'select', choices=[0,1,2], choice_labels={
@@ -98,6 +100,8 @@ def link_config(blocks):
 def needs_online(items):
     from src.communications import BLOCKS
     kinds = {b['kind'] for b in items}
+    if kinds & aut.KINDS:
+        return True
     if 'uart_link' not in kinds:
         return bool(kinds & (hw.WAVE_KINDS | {'board_errors'}))
     cfg = link_config(items)
@@ -122,6 +126,7 @@ def build(program):
     paired = 'uart_link' in kinds
     wave = cfg.get('wave')
     wave_stage = ''
+    extra = 8 if 'board_frame' in kinds else 0
     if wave and paired:
         raise ValueError('请选择一种物理传输介质。')
     plan, stack = [], []
@@ -145,7 +150,13 @@ def build(program):
             require(sum(k in ('text','bit_pattern') for k in kinds)<=1,'每条在线链路支持一个文本或自定义比特信源。')
         else:
             require(count>0,'请先添加数字信源。')
-        if kind in ENCODERS:
+        if kind=='board_button':
+            require(phase=='source' and i>0 and items[i-1]['kind'] in SOURCES and kinds.count(kind)==1,
+                    '按键应位于最后一个比特信源之后。')
+            phase='tx'
+        elif kind=='board_led':
+            require(phase=='rx' and kinds[i+1:i+2]==['sink'],'请将 LED 放在信宿之前。')
+        elif kind in ENCODERS:
             require(phase in ('source','tx'),'编码积木须在调制或比特传输之前。')
             phase = 'tx'
             if kind=='crc_append':
@@ -168,16 +179,27 @@ def build(program):
             padded_count = count
             count = math.ceil(count/WIDTHS[scheme]) + int(scheme.startswith('d'))
             phase = 'symbols'
+        elif kind=='board_rrc':
+            require(phase=='symbols' and kinds[i+1:i+2]==['wave_link'],'请在调制与 PWM 输出之间放置成形积木。')
+            symbol_count = count
+            count = (count+35+extra)*wave['sps']
         elif kind=='wave_link':
             require(phase=='symbols' and not wave_stage,'PWM 输出前请接入调制器。')
             require(abs(p['frequency_hz']) < p['rate']/32,'频偏绝对值须小于符号速率的 1/32。')
             wave_stage = 'samples'
-            symbol_count = count
-            count = (count+35)*p['sps']
+            if kinds[i-1]!='board_rrc':
+                symbol_count = count
+                count = (count+35+extra)*p['sps']
             require(count<=800,'波形采样上限为 800 点，请缩短信源或减少每符号采样点数。')
             phase = 'capture'
+        elif kind in hw.SAMPLE_KINDS:
+            require(wave_stage=='samples' and kinds.count(kind)==1,'请在 ADC 采集与符号同步之间放置一次该处理。')
+            if kind=='board_frame':
+                require(kinds[i-1]=='wave_link','请在 ADC 采集后先定位帧，再处理采样。')
+                count -= extra*wave['sps']
         elif kind=='board_sync':
             require(wave_stage=='samples','请将符号同步接在 PWM 与 ADC 之后。')
+            require('board_rrc' not in kinds or 'board_match' in kinds[:i],'请在符号同步前加入接收匹配滤波。')
             wave_stage, phase, count = 'sync','channel',symbol_count
         elif kind=='board_carrier':
             require(phase=='channel' and wave_stage=='sync','请在符号同步之后恢复载波。')
@@ -233,7 +255,9 @@ def _fixed(b):
     p = b['params']
     keys = ('degree','initial') if 'degree' in p else ('codeword','position') if 'codeword' in p else (
         'width','columns','factor','compensate')
-    if b['kind']=='board_equalizer':
+    if b['kind']=='board_clock':
+        return [p['ppm'],int(p['emulate'])]
+    if b['kind'] in ('board_equalizer','board_fir'):
         return [p['taps'],0]
     return ([int(p[k]) for k in keys if k in p]+[0,0])[:2]
 
@@ -323,6 +347,8 @@ def parameters(compiled, trace=1):
         fields[4:10] = [w['amplitude'],w['sps'],round(1000*w['frequency_hz']),round(1000*w['echo']),
                         by_kind['board_sync']['threshold'],round(1000*by_kind.get('board_equalizer',{}).get('mu',.55))]
         fields[13], fields[15] = round(100*w['snr']),round(100*w['phase'])
+        fields[14] = by_kind.get('board_rrc',{}).get('rolloff',0)
+        fields[22] = 8 if 'board_frame' in by_kind else 0
     return fields + [r['count'] for r in plan]
 
 
@@ -336,8 +362,8 @@ def _endpoint(role, target, rows, program_steps, cfg, fields):
         raise ValueError('STM32 与 Arduino 请选择 C++。')
     if 'wave' in cfg and board in hw.PLATFORM_BOARDS:
         raise ValueError('PWM 与 ADC 波形实验请选择 Pico、Pico W 或 ESP32-S3。')
-    if cfg['medium'] in (1,2) and (cpp or board not in ('pico_w','esp32s3')):
-        raise ValueError('Wi-Fi 和 BLE 请在两端选择 Pico W 或 ESP32-S3 的 MicroPython。')
+    if cfg['medium'] in (1,2) and board not in ('pico_w','esp32s3'):
+        raise ValueError('Wi-Fi 和 BLE 请在两端选择 Pico W 或 ESP32-S3。')
     entry = ('main/main.cpp' if esp else 'main.cpp') if cpp else 'main.py'
     files = {}
     template = (TEMPLATES / ('online.cpp.in' if cpp else 'online.py.in')).read_text('utf8')
@@ -380,6 +406,8 @@ def _endpoint(role, target, rows, program_steps, cfg, fields):
             span.update(file=entry,start=number,end=number)
     artifact = hashlib.sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     files[entry] = files[entry].replace('@ARTIFACT@',artifact)
+    if 'upload_wifi.py' in files:
+        files['upload_wifi.py'] = files['upload_wifi.py'].replace('@ARTIFACT@',artifact)
     return {'files':files,'source_map':spans,'entry_file':entry,'artifact_id':artifact,'role':role,'board':board,
             'language':language,'online':True,'wire_config':fields,'steps':rows,
             'experiment':'link' if role!='single' else 'baseband'}
@@ -405,6 +433,8 @@ def generate(built, language, board, targets, settings):
         if not isinstance(targets,dict):
             raise ValueError('请分别选择发送端和接收端的板型与语言。')
         sections = {'tx':slice(None, split+1),'rx':slice(split,None)}
+    if cfg['medium'] in (1,2) and any(isinstance(t,dict) and t.get('language')=='cpp' for t in targets.values()):
+        cfg['radio_live'] = True
     endpoints, memory = {}, {}
     for role,section in sections.items():
         ep = _endpoint(role,targets.get(role),rows[section],program_steps[section],cfg,fields)
@@ -416,7 +446,7 @@ def generate(built, language, board, targets, settings):
     report, first, _ = run.reference(compiled,fields)
     expected = {'nodes':first['nodes'],'syndromes':first['syndromes'],'metrics':report['metrics']}
     options = controls(program,trace)
-    common = {'steps':rows,'expected':expected,'memory_bytes':memory,'controls':options,'program':program,
+    common = {'steps':rows,'plan':plan,'expected':expected,'memory_bytes':memory,'controls':options,'program':program,
               'settings':{f['key']:f['value'] for f in options},'online':True,'wire_config':fields,
               'host_tools':[t['id'] for t in built['document']['tools']]}
     if 'wave' in cfg or cfg['medium'] or any(ep['board'] in hw.PLATFORM_BOARDS for ep in endpoints.values()):

@@ -1,0 +1,10 @@
+# 蓝牙 BLE 分组与重连
+
+Pico W 与 ESP32-S3 均可选择 C++ 或 MicroPython。两端设置相同实验组号 @RADIO_ID@。Pico W 构建需安装 Pico SDK 中的 cyw43-driver 与 BTstack 子模块。ESP32-S3 使用 ESP-IDF NimBLE。
+
+1. 先部署两个工程，选择两个 USB 控制台端口。执行连接自检，RX 广播实验组名，TX 扫描同组设备并发现服务。不同实验使用不同组号。
+2. 每个 GATT 数据片包含序号、片号及末片标志、长度和至多 17 字节载荷。TX 发带响应的写入，RX 用指示返回确认。接收完整帧后检查 CRC 并按序号去重。
+3. 连接中断后 RX 重新广播，TX 重新扫描、连接并恢复特征订阅。启用停等确认可重传丢失数据。信号强度取自最近一次发现对端时的扫描 RSSI，缺失时为空值。
+4. 手动运行按 HELLO、CFG、RUN 分阶段进行，每次先 RX 后 TX。两端命令使用同一实验标识。
+
+[MicroPython 蓝牙](https://docs.micropython.org/en/latest/library/bluetooth.html)  [Pico SDK](https://github.com/raspberrypi/pico-sdk)  [ESP-IDF BLE](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/bluetooth/index.html)

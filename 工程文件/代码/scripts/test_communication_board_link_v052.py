@@ -112,7 +112,7 @@ def run_cpp(ep, wire, nonce):
 class LinkTests(unittest.TestCase):
     def test_esp_single_board_regression(self):
         for name, entry in comm.PRESETS.items():
-            if not name.startswith('board_') or name.startswith(('board_link_', 'board_live_', 'board_hw_')):
+            if not name.startswith('board_') or name.startswith(('board_link_', 'board_live_', 'board_hw_', 'board_auto_', 'board_scope_', 'board_wifi_', 'board_ble_')):
                 continue
             with self.subTest(name=name):
                 p = entry['program']

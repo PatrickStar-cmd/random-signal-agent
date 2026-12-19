@@ -1,0 +1,23 @@
+
+int console_byte() { return Serial.read(); }
+void init_gpio() {
+#if @BUTTON@
+    pinMode(D@BUTTON@, INPUT_PULLUP);
+#endif
+#if @LED@
+    pinMode(D@LED@, OUTPUT);
+    digitalWrite(D@LED@, LOW);
+#endif
+}
+bool pressed() {
+#if @BUTTON@
+    return digitalRead(D@BUTTON@) == LOW;
+#else
+    return false;
+#endif
+}
+void indicator(bool on) {
+#if @LED@
+    digitalWrite(D@LED@, on ? HIGH : LOW);
+#endif
+}

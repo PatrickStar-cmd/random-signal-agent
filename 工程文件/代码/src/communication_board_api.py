@@ -17,8 +17,8 @@ def local_device_request(request):
             and (not origin or origin == str(request.base_url).rstrip('/')))
 
 
-def _export_files(generated):
-    files = dict(generated['files'])
+def _export_files(generated,teaching=False):
+    files = codegen.workspace.annotated(generated) if teaching else dict(generated['files'])
     metadata = {name: generated[name] for name in ('artifact_id', 'board', 'language', 'experiment', 'source_map', 'steps', 'expected')}
     esp = generated['board'] == codegen.ESP32
     if generated['language'] == 'micropython':
@@ -52,25 +52,34 @@ def _export_files(generated):
             setup = '安装 PlatformIO Core，在工程根目录运行 pio run 构建，使用工作台选择设备并部署。'
         if role in ('tx','rx'):
             guide += ' 两端先 HELLO，依次发送 RX CFG 和 TX CFG。RX RUN 出现 ready 后再执行 TX RUN。'
+    if generated.get('autonomous'):
+        metadata['autonomous'] = generated['autonomous']
+        guide = ' '.join(metadata['autonomous']['guide'])
+        manual = ['LOG 000000000001']
+    metadata.update({k:generated[k] for k in ('algorithms','preflight') if k in generated})
     files['experiment.json'] = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
     files['README.txt'] = '\n'.join([f"RandomSign  {generated['board']}  {generated['language']}  {role or generated['experiment']}",
                                     setup, pins, guide, '手动运行命令', *manual, ''])
     return files
 
 
-def source_zip(generated):
+def source_zip(generated,teaching=False):
     if 'endpoints' in generated:
         files = {role+'/'+name: content for role, ep in generated['endpoints'].items()
-                 for name, content in _export_files(ep).items()}
-        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference','online','program','controls','settings','wire_config','memory_bytes','hardware') if k in generated},
+                 for name, content in _export_files(ep,teaching).items()}
+        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference','online','program','controls','settings','wire_config','memory_bytes','hardware','algorithms','preflight','autonomous') if k in generated},
                                               ensure_ascii=False, indent=2) + '\n'
         files['README.txt'] = '分别打开 tx 和 rx 目录。按两端 README 接线，在工作台点击运行双板实验。\n'
         if generated.get('hardware'):
             files['README.txt'] = '分别打开 tx 和 rx 目录。'+' '.join(generated['hardware']['guide'])+'\n'
+        if generated.get('autonomous'):
+            files['README.txt'] = '分别打开 tx 和 rx 目录。'+' '.join(generated['autonomous']['guide'])+'\n'
         label = 'dual-'+generated.get('hardware',{}).get('medium','uart')
     else:
-        files = _export_files(generated)
+        files = _export_files(generated,teaching)
         label = '-'.join((generated['board'], generated['experiment'], generated['language']))
+    if teaching:
+        label+='-teaching'
     output = BytesIO()
     with ZipFile(output, 'w') as archive:
         for name, contents in sorted(files.items()):
@@ -81,7 +90,7 @@ def source_zip(generated):
 
 
 async def dispatch(action, request, payload):
-    if action not in ('generate', 'export', 'devices', 'build', 'deploy', 'run', 'check'):
+    if action not in ('generate', 'export', 'devices', 'build', 'deploy', 'run', 'check','records'):
         raise ValueError('请选择有效的开发板操作。')
     if action not in ('generate', 'export') and not local_device_request(request):
         return JSONResponse({'error': '请在连接开发板的电脑上通过 localhost 或 127.0.0.1 打开工作台。'}, 403)
@@ -90,14 +99,29 @@ async def dispatch(action, request, payload):
         return await run_in_threadpool(device.devices)
     try:
         generated = await run_in_threadpool(codegen.generate, payload.get('document'), payload.get('language', 'cpp'), payload.get('board', 'pico'), payload.get('targets'),
-                                            payload.get('online',False), payload.get('settings'))
+                                            payload.get('online',False), payload.get('settings'),payload.get('autonomous'))
     except codegen.BoardCodeError as exc:
         return JSONResponse({'error': str(exc), 'block_ids': exc.block_ids}, 400)
+    capture = payload.get('capture')
+    if capture is not None:
+        if generated['preflight']['medium']!='wave':
+            raise ValueError('采样窗口需要 PWM 与 ADC 波形实验。')
+        codegen.workspace.capture_window(generated['expected']['trace']['wave'],capture)
     if action == 'generate':
         return generated
+    ids = payload.get('device_ids') if 'endpoints' in generated else {'single':payload.get('device_id')}
+    if action=='records' or (generated.get('autonomous') and action in ('check','run')):
+        if not generated.get('autonomous'):
+            raise ValueError('请先选择独立运行实验。')
+        result = await run_in_threadpool(codegen.live.aut.read_records,generated,ids)
+        if action=='check':
+            return {'ok':True,'checks':[{'label':'独立固件握手','ok':True,'detail':'已核对运行标识'}]}
+        return result
     if action in ('run','check') and generated.get('online'):
-        ids = payload.get('device_ids') if 'endpoints' in generated else {'single':payload.get('device_id')}
-        return await run_in_threadpool(ports.measure,generated,ids,action=='check')
+        result = await run_in_threadpool(ports.measure,generated,ids,action=='check')
+        if capture is not None and action=='run':
+            codegen.workspace.capture_window(result['trace']['wave'],capture)
+        return result
     if action == 'check':
         raise ValueError('请先生成在线实验固件。')
     if 'endpoints' in generated:
@@ -110,7 +134,7 @@ async def dispatch(action, request, payload):
                 raise ValueError('请选择发送端或接收端。')
             generated = generated['endpoints'][role]
     if action == 'export':
-        return await run_in_threadpool(source_zip, generated)
+        return await run_in_threadpool(source_zip, generated, payload.get('teaching',False))
     if action == 'build':
         return await run_in_threadpool(device.build_firmware, generated)
     if action == 'deploy':

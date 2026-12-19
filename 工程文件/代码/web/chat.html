@@ -269,7 +269,7 @@
     <section class="cm-panel cm-inspector" aria-label="选中积木参数"><header class="cm-panel-heading"><div class="cm-project-title"><span class="cm-heading-icon" aria-hidden="true">🎛️</span><div><h3>积木参数</h3><span class="cm-kicker">随选中模块切换</span></div></div></header><div id="cmInspector" aria-live="polite"></div></section>
       </div>
     <aside id="cmBoardPanel" class="cm-panel cm-board-panel" aria-labelledby="cmBoardHeading" hidden>
-      <header class="cm-panel-heading"><h3 id="cmBoardHeading">🔌 开发板</h3><button type="button" id="cmBoardClose" aria-label="关闭开发板面板">收起</button></header>
+      <header class="cm-panel-heading"><h3 id="cmBoardHeading">🔌 开发板</h3><div><button type="button" id="cmBoardExpand" aria-pressed="false">展开工作区</button> <button type="button" id="cmBoardFull" aria-pressed="false">全屏</button> <button type="button" id="cmBoardClose" aria-label="关闭开发板面板">收起</button></div></header>
       <div class="cm-board-switch" role="group" aria-label="开发板工作区">
         <button type="button" id="cmBoardCodeTab" aria-controls="cmBoardCodePane" aria-pressed="true"><span>💻</span>积木与源码</button>
         <button type="button" id="cmBoardDeviceTab" aria-controls="cmBoardDevicePane" aria-pressed="false"><span>🔌</span>部署与连接</button>
@@ -277,16 +277,28 @@
         <button type="button" id="cmBoardObserveTab" aria-controls="cmBoardObservePane" aria-pressed="false"><span>🔬</span>数据观察</button>
         <button type="button" id="cmBoardAnalysisTab" aria-controls="cmBoardAnalysisPane" aria-pressed="false"><span>📊</span>实验分析</button>
       </div>
+      <div id="cmBoardResize" role="separator" aria-label="调整开发板面板宽度" aria-orientation="vertical" tabindex="0"></div>
+      <div id="cmBoardRoles" aria-label="当前目标和端口"></div>
       <div id="cmBoardBody" class="cm-board-body">
         <div id="cmBoardPresets" class="cm-board-preset"><label>开发板示例<select id="cmBoardPreset"></select></label><button type="button" id="cmBoardLoad">载入示例</button></div>
         <p id="cmBoardPresetHint" hidden></p>
         <div id="cmBoardLinkConfig" class="cm-board-fields" hidden></div>
         <p id="cmBoardTargetHint" class="cm-board-target-hint" hidden></p>
-        <section id="cmBoardHardware" class="cm-board-hardware" hidden>
-          <h4 id="cmBoardLinkName"></h4>
+        <div id="cmBoardAuto" class="cm-board-fields">
+          <label>运行方式<select id="cmBoardTrigger"><option value="">电脑控制</option><option value="boot">上电运行</option><option value="button">按键触发</option><option value="periodic">定时运行</option></select></label>
+          <label id="cmBoardPeriodWrap" hidden>间隔 / ms<input id="cmBoardPeriod" type="number" min="100" max="60000" value="1000" step="1"></label>
+        </div>
+        <div id="cmBoardAutoGuide" class="cm-board-basis" hidden></div>
+        <section id="cmBoardDiagram" class="cm-board-diagram" hidden></section>
+        <details id="cmBoardHardware" class="cm-board-hardware" hidden>
+          <summary id="cmBoardLinkName"></summary>
           <dl id="cmBoardPinsGuide"></dl>
           <ol id="cmBoardGuide"></ol>
-        </section>
+        </details>
+        <div id="cmBoardDeployActions" hidden>
+          <div class="cm-board-actions"><button type="button" id="cmBoardAllBuild">构建双端</button><button type="button" id="cmBoardAllDeploy" class="cm-board-primary">写入并自检</button><button type="button" id="cmBoardReconnect">重新连接</button></div>
+          <p id="cmBoardPlan"></p>
+        </div>
         <div id="cmBoardSingleTargets" class="cm-board-fields"><label>编程语言<select id="cmBoardLanguage"><option value="cpp">C++</option><option value="micropython">MicroPython</option></select></label><label>目标板卡<select id="cmBoardTarget"></select></label></div>
         <div id="cmBoardPairTargets" class="cm-board-pair" hidden>
           <fieldset class="cm-board-endpoint"><legend>📤 发送端</legend>
@@ -300,6 +312,7 @@
             <div id="cmBoardrxDevicePane" hidden><label>本端 USB 设备<select id="cmBoardrxDevice"><option value="">请选择设备</option></select></label>
               <p id="cmBoardrxSetup"></p><div class="cm-board-actions"><button type="button" id="cmBoardrxBuild">编译固件</button><a id="cmBoardrxFirmware" hidden download>下载固件</a><button type="button" id="cmBoardrxDeploy">写入程序</button></div></div></fieldset>
         </div>
+        <details id="cmBoardPreflight" class="cm-board-group" hidden><summary>🧰 兼容性与资源预检</summary><div id="cmBoardResources"></div></details>
         <div id="cmBoardBasis" class="cm-board-basis" hidden></div>
         <p id="cmBoardStatus" class="cm-board-status" role="status"></p><div id="cmBoardIssues" class="cm-board-issues"></div>
         <section id="cmBoardCodePane" aria-label="积木与源码">
@@ -310,9 +323,18 @@
               <button type="button" id="cmBoardToObserve">查看数据</button>
             </div>
           </div>
-          <div id="cmBoardSource" hidden><label>工程文件<select id="cmBoardFile"></select></label><div id="cmBoardCode" class="cm-board-code" tabindex="0" aria-label="生成的源码，选择对应行可定位积木"></div></div>
+          <div id="cmBoardSource" hidden>
+            <div class="cm-board-fields"><label>工程文件<select id="cmBoardFile"></select></label><label>源码版本<select id="cmBoardEdition"><option value="compact">精简版</option><option value="teaching">教学注释版</option></select></label></div>
+            <details class="cm-board-group"><summary>📂 工程目录</summary><div id="cmBoardTree"></div></details>
+            <div class="cm-board-actions"><input id="cmBoardSearch" type="search" placeholder="搜索工程代码" aria-label="搜索工程代码"><button type="button" id="cmBoardFind">下一处</button><button type="button" id="cmBoardDiff" aria-pressed="false">改动对比</button></div>
+            <p id="cmBoardSearchInfo" role="status"></p><div id="cmBoardChanges" hidden></div>
+            <div class="cm-board-actions"><button type="button" id="cmBoardStep">积木步骤</button><button type="button" id="cmBoardAlgorithm">算法实现</button><span id="cmBoardSignature"></span></div>
+            <div id="cmBoardCode" class="cm-board-code" tabindex="0" aria-label="生成的源码，选择对应行可定位积木"></div></div>
         </section>
         <section id="cmBoardDevicePane" aria-label="部署与连接" hidden>
+          <div id="cmBoardRadio" class="cm-board-group" hidden></div>
+          <button type="button" id="cmBoardRecords" hidden>读取独立运行记录</button>
+          <div id="cmBoardLog" class="cm-board-group" hidden></div>
           <p id="cmBoardWiring" class="cm-board-wiring"></p>
           <div class="cm-board-preset"><label id="cmBoardSingleDevice">本机 USB 设备<select id="cmBoardDevice"><option value="">请选择设备</option></select></label><button type="button" id="cmBoardRefresh">刷新</button></div>
           <div id="cmBoardMicroSetup" hidden><a id="cmBoardFirmwareHelp" target="_blank" rel="noopener">下载本板 MicroPython 固件 ↗</a><p id="cmBoardMicroHint">首次安装时按住 BOOTSEL 接入 USB，将对应 UF2 复制到 RPI-RP2 盘。重启后刷新并选择串口。</p></div>
@@ -335,13 +357,32 @@
               <button type="button" id="cmBoardLiveReset">重置参数</button>
             </div>
             <p id="cmBoardParamStatus" role="status"></p>
+            <details id="cmBoardCapture" class="cm-board-group" hidden>
+              <summary>〰️ 连续采集与触发</summary>
+              <div class="cm-board-fields">
+                <label>采集帧数<input id="cmBoardCaptureCount" type="number" min="1" max="100" value="10"></label>
+                <label>间隔 / ms<input id="cmBoardCaptureGap" type="number" min="0" max="60000" value="0"></label>
+                <label>触发方式<select id="cmBoardCaptureTrigger"><option value="sync">同步点</option><option value="level">幅度上升沿</option><option value="free">自由采集</option></select></label>
+                <label>触发电平<input id="cmBoardCaptureLevel" type="number" value="0.2" min="0" max="2" step=".01"></label>
+                <label>触发前点数<input id="cmBoardCapturePre" type="number" min="0" max="799" value="4"></label>
+                <label>窗口长度<input id="cmBoardCaptureLength" type="number" min="1" max="800" value="160"></label>
+              </div>
+              <label class="cm-board-inline"><input type="checkbox" id="cmBoardFreeze" checked>异常帧暂停</label>
+              <div class="cm-board-actions"><button type="button" id="cmBoardCaptureRef">连续参考</button><button type="button" id="cmBoardCaptureRun" class="cm-board-primary">连续实测</button></div>
+            </details>
             <div id="cmBoardControls"></div>
             <div class="cm-board-actions"><button type="button" id="cmBoardToSweep">设置多组实验</button></div>
           </div>
         </section>
         <section id="cmBoardObservePane" aria-label="数据观察" hidden>
+          <section id="cmBoardCaptures" class="cm-board-group" hidden>
+            <h4 id="cmBoardCaptureSummary"></h4><dl id="cmBoardCaptureStats" class="cm-board-metrics"></dl>
+            <div id="cmBoardCaptureGrid" class="cm-batch-frames"></div>
+            <div class="cm-board-actions"><button type="button" id="cmBoardContinue">继续采集</button><button type="button" id="cmBoardCaptureSave">导出全部帧</button></div>
+          </section>
           <div id="cmBoardReplayBanner" class="cm-board-basis" hidden><span id="cmBoardReplayTitle"></span><button type="button" id="cmBoardExitReplay">退出回放</button></div>
           <div class="cm-board-actions">
+            <button type="button" id="cmBoardPinA">固定 A</button><button type="button" id="cmBoardPinB">固定 B</button><button type="button" id="cmBoardReport">📄 实验报告</button>
             <button type="button" id="cmBoardPack">导出实验 JSON</button>
             <button type="button" id="cmBoardReplayProgram" hidden>下载源工程</button>
             <button type="button" id="cmBoardReplay">导入回放</button>
@@ -369,11 +410,16 @@
             <div id="cmBoardTraceErrors"></div>
             <section id="cmBoardWave" class="cm-board-wave" aria-label="PWM 与 ADC 波形对照" hidden>
               <h4 id="cmBoardWaveState"></h4>
+              <div class="cm-board-actions"><select id="cmBoardWaveView" aria-label="波形显示方式"><option value="raw">发送和接收</option><option value="overlay">参考与实测叠加</option><option value="delta">实测减参考</option></select>
+                <button type="button" id="cmBoardZoomIn" aria-label="放大波形">＋</button><button type="button" id="cmBoardZoomOut" aria-label="缩小波形">－</button><button type="button" id="cmBoardZoomReset">全帧</button>
+              </div>
               <svg id="cmBoardWavePlot" viewBox="0 0 420 242" role="img" aria-label="发送和接收 I/Q 采样波形与符号同步位置"></svg>
               <div class="cm-board-actions">
-                <label>接收采样点<input id="cmBoardWaveCursor" type="range" min="0" step="1" value="0"></label>
+                <label>游标 A<input id="cmBoardWaveCursor" type="range" min="0" step="1" value="0"></label>
+                <label>游标 B<input id="cmBoardWaveCursorB" type="range" min="0" step="1" value="1"></label>
                 <button type="button" id="cmBoardWaveLocate">定位同步点</button>
               </div>
+              <label id="cmBoardPanWrap" hidden>平移窗口<input id="cmBoardPan" type="range" min="0" step="1" value="0"></label>
               <output id="cmBoardWaveSample" for="cmBoardWaveCursor"></output>
               <dl id="cmBoardWaveMetrics" class="cm-board-metrics"></dl>
               <div id="cmBoardWaveEvm"></div>
@@ -391,6 +437,11 @@
           </section>
         </section>
         <section id="cmBoardAnalysisPane" aria-label="实验分析" hidden>
+          <details class="cm-board-group" id="cmBoardCompare"><summary>🔍 A/B 对照与历史</summary>
+            <div class="cm-board-fields"><label>实验 A<select id="cmBoardSlotA"></select></label><label>实验 B<select id="cmBoardSlotB"></select></label></div>
+            <div class="cm-board-actions"><button type="button" id="cmBoardShowA">回放 A</button><button type="button" id="cmBoardShowB">回放 B</button><button type="button" id="cmBoardABReport">导出对照报告</button></div>
+            <div id="cmBoardDelta"></div>
+          </details>
           <details id="cmBoardSweepSetup" class="cm-board-group" open>
             <summary id="cmBoardSweepPlan">扫描设置</summary>
             <div class="cm-board-fields">
@@ -425,6 +476,7 @@
           <dl id="cmBoardObservation" hidden><dt id="cmBoardObservationTitle"></dt><dd id="cmBoardReferenceDetail"></dd><dt>板端回读</dt><dd id="cmBoardMeasuredDetail"></dd></dl>
         </section>
       </div>
+      <footer class="cm-board-guidebar"><span id="cmBoardNextHint"></span><button type="button" id="cmBoardFollow" class="cm-board-primary"></button></footer>
     </aside>
     <section class="cm-panel cm-results" aria-label="通信实验结果分析"><header class="cm-panel-heading"><h3>📈 实验结果分析</h3></header><div id="cmMetrics" class="cm-metrics" aria-live="polite"></div><button type="button" id="cmBoardTimelineLink" hidden>查看逐帧时间线</button><p id="cmAnalogWarnings" class="cm-analysis-caption" role="status" hidden></p>
       <div class="cm-analysis-tabs" role="group" aria-label="接收信号的其他视图"><button type="button" data-cm-plot="constellation" aria-pressed="true">接收星座图</button><button type="button" data-cm-plot="transmitter" aria-pressed="false" hidden>已调 I / Q</button><button type="button" data-cm-plot="spectrum" aria-pressed="false" hidden>已调频谱</button><button type="button" data-cm-plot="channel" aria-pressed="false">信道 I / Q</button><button type="button" data-cm-plot="eye" aria-pressed="false" hidden>接收眼图</button><button type="button" data-cm-plot="timing" aria-pressed="false" hidden>时钟跟踪</button><button type="button" data-cm-plot="convergence" aria-pressed="false" hidden>均衡收敛</button></div>
@@ -500,6 +552,8 @@
   <script src="communication-workbench-v0412.js"></script>
   <script src="communication-board-hardware.js"></script>
   <script src="communication-board-lab.js"></script>
+  <script src="communication-board-workspace.js"></script>
+  <script src="communication-board-experiments.js"></script>
   <script src="communication-board.js"></script>
   <script src="communication-delivery-v0412.js"></script>
   <script src="communication-experience.js"></script>

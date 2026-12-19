@@ -154,16 +154,17 @@ window.createCommunicationBoardLab = function (core, board) {
   field('SweepKey').onchange = defaultSweep;
   field('SweepSource').onchange = board.buttons;
   function attach(project) {
-    active = !!project?.online;
-    controls = project?.controls || [];
+    active = !!project?.online && !project.autonomous;
+    controls = active ? project.controls || [] : [];
     defaults = Object.fromEntries(controls.map(c=>[c.key,c.value]));
     draft = {...defaults};
     sweep = null;
     field('Runtime').hidden = !active;
     field('LiveStart').hidden = active;
-    field('LiveHint').textContent = board.paired() ? '启用后，可在同一套在线固件上切换实验参数。' :
+    field('LiveHint').textContent = project?.autonomous ?
+      '独立运行参数随固件写入。请在积木与源码中修改配置，在部署与连接中读取运行记录。' : board.paired() ? '启用后，可在同一套在线固件上切换实验参数。' :
       '载入实物通信示例，或拼接板间 UART、PWM 与 ADC 信道。';
-    field('Enable').hidden = !board.paired();
+    field('Enable').hidden = !!project?.autonomous || !board.paired();
     field('SweepReport').hidden = true;
     field('SweepSetup').open = true;
     field('SweepPlan').textContent = '扫描设置';
@@ -195,7 +196,7 @@ window.createCommunicationBoardLab = function (core, board) {
   }
   const recordName = 'randomsign-board-experiment';
   function record(project, actual, context, includeSource = true) {
-    const keys = ['artifact_id','board','language','experiment','steps','entry_file','source_map','batch_config','online','controls','hardware'];
+    const keys = ['artifact_id','board','language','experiment','steps','entry_file','source_map','batch_config','online','controls','hardware','preflight','algorithms','autonomous'];
     const info = Object.fromEntries(keys.filter(k=>k in project).map(k=>[k,project[k]]));
     if (includeSource) info.files = project.files;
     if (project.endpoints) info.endpoints = Object.fromEntries(Object.entries(project.endpoints).map(([role,ep])=>
@@ -257,7 +258,14 @@ window.createCommunicationBoardLab = function (core, board) {
     if (!file) return;
     try {
       const value = JSON.parse(await file.text());
-      if (value?.format==='randomsign-board-sweep' && value.version===1) {
+      if(value?.format==='randomsign-board-capture' && value.version===1) {
+        if(!Array.isArray(value.rows) || !value.rows.length || value.rows.length>100) missing('请选择 1 至 100 帧波形。');
+        for (const item of value.rows) {
+          validateRecord(item);
+          if(!(item.result || item.reference).trace?.wave) missing('波形记录缺少采样数据。');
+        }
+        board.importBatch(value);
+      } else if (value?.format==='randomsign-board-sweep' && value.version===1) {
         if (!Array.isArray(value.rows) || !value.rows.length) missing('扫描记录没有实验组。');
         for (const row of value.rows) {
           if (!Number.isFinite(row.value) || !['ok','failed','pending'].includes(row.state)) missing('扫描组格式有误。');
@@ -485,6 +493,21 @@ window.createCommunicationBoardLab = function (core, board) {
         '<figcaption>'+label+' '+points.length+'</figcaption></figure>';
     }).join('');
   }
+  const sampleStages=new Set(['wave_link','board_rrc','board_frame','board_clock','board_dc','board_iq','board_agc','board_fir','board_match']);
+  function deviation(reference,values,label) {
+    if(!values?.length || reference?.length!==values.length)return '';
+    if(!Array.isArray(values[0])) {
+      const wrong=values.reduce((n,v,i)=>n+Number(v!==reference[i]),0);
+      return '  '+label+'差错 '+wrong+' / '+values.length;
+    }
+    let power=0, error=0;
+    for(let k=0;k<values.length;k++) {
+      const [i,q]=reference[k];
+      power+=i*i+q*q;
+      error+=(values[k][0]-i)**2+(values[k][1]-q)**2;
+    }
+    return power>0?'  '+label+' EVM '+valueText(100*Math.sqrt(error/power))+'%':'';
+  }
   function drawTrace(project,data,row) {
     const trace = data?.trace || (project.online && !data?.frames ? data : null);
     if (!project.online && !trace) return;
@@ -496,7 +519,7 @@ window.createCommunicationBoardLab = function (core, board) {
       field('TraceTitle').textContent = '本次记录仅含帧统计';
       return;
     }
-    const at = trace.index ? '  第 '+trace.index+' 帧  第 '+trace.attempt+' 次' : '';
+    const at = trace.index ? '  第 '+(trace.wave?.window?.index || trace.index)+' 帧  第 '+trace.attempt+' 次' : '';
     field('TraceTitle').textContent = '积木探针'+at;
     const bits = trace.errors;
     const target = data.frames?.find(f=>f.index===trace.index);
@@ -505,12 +528,19 @@ window.createCommunicationBoardLab = function (core, board) {
       target && !target.delivered ? '该帧未交付' : Array.isArray(bits) ? '信宿错误位  0' : '');
     const steps = project.steps;
     const split = steps.findIndex(s=>s.kind==='uart_link' || s.kind==='wave_link' && project.endpoints);
+    const modulation = steps.find(s=>s.kind?.startsWith('mod_'));
+    const reference = (project.batch_reference || project.expected)?.trace;
+    const comparable = reference && reference!==trace && reference.index===trace.index && reference.attempt===trace.attempt;
     field('TraceSteps').innerHTML = steps.map((step,i)=>{
       const time = trace.timings_us?.[step.id], count = trace.nodes[step.id]?.length;
       const role = split<0||split===i?'':i<split?'发送端  ':'接收端  ';
-      const samples = count==null?'未采集':count+(step.kind==='wave_link'?' 采样点':Array.isArray(trace.nodes[step.id][0])?' 符号':' 位');
+      const values=trace.nodes[step.id];
+      const symbolStage=modulation && step!==modulation && !sampleStages.has(step.kind) && Array.isArray(values?.[0]);
+      const diff=(symbolStage?deviation(trace.nodes[modulation.id],values,'发射'):'')+
+        (comparable?deviation(reference.nodes[step.id],values,'参考'):'');
+      const samples = count==null?'未采集':count+(sampleStages.has(step.kind)?' 采样点':Array.isArray(trace.nodes[step.id][0])?' 符号':' 位');
       return '<button type="button" data-trace-id="'+esc(step.id)+'"><span>'+role+esc(step.label||step.id)+'</span>'+
-        '<span>'+samples+(time==null?'':'  '+valueText(time)+' μs')+'</span></button>';
+        '<span>'+samples+diff+(time==null?'':'  '+valueText(time)+' μs')+'</span></button>';
     }).join('');
     const details = [];
     if (row && row.index!==trace.index) details.push('当前时间线为第 '+row.index+' 帧，探针记录为第 '+trace.index+' 帧。');

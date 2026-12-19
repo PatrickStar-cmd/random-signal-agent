@@ -21,10 +21,10 @@ window.createCommunicationBoard = function (core, ctx) {
   const roleName = {tx:'发送端', rx:'接收端'};
   const builds = {tx:null, rx:null};
   const panes = ['Code','Device','Live','Observe','Analysis'];
+  const scroll = {};
   let pane = 'Code', playback = null, online = false;
   let firmware = '', previousArtifact = '', synced = '', lastContext = null;
   let boundDevices = '';
-  const buildCache = new Map();
   let batchIndex = 0, focusTimeline = false;
   const paired = hardware.pair;
   const choice = (role = '') => ({language:field(role+'Language').value, board:field(role+'Target').value});
@@ -65,6 +65,7 @@ window.createCommunicationBoard = function (core, ctx) {
   const currentMeasurement = () => playback && pane==='Observe' ? playback.result : measured;
   const settingsKey = settings => JSON.stringify(Object.entries(settings).sort(([a],[b])=>a.localeCompare(b)));
   const presetGroups = [
+    ['独立运行','board_auto_'], ['波形处理','board_scope_'], ['无线发现','board_wifi_'], ['蓝牙监测','board_ble_'],
     ['实物通信','board_hw_'], ['在线实验','board_live_'], ['双板收发','board_link_'], ['单板实验','board_']
   ];
   const presets = Object.entries(get().catalog?.presets || {});
@@ -75,9 +76,13 @@ window.createCommunicationBoard = function (core, ctx) {
       '<option value="'+esc(key)+'">'+esc(p.label)+'</option>').join('')+'</optgroup>' : '';
   }).join('');
 
+  function autonomous() {
+    const trigger=field('Trigger').value;
+    return trigger ? {autonomous:{trigger,period_ms:Number(field('Period').value || 1000)}} : {};
+  }
   function payload() {
     const {document_schema, name, program, graph, tools} = ctx.documentValue();
-    return {document: {document_schema, name, program, graph, tools}, ...target(), ...(online ? {online:true} : {})};
+    return {document: {document_schema, name, program, graph, tools}, ...target(), ...autonomous(), ...(online ? {online:true} : {})};
   }
   async function request(action, data, binary = false) {
     const response = await fetch('/api/communications/board-' + action, {
@@ -114,9 +119,19 @@ window.createCommunicationBoard = function (core, ctx) {
     field('SingleTargets').hidden = !targets || pair;
     field('SingleDevice').hidden = pair;
     field('PairTargets').hidden = !targets || !pair;
-    field('Presets').hidden = pane==='Observe' && !!playback;
+    field('Presets').hidden = pane!=='Code';
+    field('DeployActions').hidden = pane!=='Device';
+    field('Diagram').hidden = pane!=='Device' || !generated || !field('Diagram').innerHTML;
+    field('Auto').hidden = pane!=='Code' || !hardware.standalone();
+    field('Trigger').disabled = locked || get().program.blocks.some(b=>b.kind==='board_button');
+    field('Period').disabled = locked;
+    field('PeriodWrap').hidden = field('Trigger').value!=='periodic';
+    field('AutoGuide').hidden = !targets || !generated?.autonomous;
+    field('Preflight').hidden = !targets || !generated?.preflight;
+    field('Capture').hidden = !generated?.online || !hardware.wave();
+    field('Log').hidden=!generated?.autonomous || !field('Log').innerHTML;
     field('Hardware').hidden = pane!=='Device' || !generated?.hardware;
-    hardware.showSettings(targets);
+    hardware.showSettings(pane==='Code');
     field('Language').disabled=locked || hardware.locked('');
     field('CodeActions').hidden = !generated;
     field('ToLive').hidden = !pair && !generated?.online;
@@ -147,12 +162,23 @@ window.createCommunicationBoard = function (core, ctx) {
       field(role+'Export').disabled = locked || !generated;
       field(role+'Build').hidden = !cpp;
       field(role+'Build').disabled = locked || !local || !generated;
-      field(role+'Deploy').disabled = locked || !local || !generated || !writable(device(role), c, builds[role]);
+      field(role+'Deploy').disabled = locked || !local || !generated || device('tx')?.id===device('rx')?.id || !writable(device(role), c, builds[role]);
       deploymentLabels(role,builds[role]);
       field(role+'Firmware').hidden = !builds[role];
       field(role+'Setup').textContent = setupHint(c);
     }
-    lab.buttons(locked, !field('Measure').disabled);
+    const auto=!!generated?.autonomous;
+    field('Check').hidden ||= auto;
+    field('Check').textContent = hardware.radio() ? '发现配对与自检' : '连接自检';
+    field('Measure').hidden = auto;
+    field('Records').hidden = !auto;
+    field('Records').disabled = field('Measure').disabled;
+    field('CaptureRef').disabled=locked || !generated?.online;
+    field('CaptureRun').disabled=field('Measure').disabled;
+    const replay=playback && pane==='Observe';
+    workspace.endpoints(!replay,locked,local);
+    lab.buttons(locked || auto, !field('Measure').disabled);
+    field('ToLive').hidden ||= auto;
   }
   function deploymentLabels(role,built) {
     const c=choice(role), platform=hardware.platform(c.board);
@@ -234,7 +260,7 @@ window.createCommunicationBoard = function (core, ctx) {
     const visible = field('BatchSource').value==='device' ? measuredData : reference;
     const shown = visible || reference || measuredData;
     const online = !!project.online;
-    const trace = shown?.index;
+    const trace = shown?.wave?.window?.index || shown?.index;
     const title = trace ? ' 第 '+trace+' 帧 第 '+shown.attempt+' 次' : project.batch_config && !online ? ' 首帧' : '';
     field('NodeTitle').textContent = (step.label || step.kind || id)+title+' 输出';
     const sample = reference?.nodes?.[id], output = measuredData?.nodes?.[id];
@@ -343,7 +369,7 @@ window.createCommunicationBoard = function (core, ctx) {
     field('ReplayNodes').hidden = !offline || !project.steps?.length;
     field('ReplayParams').hidden = !offline || !Object.keys(playback.settings || {}).length;
     field('ReplayProgram').hidden = !offline || !playback.document;
-    field('Pack').disabled = !project;
+    field('Pack').disabled=field('Report').disabled=field('PinA').disabled=field('PinB').disabled=!project;
     field('Trace').hidden = field('ReplayMetrics').hidden = true;
     field('WaveCompare').hidden=true;
     field('ObserveHint').textContent = !project ? '载入开发板示例，或导入实验记录。' : '';
@@ -450,18 +476,22 @@ window.createCommunicationBoard = function (core, ctx) {
     const path = ep ? currentFile.slice(role.length+1) : currentFile;
     const ranges = Object.entries(map).filter(([,r]) => r.file === path);
     const owners = new Map();
+    const teaching=field('Edition').value==='teaching';
     for (const [id,r] of ranges) for (let n = r.start; n <= r.end; n++) owners.set(n,id);
     field('File').value = currentFile;
-    field('Code').innerHTML = generated.files[currentFile].split('\n').map((line,i) => {
+    field('Code').innerHTML = workspace.syntax(currentFile,generated.files[currentFile]).map((line,i) => {
       const id = owners.get(i + 1);
       const attrs = id ? ' data-board-block="' + esc(id) + '" role="button" tabindex="' +
         (map[id].start === i + 1 ? '0' : '-1') + '" title="定位 ' + esc(nameFor(id)) + '"' : '';
-      return '<div class="cm-board-line"' + attrs + '><span aria-hidden="true">' + (i + 1) +
-        '</span><code>' + esc(line || ' ') + '</code></div>';
+      const info=id && map[id].start===i+1 && teaching && generated.algorithms?.[id];
+      const comment=info ? '<div class="cm-board-comment">'+esc(nameFor(id))+'  '+esc(info.description)+'</div>' : '';
+      return comment+'<div class="cm-board-line" data-line="'+(i+1)+'"' + attrs + '><span aria-hidden="true">' + (i + 1) +
+        '</span><code>' + (line || ' ') + '</code></div>';
     }).join('');
   }
   function selectSource(scroll, follow = true) {
     if (!generated) return;
+    workspace.signature();
     const id = get().selectedId, role = currentFile.split('/')[0];
     const inRole = generated.endpoints?.[role]?.source_map[id];
     const range = inRole ? {file:role+'/'+inRole.file} : generated.source_map[id];
@@ -469,6 +499,7 @@ window.createCommunicationBoard = function (core, ctx) {
     let first;
     for (const el of field('Code').querySelectorAll('[data-board-block]')) {
       const on = el.dataset.boardBlock === id;
+      if (follow) el.classList.remove('found');
       el.classList.toggle('selected', on);
       if (on && !first) first = el;
     }
@@ -490,7 +521,12 @@ window.createCommunicationBoard = function (core, ctx) {
   field('Code').onkeydown = e => {
     if (['Enter',' '].includes(e.key) && e.target.dataset.boardBlock) {e.preventDefault(); locate(e.target.dataset.boardBlock);}
   };
-  field('File').onchange = () => {currentFile = field('File').value; showFile(); selectSource(false, false);};
+  function openFile(file) {
+    currentFile=file;
+    showFile();
+    selectSource(false,false);
+  }
+  field('File').onchange = () => openFile(field('File').value);
   root.addEventListener('cm-select', () => {if (!panel.hidden) selectSource(true);});
   async function generate() {
     clearProject();
@@ -505,17 +541,15 @@ window.createCommunicationBoard = function (core, ctx) {
       generated = value;
       lastContext = body;
       if (generated.online) lastContext.online = true;
-      if (generated.endpoints) {
-        for (const role of roles) {
-          const cached = buildCache.get(generated.endpoints[role].artifact_id);
-          if (cached) {builds[role]=cached; firmwareLink(role,cached);}
-        }
-      } else if (buildCache.has(generated.artifact_id)) {
-        build=buildCache.get(generated.artifact_id);
-        firmwareLink('',build);
+      workspace.files(generated);
+      workspace.resources(generated);
+      const auto=value.autonomous;
+      if(auto) {
+        field('AutoGuide').textContent=[auto.group?'实验组 '+auto.group:'',...Object.values(auto.pins || {}),
+          ...[auto.guide].flat()].filter(Boolean).join('  ');
       }
       lab.attach(generated);
-      if (!generated.online) parameterState({});
+      if (auto || !generated.online) parameterState({});
       if (!previousArtifact) previousArtifact = generated.artifact_id;
       issues([]);
       currentFile = generated.entry_file;
@@ -555,6 +589,10 @@ window.createCommunicationBoard = function (core, ctx) {
     pending = false;
     generated = build = measured = playback = lastContext = null;
     lab.attach(null);
+    field('Log').innerHTML='';
+    field('Captures').hidden=true;
+    field('Radio').hidden=true;
+    workspace.resources(null);
     field('Checks').hidden=true;
     field('CheckStatus').textContent='';
     batchIndex = 0;
@@ -572,8 +610,12 @@ window.createCommunicationBoard = function (core, ctx) {
   function render() {
     if (panel.hidden) return;
     if (hardware.normalize() && inventory) fillDevices();
+    const kinds=get().program.blocks.map(b=>b.kind);
+    if(!hardware.standalone())field('Trigger').value='';
+    else if(kinds.includes('board_button'))field('Trigger').value='button';
+    else if(kinds.includes('board_led') && !field('Trigger').value)field('Trigger').value='boot';
     const g = ctx.meta().graph;
-    const next = JSON.stringify([target(), get().program, !!g, ctx.meta().tools, online]);
+    const next = JSON.stringify([target(), autonomous(), get().program, !!g, ctx.meta().tools, online]);
     if (signature !== next) {
       signature = next;
       clearProject();
@@ -587,26 +629,23 @@ window.createCommunicationBoard = function (core, ctx) {
   function invalidate() {if (!panel.hidden) render(); else if (generated || pending) {signature = ''; clearProject();}}
   function switchPane(name) {
     const focusContent=focusTimeline;
-    if (pane==='Observe' && name!=='Observe' && playback) {
-      playback=null;
-      batchIndex=0;
-      field('BatchSource').value=measured?.frames?'device':'reference';
-    }
+    scroll[pane]=field('Body').scrollTop;
     pane = name;
     for (const key of panes) {
       field(key+'Pane').hidden = key!==name;
       field(key+'Tab').setAttribute('aria-pressed',String(key===name));
     }
     if (name==='Device' && !inventory) refresh();
-    field('Body').scrollTop=0;
     buttons();
     if (name==='Observe') showBatch();
     if (name==='Code' && generated) selectSource(true);
     else probe();
+    field('Body').scrollTop=scroll[name] || 0;
     if (!panel.hidden && !focusContent && matchMedia('(max-width:1000px)').matches) panel.scrollIntoView({block:'start'});
   }
   function togglePanel(open) {
     panel.hidden = !open;
+    workspace.resize(open);
     root.classList.toggle('cm-board-open', open);
     toggle.setAttribute('aria-expanded', String(open));
     if (open) {
@@ -629,7 +668,7 @@ window.createCommunicationBoard = function (core, ctx) {
     showBatch();
   };
   field('Close').onclick = () => {focusTimeline = false; togglePanel(false);};
-  field('Language').onchange = render;
+  field('Period').onchange = field('Trigger').onchange = field('Language').onchange = render;
   field('Target').onchange = changedTarget;
   function changedTarget() {
     hardware.normalize();
@@ -639,12 +678,15 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   root.addEventListener('cm-preset-loaded',event=>{
     hardware.preset(event.detail);
+    const auto=get().catalog.presets[event.detail]?.autonomous;
+    field('Trigger').value=auto?.trigger || '';
+    field('Period').value=auto?.period_ms || 1000;
     changedTarget();
   });
   for (const role of roles) {
     field(role+'Target').onchange = changedTarget;
     field(role+'Language').onchange = render;
-    field(role+'Device').onchange = deviceChanged;
+    field(role+'Device').onchange = ()=>{workspace.remember(role);deviceChanged();};
     field(role+'Build').onclick = () => compileBoard(role);
     field(role+'Deploy').onclick = () => deployBoard(role);
     field(role+'Export').onclick = () => exportProject(role);
@@ -694,7 +736,7 @@ window.createCommunicationBoard = function (core, ctx) {
       const available = inventory.devices.filter(d => accepts(d, choice(role).board));
       select.innerHTML = '<option value="">'+(available.length ? '请选择设备' : '未发现对应设备')+'</option>'+
         available.map(d => '<option value="'+esc(d.id)+'">'+esc(d.label)+'</option>').join('');
-      if (available.some(d => d.id === previous)) select.value = previous;
+      select.value = available.some(d => d.id === previous) ? previous : workspace.reconnect(role,available);
     }
   }
   function deviceChanged() {
@@ -716,8 +758,14 @@ window.createCommunicationBoard = function (core, ctx) {
     }
     buttons();
   }
-  field('Device').onchange = deviceChanged;
+  field('Device').onchange = ()=>{workspace.remember('');deviceChanged();};
   field('Refresh').onclick = refresh;
+  field('Reconnect').onclick=async()=>{
+    await refresh();
+    if(generated?.autonomous && !field('Records').disabled) await field('Records').onclick();
+    else if(!field('Check').hidden && !field('Measure').disabled) await field('Check').onclick();
+    else status('端口已刷新  请核对设备和角色');
+  };
   async function operation(label, action) {
     if (working || get().busy || !generated) return;
     working = true;
@@ -730,7 +778,7 @@ window.createCommunicationBoard = function (core, ctx) {
   const rolePayload = role => ({...payload(),...(generated?.online?{online:true,settings:generated.settings}:{}),...(role?{role}:{})});
   function exportProject(role) {
     return operation('正在打包源码…', async () => {
-      const blob = await request('export', rolePayload(role), true);
+      const blob = await request('export', {...rolePayload(role),teaching:field('Edition').value==='teaching'}, true);
       const item = generated.endpoints?.[role] || generated;
       const parts = item.endpoints ? ['dual-uart'] : [item.experiment,item.board,item.language];
       core.download([...parts,role || '',(item.artifact_id || '').slice(0,8)].filter(Boolean).join('-')+'.zip', blob, 'application/zip');
@@ -745,46 +793,128 @@ window.createCommunicationBoard = function (core, ctx) {
     link.textContent = serialFlash(choice(role).board) ? '下载 BIN' : '下载 UF2';
   }
   async function compileFirmware(role) {
+    if (role) builds[role] = null; else build = null;
     const result = await request('build', rolePayload(role));
     if (role) builds[role] = result; else build = result;
-    const key = (generated.endpoints?.[role] || generated).artifact_id;
-    if (key) buildCache.set(key,result);
     firmwareLink(role,result);
     return result;
   }
   function compileBoard(role) {
     return operation('正在编译'+(roleName[role] || '开发板')+'固件…', async () => {
       const result = await compileFirmware(role);
-      status((roleName[role] || '')+'固件编译通过  '+result.size+' 字节');
+      status((roleName[role] || '')+(result.cached?'已复用固件  ':'固件编译通过  ')+result.size+' 字节');
     });
   }
   field('Build').onclick = () => compileBoard('');
+  async function writeEndpoint(role,d) {
+    if (device(role)?.id!==d.id) throw Error('目标端口已改变，请重新核对。');
+    status('正在向 '+d.label+' 写入程序…');
+    await request('deploy',{...rolePayload(role),device_id:d.id,build_id:(role?builds[role]:build)?.build_id});
+    workspace.mark(role,false);
+    synced=firmware='';
+    previousArtifact=generated.artifact_id;
+    parameterState(lab.draft());
+    measured=null;
+    showMeasurement();
+  }
   function deployBoard(role) {
-    const selected = device(role);
+    const selected=device(role);
     if (!selected || field(role+'Deploy').disabled) return;
-    const verb = choice(role).language === 'cpp' ? '写入固件并替换当前程序' : '上传并替换 main.py';
-    if (!window.confirm('向 '+(roleName[role] || '')+' '+selected.label+' '+verb+'？')) return;
-    return operation('正在向 '+selected.label+' 写入程序…', async () => {
-      if (hardware.platform(choice(role).board) && !(role ? builds[role] : build)) {
-        status('PlatformIO 正在编译 '+selected.label+' 的固件…');
-        await compileFirmware(role);
-        status('正在向 '+selected.label+' 写入固件…');
-      }
-      await request('deploy', {...rolePayload(role), device_id:selected.id, build_id:(role ? builds[role] : build)?.build_id});
-      synced = '';
-      firmware = '';
-      previousArtifact = generated.artifact_id;
-      parameterState(lab.draft());
-      measured = null;
-      showMeasurement();
-      status('程序已写入  刷新并选择运行态串口');
+    const verb=choice(role).language==='cpp'?'写入固件并替换当前程序':'上传并替换 main.py';
+    if (!window.confirm('向 '+(roleName[role] || '')+' '+selected.label+' '+verb+'？'))return;
+    return operation('准备写入程序…',async()=>{
+      if(hardware.platform(choice(role).board) && !(role?builds[role]:build))await compileFirmware(role);
+      await writeEndpoint(role,selected);
       await refresh();
+      status('程序已写入  请核对运行态串口');
     });
   }
-  field('Deploy').onclick = () => deployBoard('');
+  field('Deploy').onclick=()=>deployBoard('');
+  async function buildRoles(list) {
+    const lines=[];
+    for (const role of list) {
+      if(choice(role).language!=='cpp')continue;
+      status('正在构建'+roleName[role]+'固件…');
+      const result=await compileFirmware(role);
+      lines.push(roleName[role]+' '+(result.cached?'已复用  ':'')+result.size+' 字节');
+    }
+    status(lines.join('  '));
+  }
+  async function verifyWrites(wait) {
+    for(let attempt=1;attempt<=4;attempt++) {
+      if(wait || attempt>1) {
+        status('等待设备重启并核对端口  '+attempt+' / 4');
+        await new Promise(resolve=>setTimeout(resolve,750));
+        await refresh();
+      }
+      if(roles.some(r=>device(r)?.kind!=='serial') || device('tx').id===device('rx').id) continue;
+      try {
+        if(generated.autonomous) return await readRecords();
+        if(!generated.online) return status('程序已写入  请点击运行双板实验');
+        if(await checkPorts() || attempt===4)return;
+      } catch(error) {
+        if(attempt===4)throw error;
+      }
+    }
+    status('程序已写入  请核对两个运行态串口，再重新连接');
+  }
+  field('AllBuild').onclick=()=>operation('构建双端工程…',()=>buildRoles(roles));
+  field('AllDeploy').onclick=()=>{
+    if(field('AllDeploy').disabled)return;
+    const pending=workspace.updates().reverse();
+    const targets={tx:device('tx'),rx:device('rx')};
+    for(const role of pending) {
+      if(!writable(targets[role],choice(role),true)) {
+        status(roleName[role]+'  '+setupHint(choice(role)));
+        return;
+      }
+    }
+    const plan=pending.map(role=>roleName[role]+'  '+targets[role].label+'  '+generated.endpoints[role].artifact_id.slice(0,8));
+    if(plan.length && !window.confirm('将替换以下开发板的程序，确认写入？\n'+plan.join('\n')))return;
+    return operation('正在检查两端程序…',async()=>{
+      await buildRoles(pending);
+      try {
+        for (const role of pending) await writeEndpoint(role,targets[role]);
+      } catch(error) {
+        await refresh();
+        throw error;
+      }
+      await verifyWrites(pending.length);
+    });
+  };
+  function renderRadio(info) {
+    field('Radio').hidden=!info;
+    if(!info)return;
+    const metric=(n,suffix='')=>Number.isFinite(n)?Number(n.toPrecision(5))+suffix:'待测';
+    const rows=roles.map(role=>{
+      const d=info[role];
+      return '<p>'+roleName[role]+'  '+(d.connected?'已连接':'待连接')+'  '+esc(String(d.peer || ''))+
+        '  RSSI '+metric(d.rssi_dbm,' dBm')+'  重连 '+metric(d.reconnects,' 次')+'</p>';
+    });
+    field('Radio').innerHTML='<strong>📶 '+esc(String(info.medium))+'  实验组 '+esc(String(info.group))+'</strong>'+
+      rows.join('')+'丢包 '+metric(info.loss_rate==null?null:100*info.loss_rate,'%')+'  确认时延 '+metric(info.ack_ms,' ms')+
+      '  P95 '+metric(info.p95_ms,' ms')+'  吞吐率 '+metric(info.goodput_bps,' bit/s');
+  }
+  async function readRecords() {
+    const summary=await request('records',{...payload(),...deviceIds()});
+    field('Log').innerHTML=Object.entries(summary.endpoints).map(([role,v])=>{
+      const state={waiting:'待触发',armed:'已就绪',running:'运行中',done:'完成'}[v.state];
+      return '<strong>'+ (roleName[role] || '单板')+'  '+state+'  累计 '+Number(v.total)+' 组</strong>'+
+        v.records.map(r=>'<p>#'+Number(r.seq)+'  '+Number(r.ms)+' ms  '+Number(r.frames)+' 帧  '+(r.ok?'通过':'异常')+
+        '  错误 '+Number(r.errors)+'  重传 '+Number(r.retries)+'  重复 '+Number(r.duplicates)+'  '+esc(String(r.last_hex || ''))+'</p>').join('');
+    }).join('');
+    workspace.roles().forEach(r=>workspace.mark(r,true));
+    status('独立运行记录已读取');
+  }
+  field('Records').onclick=()=>operation('读取板端记录…',readRecords);
   function parameterState(settings) {
     if (!generated) return;
     const artifact = generated.artifact_id;
+    if (generated.autonomous) {
+      field('Basis').textContent='独立运行  实验参数随固件写入';
+      field('Basis').dataset.state='ready';
+      return;
+    }
     const changed = !!(firmware || previousArtifact) && (firmware || previousArtifact)!==artifact;
     const matched = artifact && firmware===artifact && synced===settingsKey(settings);
     const state = changed ? '需要重新烧录' : matched ? '已同步' : generated.online ? '可在线修改' : '固定参数';
@@ -796,12 +926,13 @@ window.createCommunicationBoard = function (core, ctx) {
       '  工程结构或目标已改变':'  运行时发送当前设置');
   }
   function synchronized(settings,draft=settings) {
+    workspace.roles().forEach(r=>workspace.mark(r,true));
     firmware=generated.artifact_id;
     boundDevices=JSON.stringify(deviceIds());
     synced=settingsKey(settings);
     parameterState(draft);
   }
-  field('Check').onclick = () => operation('正在检查环境和连接…',async()=>{
+  async function checkPorts() {
     field('Checks').hidden = true;
     field('CheckStatus').textContent = '';
     const check = await request('check',{...payload(),...deviceIds(),...(generated.online?{online:true,settings:lab.settings()}:{})});
@@ -810,15 +941,19 @@ window.createCommunicationBoard = function (core, ctx) {
     field('Checks').hidden=false;
     field('CheckStatus').textContent=check.ok?'自检通过':'请查看自检结果';
     status(field('CheckStatus').textContent);
+    renderRadio(check.radio);
     if (check.ok) synchronized(lab.settings());
-  });
+    return check.ok;
+  }
+  field('Check').onclick=()=>operation('正在检查环境和连接…',checkPorts);
   function currentRecord() {
     if (playback && pane==='Observe') return playback.record;
     if (!generated || !lastContext) return null;
-    const useMeasured = !generated.batch_reference || field('BatchSource').value==='device';
+    const useMeasured = field('BatchSource').value==='device' || (!generated.online && !generated.batch_reference);
     return lab.record(generated,useMeasured?measured:null,lastContext);
   }
-  function openReplay(item) {
+  function openReplay(item,fromCapture=false) {
+    field('Captures').hidden=!fromCapture;
     const data = item.result || item.reference;
     const nodes = data?.trace?.nodes || data?.nodes || {};
     let steps = item.project?.steps;
@@ -835,10 +970,12 @@ window.createCommunicationBoard = function (core, ctx) {
     }).join('');
     field('BatchSource').value=item.source;
     batchIndex=0;
+    scroll.Observe=0;
     switchPane('Observe');
     status('已载入实验记录  离线回放');
   }
   field('ExitReplay').onclick=()=>{
+    field('Captures').hidden=true;
     playback=null;
     batchIndex=0;
     field('BatchSource').value=measured?.frames?'device':'reference';
@@ -851,10 +988,13 @@ window.createCommunicationBoard = function (core, ctx) {
     const value=await request('generate',body);
     if (value.artifact_id!==generated.artifact_id) throw Error('参数改变了固件，请重新生成并部署。');
     const actual=useDevice ? await request('run',{...body,...deviceIds()}) : null;
+    field('Captures').hidden=true;
     playback=null;
     generated=value;
     lastContext=body;
     measured=actual;
+    experiments.remember(lab.record(value,actual,body));
+    renderRadio(actual?.radio);
     batchIndex=0;
     field('BatchSource').value=actual?'device':'reference';
     if (actual) synchronized(settings);
@@ -863,6 +1003,7 @@ window.createCommunicationBoard = function (core, ctx) {
     const m=result.metrics;
     if (result.trace?.index) batchIndex=Math.max(0,result.trace.index-1);
     showMeasurement();
+    scroll.Observe=0;
     switchPane('Observe');
     status((useDevice?'板端回读':'电脑参考')+'  交付 '+m.received_frames+' / '+m.expected_frames+' 帧'+
       (m.retransmissions==null?'':'  重传 '+m.retransmissions+' 次'));
@@ -875,6 +1016,7 @@ window.createCommunicationBoard = function (core, ctx) {
     showMeasurement();
     measured = await request('run', {...payload(), ...deviceIds()});
     synchronized({});
+    experiments.remember(lab.record(generated,measured,lastContext));
     if (measured.frames) field('BatchSource').value = 'device';
     showMeasurement();
     if (measured.frames) {
@@ -891,9 +1033,17 @@ window.createCommunicationBoard = function (core, ctx) {
   field('ResultSave').onclick = () => {
     if (measured) core.download('开发板实测.json', JSON.stringify(measured,null,2), 'application/json');
   };
+  const workspace=window.createCommunicationBoardWorkspace(core,{
+    field,hardware,device,choice,pins,switchPane,selectSource,openFile,project:()=>generated
+  });
   const lab = window.createCommunicationBoardLab(core,{
     field, status, request, operation, payload, switchPane, buttons, paired, parameterState, synchronized,
-    blockName:nameFor, project:()=>generated, ids:deviceIds, inspectBlock, openReplay, currentRecord, drawWave:hardware.drawWave
+    blockName:nameFor, project:()=>generated, ids:deviceIds, inspectBlock, openReplay, currentRecord, drawWave:data=>hardware.drawWave(data,currentProject()?.expected?.trace?.wave,currentMeasurement()?.trace?.wave),
+    importBatch:value=>experiments.importBatch(value)
   });
-  return {render, invalidate, buttons, replaceProgram(){online=false;previousArtifact='';}};
+  const experiments=window.createCommunicationBoardExperiments(core,{
+    field,lab,currentRecord,openReplay,operation,request,payload,synchronized,status,switchPane,
+    project:()=>generated,deviceIds
+  });
+  return {render, invalidate, buttons, replaceProgram(){online=false;previousArtifact='';field('Trigger').value='';}};
 };

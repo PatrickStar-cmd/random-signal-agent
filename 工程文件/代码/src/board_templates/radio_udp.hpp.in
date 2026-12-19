@@ -1,0 +1,108 @@
+#pragma once
+// One escaped frame per datagram. A session-scoped exchange binds an experiment group.
+static char ssid[33], password[64], preferred[16], peer_ip[16];
+static constexpr unsigned radio_port=@PORT@;
+static constexpr bool sender="@ROLE@"[0]=='t';
+static char request[26], response[26];
+static unsigned reconnects;
+static bool online, renew;
+static int signal_dbm;
+static uint8_t incoming[541];
+static size_t pos, count;
+#include "driver.hpp"
+
+static bool provision(const char *s, const char *key, const char *peer) {
+    auto decode=[](char *out,size_t size,const char *in) {
+        size_t length=std::strlen(in);
+        if (length%2 || length>=2*size || std::strspn(in,"0123456789abcdef")!=length) return false;
+        for (size_t i=0;i<length;i+=2) {
+            char part[]={in[i],in[i+1],0};
+            if (!(out[i/2]=char(std::strtol(part,nullptr,16)))) return false;
+        }
+        out[length/2]=0;
+        return true;
+    };
+    if (!std::strcmp(peer,"auto")) peer="";
+    if (std::strlen(peer)>=sizeof(preferred) || std::strspn(peer,"0123456789.")!=std::strlen(peer)) return false;
+    char name[33]={}, pass[64]={};
+    if (!decode(name,sizeof(name),s) || !name[0] ||
+        (std::strcmp(key,"-") && !decode(pass,sizeof(pass),key))) return false;
+    std::strcpy(ssid,name);
+    std::strcpy(password,pass);
+    std::strcpy(preferred,peer);
+    renew=true;
+    return true;
+}
+
+static bool radio_configure(const char *nonce) {
+    peer_ip[0]=0;
+    pos=count=reconnects=0;
+    signal_dbm=0;
+    std::snprintf(request,sizeof(request),"RS?%03d:%s",@RADIO_ID@,nonce);
+    std::snprintf(response,sizeof(response),"RS!%03d:%s",@RADIO_ID@,nonce);
+    online=ssid[0] && connect_net();
+    renew=false;
+    return online;
+}
+
+static size_t receive_packet() {
+    char source[16];
+    int n=read_udp(incoming,sizeof(incoming),source);
+    if (n<3 || n>540 || (*preferred && std::strcmp(preferred,source))) return 0;
+    if (n==int(std::strlen(request)) && !std::memcmp(incoming,sender ? response : request,n)) {
+        if (!peer_ip[0] || !std::strcmp(peer_ip,source)) {
+            std::strcpy(peer_ip,source);
+            if (!sender) send_udp(source,reinterpret_cast<uint8_t*>(response),n);
+        }
+    } else if (!std::strcmp(source,peer_ip) && incoming[0]==126 && incoming[n-1]==126) {
+        return n;
+    }
+    return 0;
+}
+
+static bool radio_pair() {
+    if (!sender) return true;
+    const char *to=*preferred ? preferred : "255.255.255.255";
+    for (unsigned i=0;i<6;++i) {
+        send_udp(to,reinterpret_cast<uint8_t*>(request),std::strlen(request));
+        uint32_t start=clock_ms();
+        while (clock_ms()-start<210) {
+            receive_packet();
+            if (peer_ip[0]) return true;
+            pause_ms(2);
+        }
+    }
+    return false;
+}
+
+static bool ensure_link() {
+    if (!online) return false;
+    if (network_up()) return true;
+    ++reconnects;
+    if (sender) peer_ip[0]=0;
+    online=connect_net() && radio_pair();
+    return online;
+}
+
+static void link_write(const uint8_t *data,size_t n) {
+    if (ensure_link() && peer_ip[0]) send_udp(peer_ip,data,n);
+}
+
+static bool link_read(uint8_t &value,unsigned timeout) {
+    if (pos==count) {
+        if (ensure_link()) count=receive_packet();
+        else count=0;
+        pos=0;
+        if (!count) { pause_ms(timeout); return false; }
+    }
+    value=incoming[pos++];
+    return true;
+}
+
+static std::string radio_summary() {
+    char json[150];
+    std::snprintf(json,sizeof(json),R"({"connected":%s,"peer":"%s","rssi_dbm":%s,"reconnects":%u})",
+                  online && peer_ip[0] ? "true":"false",peer_ip,
+                  signal_dbm ? std::to_string(signal_dbm).c_str() : "null",reconnects);
+    return json;
+}

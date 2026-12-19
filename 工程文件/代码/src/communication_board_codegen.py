@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from src import communication_board_online as live
+from src import communication_board_workspace as workspace
 from src import communications, communication_runtime, communication_studio, communication_board_batch as batch
 from src.communication_workbench_v0412 import build_document, diagnose
 
@@ -326,13 +327,26 @@ def _checked(document):
         raise BoardCodeError(str(exc), ids) from exc
 
 
-def generate(document, language, board, targets=None, online=False, settings=None):
+def generate(document, language, board, targets=None, online=False, settings=None, autonomous=None):
     """Return printable sources and line spans with a reference from the desktop engine."""
     if language not in LANGUAGES or board not in BOARDS:
         raise BoardCodeError('请选择支持的开发板和编程语言。')
     built = _checked(document)
     if built['kind'] != 'linear':
         raise BoardCodeError('板端生成支持线性链路，请选择线性工程。', ['merge'])
+    compiled = built['built']
+    blocks = compiled['program']['blocks']
+    cfg = live.link_config(blocks)
+    dual = any(b['kind']=='uart_link' for b in blocks) or cfg.get('wave',{}).get('dual')
+    if dual and not isinstance(targets,dict):
+        raise BoardCodeError('请分别选择发送端和接收端的板型与语言。')
+    selected = {role:targets.get(role) for role in ('tx','rx')} if dual else {'single':{'board':board,'language':language}}
+    workspace.validate_targets(blocks,selected,cfg)
+    project = _generate(built,language,board,targets,online,settings,autonomous)
+    return workspace.describe(project,compiled)
+
+
+def _generate(built,language,board,targets,online,settings,autonomous):
     compiled = built['built']
     blocks = compiled['program']['blocks']
     unsupported = [b for b in blocks if b['kind'] not in KINDS]
@@ -346,9 +360,11 @@ def generate(document, language, board, targets=None, online=False, settings=Non
     kinds = {b['kind'] for b in blocks}
     choices = targets.values() if 'uart_link' in kinds and isinstance(targets,dict) else [{'board':board}]
     platform = any(isinstance(t,dict) and t.get('board') in live.hw.PLATFORM_BOARDS for t in choices)
-    if compiled.get('online') or online or kinds - LEGACY_KINDS or platform:
+    independent = autonomous is not None or bool(kinds & live.aut.KINDS)
+    if compiled.get('online') or online or kinds - LEGACY_KINDS or platform or independent:
         try:
-            return live.generate(built, language, board, targets, {} if settings is None else settings)
+            project = live.generate(built, language, board, targets, {} if settings is None else settings)
+            return live.aut.adapt(project,autonomous) if independent else project
         except ValueError as exc:
             import re
             match = re.match(r'第 (\d+) 块', str(exc))

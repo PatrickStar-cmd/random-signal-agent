@@ -26,6 +26,7 @@ FIRMWARE = {
 PICO_HOME = Path.home() / '.pico-sdk'
 CACHE = Path(os.environ.get('RS_AGENT_DATA_DIR', Path(__file__).resolve().parents[1] / 'data')) / 'board-builds'
 _device_lock = threading.Lock()
+_build_lock = threading.Lock()
 
 
 def _installed(pattern):
@@ -87,6 +88,7 @@ def _connected():
                       (port.vid, port.pid) == (0x10c4, 0xea60) else platforms.usb_family(port.vid, port.pid))
             if family:
                 yield {'id': f'serial:{port.device}:{port.serial_number or ""}', 'kind': 'serial',
+                       'serial_number':port.serial_number or '',
                        'label': f'{port.description} ({port.device})', 'path': port.device, 'family': family}
 
 
@@ -154,6 +156,24 @@ def build_firmware(generated):
     board = generated['board']
     if generated['language'] != 'cpp' or board not in FIRMWARE.keys() | platforms.BOARDS.keys():
         raise ValueError('请选择受支持板型的 C++ 工程。')
+    paths = ([platforms.platformio(),os.environ.get('PLATFORMIO_CORE_DIR'),os.environ.get('PLATFORMIO_PACKAGES_DIR')]
+             if board in platforms.BOARDS else (_esp_tools() or []) if board=='esp32s3' else _toolchain().values())
+    tools = [(p,Path(p).stat().st_mtime_ns if p and Path(p).exists() else None) for p in paths]
+    key = _digest(json.dumps([board,generated['artifact_id'],tools],default=str).encode())
+    index = CACHE/'compiled'/key
+    with _build_lock:
+        build_id = index.read_text('ascii') if index.is_file() else ''
+        if re.fullmatch(r'[a-f0-9]{64}',build_id) and (CACHE/build_id/'manifest.json').is_file():
+            path = firmware_path(build_id,generated['artifact_id'],board)
+            return {**json.loads((path.parent/'manifest.json').read_text('ascii')),'cached':True}
+        info = _compile(generated)
+        index.parent.mkdir(parents=True,exist_ok=True)
+        index.write_text(info['build_id'],encoding='ascii')
+        return {**info,'cached':False}
+
+
+def _compile(generated):
+    board = generated['board']
     if board in platforms.BOARDS:
         return _store_firmware(generated, f'randomsign_{board}.bin', platforms.build(generated, _command))
     if board == 'esp32s3':

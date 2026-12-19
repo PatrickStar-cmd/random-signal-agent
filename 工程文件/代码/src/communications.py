@@ -210,12 +210,16 @@ PRESETS.update(communication_codecs.polar.presets(preset))
 PRESETS.update(communication_codecs.turbo.presets(preset))
 PRESETS.update(online.presets(preset))
 PRESETS.update(online.hw.presets(preset))
+PRESETS.update(online.aut.presets(preset))
 
 
 def catalog():
+    from src import communication_board_codegen as gen
     from src.communication_studio import contract
     blocks=[{**v,'inputs':contract(k)[0],'output':contract(k)[1]} for k,v in BLOCKS.items()]
-    return {'schema': CONFIG['schema'], 'defaults': CONFIG['defaults'], 'blocks': blocks, 'board_kinds': sorted(online.KINDS | {'uart_loopback'}), 'presets': PRESETS, 'tasks': communication_v045.TASKS, 'limits': {k: v for k, v in CONFIG.items() if k.startswith('max_')}}
+    return {'schema': CONFIG['schema'], 'defaults': CONFIG['defaults'], 'blocks': blocks, 'board_kinds': sorted(gen.KINDS),
+            'board_capabilities':gen.workspace.capabilities(gen.BOARDS,gen.LANGUAGES),
+            'presets': PRESETS, 'tasks': communication_v045.TASKS, 'limits': {k: v for k, v in CONFIG.items() if k.startswith('max_')}}
 
 
 def numeric(value, name, low, high, integer=False):
@@ -275,6 +279,8 @@ def normalize(raw, draft=False):
             elif all(values[n] == specs[n]['default'] for n in online.hw.RADIO_PARAMS):
                 for n in online.hw.RADIO_PARAMS:
                     del values[n]
+            elif not values['radio_live']:
+                del values['radio_live']
             if all(v == specs[n]['default'] for n,v in values.items() if n not in ('baudrate','timeout_ms')):
                 values = {n:values[n] for n in ('baudrate','timeout_ms')}
         if not draft and kind == 'bit_pattern' and not re.fullmatch('[01]+', values['pattern']): raise ValueError('自定义比特只能包含 0 和 1。')

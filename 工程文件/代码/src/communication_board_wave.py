@@ -23,11 +23,10 @@ def result(rows, fields, trace, info, valid):
     mod = next(b for b in rows if b['kind'].startswith('mod_'))
     symbols = nodes[mod['id']]
     last = next(i-1 for i,b in enumerate(rows) if b['kind'].startswith('demod_'))
-    first = last-1 if rows[last]['kind']=='board_equalizer' else rows.index(mod)+2
+    first = last-1 if rows[last]['kind']=='board_equalizer' else next(i for i,b in enumerate(rows) if b['kind']=='board_sync')
     before,after = (_evm(symbols,nodes[rows[i]['id']]) for i in (first,last))
     sps,rate = fields[5],fields[1]
-    envelope = wave.pairs(wave.envelope(symbols))
-    sent = [point for point in envelope for _ in range(sps)]
+    sent = wave.pairs(wave.transmit(symbols,fields))
     trace['wave'] = {**info,'samples':values('wave_link'),'sent':sent,'sps':sps,'rate':rate,
                      'evm_before':before,'evm_after':after}
     errors = [i for i,(x,y) in enumerate(zip(source,sink,strict=True),1) if x!=y]
@@ -46,17 +45,20 @@ def reference(compiled, fields):
     steps = online.steps(program)
     start = next(i for i,s in enumerate(steps) if s[1]=='wave_link')
     stop = next(i for i,s in enumerate(steps) if s[1].startswith('demod_'))
-    symbols,tx,_ = dsp.run_steps(steps[:start],fields,0,1,[])
+    rrc = steps[start-1][1]=='board_rrc'
+    symbols,tx,_ = dsp.run_steps(steps[:start-int(rrc)],fields,0,1,[])
+    sent = wave.transmit(symbols,fields)
+    if rrc:
+        tx['nodes'][steps[start-1][0]] = wave.pairs(sent)
     # Model the PWM duty, an RC low-pass and ADC quantization at sub-symbol instants.
     analog, raw = 0j,[]
     swing = fields[4]/100
     sps = fields[5]
     alpha = np.exp(-1/(.0001*fields[1]*sps))
-    for z in wave.envelope(symbols):
+    for z in sent:
         duty = complex(round(z.real*swing*512),round(z.imag*swing*512))/512
-        for _ in range(sps):
-            analog = duty+(analog-duty)*alpha
-            raw.append(complex(round(analog.real*2048),round(analog.imag*2048))/(2048*swing))
+        analog = duty+(analog-duty)*alpha
+        raw.append(complex(round(analog.real*2048),round(analog.imag*2048))/(2048*swing))
     nodes,_,info = wave.process_wave(steps[start:stop],fields,raw,0,dsp.random_stream(fields,0,1,2))
     sink,rx,valid = dsp.run_steps(steps[stop:],fields,0,1,nodes[steps[stop-1][0]])
     trace = {'index':1,'attempt':1,'nodes':{**tx['nodes'],**nodes,**rx['nodes']},'timings_us':{},

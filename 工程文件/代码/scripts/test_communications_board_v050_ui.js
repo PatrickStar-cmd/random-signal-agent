@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = ['communication-board-hardware.js','communication-board-lab.js','communication-board.js']
+const source = ['communication-board-hardware.js','communication-board-lab.js','communication-board-workspace.js','communication-board-experiments.js','communication-board.js']
   .map(file=>fs.readFileSync(path.join(__dirname, '../web',file), 'utf8')).join('\n');
 
 function fixture(hostname = 'localhost') {
@@ -29,6 +29,7 @@ function fixture(hostname = 'localhost') {
     after() {}
     closest(){return null;}
     focus() {}
+    reportValidity(){return true;}
     scrollIntoView(){this.located=true;}
     setAttribute(k,v){this.attrs[k]=v;}
     removeAttribute(k){delete this.attrs[k];}
@@ -40,7 +41,11 @@ function fixture(hostname = 'localhost') {
   const field = name=>byId('cmBoard'+name);
   field('Panel').hidden=true;field('Language').value='cpp';field('Target').value='pico';
   const root=new Element(); root.dataset.mobilePane='chain';
-  const state={selectedId:'s',program:{blocks:[{id:'s',kind:'source'},{id:'z',kind:'sink'}]},busy:false,
+  const board_capabilities=Object.fromEntries(['pico','pico_w','esp32s3','nucleo_f446re','arduino_nano_esp32'].map(name=> {
+    const basic=['cpp','micropython'], radio=['pico_w','esp32s3'].includes(name)?basic:[];
+    return [name,{wifi:radio,ble:radio,uart:basic,single:basic,wave:basic,module:basic}];
+  }));
+  const state={catalog:{board_capabilities,presets:{}},selectedId:'s',program:{blocks:[{id:'s',kind:'source'},{id:'z',kind:'sink'}]},busy:false,
     definitions:{source:{label:'信源'},sink:{label:'信宿'}}};
   for(const b of state.program.blocks){const e=new Element();e.dataset.cmId=b.id;cards.set(b.id,e);}
   const sample=(board,language)=>({language,board,experiment:'uart',entry_file:'main',files:{main:'input\noutput',notes:'readme'},
@@ -54,19 +59,22 @@ function fixture(hostname = 'localhost') {
     if(name==='run')return {device_id:body.device_id,status:'timeout',nodes:{s:[1,0]},metrics:{compared_bits:0,ber:null,bit_errors:0,received_frames:0,expected_frames:1,lost_frames:1}};
   };
   let confirmation=true, ui;
-  const runtime={window:{confirm:()=>confirmation},location:{hostname},TextDecoder,document:{createElement:()=>new Element()},
-    matchMedia:()=>({matches:false}),setTimeout:()=>1,clearTimeout(){},
+  const prompts=[], waits=[], saved=new Map();
+  const runtime={window:{confirm:s=>{prompts.push(s);return confirmation;},localStorage:{
+    getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)
+  }},location:{hostname},TextDecoder,document:{createElement:()=>new Element()},
+    matchMedia:()=>({matches:false}),setTimeout:(fn,ms)=>{if(ms===750){waits.push(ms);fn();}return 1;},clearTimeout(){},
     fetch:async(url,options)=>{
       const name=url.split('/board-')[1],body=JSON.parse(options.body);calls.push({name,body});
       const data=await response(name,body);
       return {ok:!data.error, status:data.error?400:200, json:async()=>data};
     }};
   vm.runInNewContext(source,runtime);
-  const core={root,byId,get:()=>state,esc:v=>String(v),setBusy(v){state.busy=v;ui.buttons();},
+  const core={root,byId,get:()=>state,esc:v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),setBusy(v){state.busy=v;ui.buttons();},
     selectBlock(id){state.selectedId=id;events.get('cm-select')();}};
   ui=runtime.window.createCommunicationBoard(core,{meta:()=>({}),documentValue:()=>({document_schema:2,program:state.program})});
   byId('cmBoardOpen').onclick();
-  return {field,ui,state,calls,cards,sample,core,generate:()=>field('Generate').onclick(),
+  return {field,ui,state,calls,cards,sample,core,prompts,waits,generate:()=>field('Generate').onclick(),
     setResponse:v=>response=v,allow:v=>confirmation=v};
 }
 test('block selection and source rows link both ways and alternate files remain selectable',async()=>{
@@ -273,6 +281,7 @@ test('online controls use the captured frame and preserve probe detail and sourc
   assert.equal(f.calls.at(-1).body.settings.trace_frame,2);
   assert.match(el('TraceErrors').textContent,/错误位.*2/);
   assert.match(el('TraceSteps').innerHTML,/17 μs/);
+  assert.match(el('TraceSteps').innerHTML,/发射 EVM 14\.2857%/);
   assert.match(el('TracePlots').innerHTML,/发射点.*扰动后.*判决点/);
   el('TraceSteps').onclick({target:{closest:()=>({dataset:{traceId:'z'}})}});
   assert.match(el('ReferenceDetail').textContent,/2 \/ 1 \/ 3 \/ 0/);
@@ -324,7 +333,7 @@ test('sweep stops between groups, resumes pending values and retries only failur
   assert.match(el('SweepStatus').textContent,/离线回放/);
 });
 
-test('wireless selection locks both radios to MicroPython, then enables PlatformIO one-click upload',async()=>{
+test('wireless selection allows C++ and MicroPython, then enables PlatformIO one-click upload',async()=>{
   const f=fixture(), el=f.field;
   const link={id:'u',kind:'uart_link',params:{medium:1,radio_port:49550}};
   f.state.program.blocks.splice(1,0,link);
@@ -345,8 +354,8 @@ test('wireless selection locks both radios to MicroPython, then enables Platform
   f.ui.render();await f.generate();
   assert.equal(el('txTarget').value,'pico_w');assert.equal(el('rxTarget').value,'esp32s3');
   for(const role of ['tx','rx']){
-    assert.equal(el(role+'Language').value,'micropython');
-    assert.equal(el(role+'Language').disabled,true);
+    assert.equal(el(role+'Language').disabled,false);
+    el(role+'Language').value='cpp';
   }
   assert.match(el('PinsGuide').innerHTML,/UDP 49550/);
   link.params.medium=0;
@@ -396,4 +405,124 @@ test('PWM capture supports one or two boards, a zero-based ADC cursor, receiver 
   wave.params.dual=true;f.ui.render();await f.generate();
   assert.equal(el('PairTargets').hidden,false);
   assert.equal(f.calls.at(-1).body.targets.tx.board,'pico');
+});
+
+test('dual retry keeps a completed Pico after BOOTSEL becomes serial, revalidates builds and polls the handshake',async()=>{
+  const f=onlineFixture(), el=f.field;
+  el('rxTarget').value='pico';el('txTarget').value='esp32s3';
+  el('txLanguage').value=el('rxLanguage').value='cpp';
+  f.ui.render();
+  let boot=true,fail=true,checks=0,builds=0,port='A';
+  const writes=[];
+  f.setResponse(async(action,body)=>{
+    if(action==='generate'){
+      const p=f.online(body);
+      p.endpoints={rx:{artifact_id:'rxone'},tx:{artifact_id:'txone'}};
+      return p;
+    }
+    if(action==='devices')return {tools:{},devices:[
+      {kind:'serial',family:'esp32s3',id:port,label:'ESP',serial_number:'ESP-SN'},
+      boot?{kind:'bootsel',id:'boot',label:'Pico'}:{kind:'serial',family:'pico',id:'B',label:'Pico',serial_number:'PICO-SN'}
+    ]};
+    if(action==='build'){
+      assert(el('Trigger').disabled && el('Period').disabled);
+      return {build_id:++builds,filename:'image',size:123};
+    }
+    if(action==='deploy'){
+      writes.push([body.role,body.build_id]);
+      if(body.role==='rx')boot=false;
+      else if(fail){fail=false;return {error:'写入失败'};}
+      return {status:'written'};
+    }
+    if(action==='check'){
+      assert.deepEqual(body.device_ids,{tx:port,rx:'B'});
+      if(++checks===1)return {error:'等待端口'};
+      return {ok:checks>=3,checks:[]};
+    }
+  });
+  await f.generate();await el('Refresh').onclick();
+  const select=(r,value)=>{el(r+'Device').value=value;el(r+'Device').onchange();};
+  select('tx','A');select('rx','boot');
+  await el('AllBuild').onclick();await el('AllDeploy').onclick();
+  assert.match(el('Status').textContent,/写入失败/);
+  select('rx','B');
+  assert.match(el('AllDeploy').textContent,/仅更新 TX/);
+  await el('AllDeploy').onclick();
+  assert.deepEqual(writes,[['rx',3],['tx',4],['tx',5]]);
+  assert.equal(f.prompts.length,2);
+  assert.match(f.prompts[0],/接收端.*Pico.*rxone\n发送端.*ESP.*txone/);
+  assert.doesNotMatch(f.prompts[1],/接收端/);
+  assert.equal(checks,3);assert.equal(f.waits.length,3);
+  assert.equal((el('Roles').innerHTML.match(/已同步/g)||[]).length,2);
+  port='C';await el('Reconnect').onclick();
+  assert.equal(el('txDevice').value,'C');assert.equal(checks,4);
+});
+
+test('wave sessions freeze on a missing trigger, resume, compare and export the selected frame',async()=>{
+  const f=fixture(),el=f.field;
+  f.state.program.blocks.splice(1,0,{id:'w',kind:'wave_link',params:{dual:false}});
+  const samples=[[0,0],[.6,-.3],[.7,-.7]];
+  const indices=[];
+  f.setResponse(async(name,body)=>{
+    const i=body.capture?.index;
+    if(i)indices.push([i,body.settings.seed,body.capture.trigger]);
+    const wave={samples,sent:samples,rate:50,sps:4,offset:1,locked:true,score:.97,clipped:0,
+      frequency_hz:0,phase_deg:0,gain:1,evm_before:24,evm_after:3,taps:[],
+      window:{start:0,end:3,triggered:i!==2,trigger_index:i===2?null:1}};
+    const trace={wave,nodes:{s:[1],w:samples,z:[1]}};
+    return {...f.sample('pico','cpp'),online:true,artifact_id:'scope',steps:f.state.program.blocks,
+      controls:[{key:'seed',label:'seed',type:'number',min:1,max:100,step:1,value:1}],
+      expected:{trace,nodes:trace.nodes,metrics:{fer:0,ber:0,compared_bits:1,bit_errors:0,evm_percent:3}}};
+  });
+  f.ui.render();await f.generate();
+  for(const [key,value] of Object.entries({Count:3,Gap:0,Trigger:'level',Level:.3,Pre:1,Length:3}))el('Capture'+key).value=value;
+  el('Freeze').checked=true;
+  await el('CaptureRef').onclick();
+  assert.match(el('CaptureSummary').textContent,/2 \/ 3 帧  已暂停/);
+  assert.match(el('CaptureStats').innerHTML,/平均 EVM.*3%.*异常帧.*1/);
+  el('PinA').onclick();
+  await el('Continue').onclick();
+  assert.deepEqual(indices,[[1,1,'level'],[2,2,'level'],[3,3,'level']]);
+  assert.equal(el('Continue').hidden,true);
+  el('CaptureGrid').onclick({target:{dataset:{frame:'0'}}});el('PinB').onclick();
+  assert.match(el('Delta').innerHTML,/B − A.*EVM/);
+  let html;
+  f.core.download=(_,data)=>{html=data;};
+  el('ABReport').onclick();
+  assert.match(html,/设备与接线.*积木与参数.*测量数据.*接收采样波形.*工程源码.*input/s);
+  el('ExitReplay').onclick();assert(el('Captures').hidden);
+});
+
+test('preflight and algorithm navigation follow regenerated source files and reveal changes',async()=>{
+  const f=fixture(),el=f.field;
+  let n=0;
+  f.setResponse(async()=>({...f.sample('pico','cpp'),artifact_id:'file'+(++n),
+    preflight:{endpoints:{single:{buffer_bytes:1024,trace_count:16,trace_limit:4096,pins:'GP0'}}},
+    algorithms:{s:{file:'tx/filter',start:1,end:1,input_count:2,count:4,description:'上采样'}},
+    files:{main:'input\noutput','tx/filter':'interp '+n}}));
+  await f.generate();
+  assert.match(el('Resources').innerHTML,/GP0.*1.0 KiB.*16 \/ 4096/);
+  assert.match(el('Signature').textContent,/输入 2 → 输出 4  上采样/);
+  el('Algorithm').onclick();assert.equal(el('File').value,'tx/filter');
+  el('Search').value='OUTPUT';el('Search').oninput();el('Find').onclick();
+  assert.match(el('SearchInfo').textContent,/main  L2/);
+  await f.generate();el('Diff').onclick();
+  assert.match(el('Changes').innerHTML,/<del>interp 1<\/del><ins>interp 2/);
+});
+
+test('firmware syntax coloring escapes C++ and Python tokens and keeps mapped line numbers',async()=>{
+  const f=fixture(),el=f.field;
+  const files={'main.cpp':'const char* p="<tag>"; /* a\nb */','main.py':'def demo():\n    return "# value" # <tag>'};
+  f.setResponse(async()=>({...f.sample('pico','cpp'),entry_file:'main.cpp',files,
+    source_map:{s:{file:'main.cpp',start:1,end:1},z:{file:'main.py',start:2,end:2}}}));
+  await f.generate();
+  for(const id of ['s','z']){
+    f.core.selectBlock(id);
+    const html=el('Code').innerHTML;
+    assert.match(html,/cm-syntax-keyword.*cm-syntax-string.*cm-syntax-comment/);
+    assert.doesNotMatch(html,/<tag>/);assert.match(html,/&lt;tag&gt;/);
+    assert.equal((html.match(/data-line=/g)||[]).length,2);
+    assert.equal(el('Code').rows[0].dataset.boardBlock,id);
+    assert(el('Code').rows[0].classes.has('selected'));
+  }
 });

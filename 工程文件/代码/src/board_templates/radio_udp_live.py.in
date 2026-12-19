@@ -1,0 +1,94 @@
+class RadioPort(FrameStream):
+    sock = None
+
+    def configure(self, nonce):
+        import network
+        with open('rs_wifi.json') as f:
+            config = json.load(f)
+        if (not isinstance(config, dict) or
+                not all(isinstance(config.get(k), str) for k in ('ssid','password','peer')) or
+                not config['ssid'] or not config['peer']):
+            raise ValueError('rs_wifi.json')
+        self.settings = config
+        self.wlan = network.WLAN(network.WLAN.IF_STA)
+        self.wlan.active(True)
+        self.group = b'%03d:' % @RADIO_ID@ + nonce.encode()
+        self.reconnects = 0
+        self.open_link()
+
+    def open_link(self):
+        import socket, select
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+        if not self.wlan.isconnected():
+            self.wlan.connect(self.settings['ssid'], self.settings['password'])
+            start = time.ticks_ms()
+            while not self.wlan.isconnected():
+                if time.ticks_diff(time.ticks_ms(), start) > 12000:
+                    self.wlan.disconnect()
+                    raise OSError('Wi-Fi')
+                time.sleep_ms(100)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        if hasattr(socket, 'SO_BROADCAST'):
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        self.sock.bind(('0.0.0.0', @PORT@))
+        self.poller = select.poll()
+        self.poller.register(self.sock, select.POLLIN)
+        self.peer = None
+        self.fixed = self.settings['peer'] if self.settings['peer'] != 'auto' else None
+        self.reset()
+
+    def pair(self):
+        if ROLE == 'rx':
+            return
+        for _ in range(6):
+            self.sock.sendto(b'RS?'+self.group,(self.fixed or '255.255.255.255', @PORT@))
+            start = time.ticks_ms()
+            while time.ticks_diff(time.ticks_ms(), start) < 210:
+                self.packet()
+                if self.peer:
+                    return
+        raise OSError('UDP peer')
+
+    def ensure_link(self):
+        if not self.wlan.isconnected():
+            self.reconnects += 1
+            peer = self.peer
+            self.open_link()
+            if ROLE == 'rx':
+                self.peer = peer
+            else:
+                self.pair()
+
+    def write(self, frame):
+        self.ensure_link()
+        return self.sock.sendto(frame, self.peer)
+
+    def packet(self):
+        if not self.poller.poll(2):
+            return b''
+        frame, sender = self.sock.recvfrom(541)
+        if sender[1] != @PORT@ or (self.fixed and sender[0] != self.fixed):
+            return b''
+        if frame == (b'RS!' if ROLE=='tx' else b'RS?')+self.group:
+            if self.peer is None or self.peer == sender:
+                self.peer = sender
+                if ROLE=='rx':
+                    self.sock.sendto(b'RS!'+self.group,sender)
+        elif (sender == self.peer and 2 < len(frame) <= 540 and
+              frame[0] == frame[-1] == 126):
+            return frame
+        return b''
+
+    def next_frame(self):
+        self.ensure_link()
+        return self.packet()
+
+    def summary(self):
+        try:
+            rssi = self.wlan.status('rssi')
+        except (OSError,ValueError):
+            rssi = None
+        return dict(connected=bool(self.peer and self.wlan.isconnected()),rssi_dbm=rssi,
+                    peer=self.peer[0] if self.peer else '',reconnects=self.reconnects)

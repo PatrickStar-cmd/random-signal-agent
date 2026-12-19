@@ -1,5 +1,16 @@
 # 代码执行与日志阅读
 
+## v0.5.6 板端独立运行与实验工作台升级
+
+按[十个新实验](communications-v056.md)依次生成、导出或运行。工程目录执行以下命令，分别验证板端模块与前端。
+
+```powershell
+python -m unittest discover -s scripts -p 'test_communication_board*.py' -v
+node scripts/verify_communications_ui.js
+```
+
+生成和导出使用 board-generate、board-export。教学版设置 teaching 为 true。autonomous.trigger 选 boot、periodic 或 button，period_ms 为周期毫秒数。capture.trigger 选 free、sync 或 level，level 为幅度，pre 和 length 以采样点计数，index 从 1 开始。board-records 按端口回读独立运行记录。测试结果见 logs/board-v056 和 logs/communications-v0412/verification-ui.json，部署验证见 logs/release/latest.log。
+
 ## v0.5.5 波形与无线实验
 
 启动工作台后进入 **通信原理实验室 → 开发板**，按[十个示例的实验指南](communications-v055.md)选板、生成和运行。积木保存采样、同步、均衡和无线参数，修改在线参数后重新运行。Wi-Fi 私人配置保存在板端 `rs_wifi.json`，字段为网络名称 `ssid`、密码 `password` 和对端 IPv4 地址 `peer`。两种新增 C++ 目标通过 PATH 中的 PlatformIO 或用户目录的 PlatformIO 环境构建。

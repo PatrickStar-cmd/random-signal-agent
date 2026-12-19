@@ -9,6 +9,7 @@ from src import communication_board_batch as batch
 from src import communication_board_device as device
 from src import communication_board_online as online
 from src import communication_online_run as reference
+from src import communication_board_radio as radio
 
 
 def commands(ep, nonce, probe=False):
@@ -34,12 +35,17 @@ def _collect(stream, ep):
     indices = {step['id']:step for step in ep['steps']}
     for row in stream:
         kind = row.get('type')
+        if kind=='error' and row.get('reason') in ('radio_config','radio_link'):
+            raise ValueError('请核对无线网络配置、对端地址或蓝牙组号后重新配对。')
         if kind == 'done':
             if type(row.get('ms')) is not int or row['ms'] < 0 or type(row.get('ok')) is not bool:
                 raise ValueError('开发板回读的结束状态异常。')
             return events, trace, row
         if kind=='wave' and trace and ep.get('hardware',{}).get('medium')=='wave':
             trace['wave'] = {k:row[k] for k in ('offset','score','locked','clipped','gain','phase_deg','frequency_hz','taps')}
+            rate = row.get('measured_sample_rate')
+            if rate:
+                trace['wave'].update(measured_sample_rate=rate,measured_symbol_rate=rate/fields[5])
         elif kind == 'batch':
             if (len(events) >= fields[0]*(fields[3]+2)*5 or type(row.get('ms')) is not int or row['ms']<0
                     or 'rtt_ms' in row and (type(row['rtt_ms']) is not int or row['rtt_ms']<0)):
@@ -165,10 +171,12 @@ def run_ports(project, ports, nonce, probe=False):
     if probe:
         checks += [_item('DATA 正向探测',rx_done['ok'],'TX 到 RX  0x55'),
                    _item('ACK 反向探测',tx_done['ok'],'RX 到 TX  确认帧')]
-        return {'ok':success,'checks':checks}
+        return {'ok':success,'checks':checks,**(radio.telemetry(cfg,tx_done,rx_done) if wireless and cfg['radio_live'] else {})}
     report = batch.summarize(cfg,nonce,tx,rx,tx_done['ms'],fields[27],fields[28],version=3,compact=fields[25]==-1)
     trace = reference.merge_traces(sent,observed)
     reference.annotate(report,project['steps'],trace,fields[27])
+    if wireless and cfg['radio_live']:
+        report.update(radio.telemetry(cfg,tx_done,rx_done,report))
 
     def outcomes(frames):
         return [(f['source_hex'],f.get('sink_hex'),f['attempts'],f['confirmed'],
@@ -206,5 +214,5 @@ def measure(project, ids, probe=False):
             return {'ok':False,'checks':checks+[_item('连接检查',False,str(exc))]}
         raise ValueError(str(exc)) from exc
     if probe:
-        return {'ok':result['ok'] and all(c['ok'] for c in checks),'checks':checks+result['checks']}
+        return {**result,'ok':result['ok'] and all(c['ok'] for c in checks),'checks':checks+result['checks']}
     return {**result,'device_ids':ids}

@@ -30,12 +30,14 @@ def wait_us(target):
         time.sleep_us(delta)
 
 
-def exchange(symbols,count,sps,rate,swing):
+def exchange(samples,count,sps,rate,swing,guard):
     import gc
     from array import array
-    samples = [z for z in envelope(symbols) for _ in range(sps)] if outputs else []
     if outputs:
-        duty = [(round(32768+32767*swing*p.real),round(32768+32767*swing*p.imag)) for p in samples[::sps]]
+        duty = array('H')
+        for p in samples:
+            duty.append(round(32768+32767*swing*p.real))
+            duty.append(round(32768+32767*swing*p.imag))
     if inputs:
         values = array('H',[0]*(2*count))
         baseline = sum(axes() for _ in range(32))/32
@@ -46,20 +48,23 @@ def exchange(symbols,count,sps,rate,swing):
     if not outputs:
         while abs(axes()-baseline)<12800*swing:
             if time.ticks_diff(time.ticks_us(),start)>3000000:
-                return None,0
+                return None,0,None
         start = time.ticks_us()
-        first = sps
+        first = (1+guard)*sps
     for k in range(first,count):
         target = time.ticks_add(start,(k-first)*period)
         wait_us(target)
-        if outputs and k%sps==0:
-            i,q = duty[k//sps]
-            outputs[0].duty_u16(i)
-            outputs[1].duty_u16(q)
+        if outputs:
+            outputs[0].duty_u16(duty[2*k])
+            outputs[1].duty_u16(duty[2*k+1])
         if inputs:
             wait_us(time.ticks_add(target,period//2))
             values[k*2] = inputs[0].read_u16()
             values[k*2+1] = inputs[1].read_u16()
+            if k==first:
+                begin = time.ticks_us()
+            if k==count-1:
+                end = time.ticks_us()
     if outputs:
         for pwm in outputs:
             pwm.duty_u16(32768)
@@ -70,7 +75,8 @@ def exchange(symbols,count,sps,rate,swing):
             i,q = values[2*k],values[2*k+1]
             clipped += int(min(i,q)<32 or max(i,q)>65503)
             samples.append((complex(i,q)-baseline)/(32768*swing))
-    return samples,clipped
+    measured = (count-first-1)*1e6/max(1,time.ticks_diff(end,begin)) if inputs else None
+    return samples,clipped,measured
 
 
 def run_experiment(port,nonce,cfg):
@@ -78,16 +84,23 @@ def run_experiment(port,nonce,cfg):
     link = next(i for i,s in enumerate(STEPS) if s[1]=='wave_link')
     count = cfg[30+STEPS[link][4]]
     trace = {'nodes':{},'syndromes':{},'timings_us':{},'viterbi':{},'index':1,'attempt':1}
-    symbols = []
+    samples = []
     valid = True
     if ROLE!='rx':
-        symbols,t,_ = run_steps(STEPS[:link],cfg,0,1,[])
+        rrc = STEPS[link-1][1]=='board_rrc'
+        symbols,t,_ = run_steps(STEPS[:link-int(rrc)],cfg,0,1,[])
+        shape_start = clock_us()
+        samples = transmit(symbols,cfg)
+        if rrc:
+            trace['nodes'][STEPS[link-1][0]] = pairs(samples)
+            trace['timings_us'][STEPS[link-1][0]] = elapsed_us(clock_us(),shape_start)
         trace['nodes'].update(t['nodes'])
         trace['timings_us'].update(t['timings_us'])
     else:
         send(nonce,'ready')
     sample_start = clock_us()
-    raw,clipped = exchange(symbols,count,cfg[5],cfg[1],cfg[4]/100)
+    raw,clipped,measured = exchange(samples,count,cfg[5],cfg[1],cfg[4]/100,cfg[22])
+    del samples
     if raw is None:
         send(nonce,'done',ok=False,ms=time.ticks_diff(time.ticks_ms(),start))
         return
@@ -97,6 +110,7 @@ def run_experiment(port,nonce,cfg):
     else:
         stop = next(i for i,s in enumerate(STEPS) if s[1].startswith('demod_'))
         nodes,times,info = process_wave(STEPS[link:stop],cfg,raw,clipped,random_stream(cfg,0,1,2))
+        info['measured_sample_rate'] = measured
         del raw
         trace['nodes'].update(nodes)
         trace['timings_us'].update(times)

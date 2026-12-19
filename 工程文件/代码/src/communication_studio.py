@@ -18,7 +18,7 @@ def contract(kind):
     if kind=='sink': return ['比特','模拟样本'],'信宿'
     if kind in c.online.hw.WAVE_KINDS: return ['复符号'],'复符号'
     if kind=='uart_link': return ['比特','复符号'],'同输入'
-    if kind in ('uart_loopback', 'board_errors', 'bit_flip'): return ['比特'],'比特'
+    if kind in ('uart_loopback', 'board_errors', 'bit_flip', 'board_button', 'board_led'): return ['比特'],'比特'
     if kind in ('pcm_encode','compand_encode','dpcm_encode','delta_encode','adpcm_encode'): return ['模拟样本'],'比特'
     if kind in ('pcm_decode','compand_decode','dpcm_decode','delta_decode','adpcm_decode'): return ['比特'],'模拟样本'
     if kind.startswith('line_'): return (['比特'],'线路电平') if kind.endswith('encode') else (['线路电平'],'比特')
@@ -116,8 +116,12 @@ def complete_receiver(raw):
     uart = next((b for b in blocks if b['kind'] in ('uart_loopback', 'uart_link')), None)
     wave = next((b for b in blocks if b['kind']=='wave_link'),None)
     if wave and tx:
-        if not any(b['kind']=='board_sync' for b in blocks):
-            blocks.insert(blocks.index(wave)+1,make('board_sync'))
+        kinds = [b['kind'] for b in blocks]
+        if 'board_sync' not in kinds:
+            end = max(i for i,b in enumerate(blocks) if b['kind'] in c.online.hw.SAMPLE_KINDS | {'wave_link'})
+            blocks.insert(end+1,make('board_sync'))
+        if 'board_rrc' in kinds and 'board_match' not in kinds:
+            blocks.insert(next(i for i,b in enumerate(blocks) if b['kind']=='board_sync'),make('board_match'))
         if not any(b['kind'].startswith('demod_') for b in blocks):
             end = max(i for i,b in enumerate(blocks) if b['kind'] in c.online.hw.WAVE_KINDS)
             blocks.insert(end+1,make('demod_'+tx['kind'][4:]))

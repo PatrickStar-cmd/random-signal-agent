@@ -98,7 +98,7 @@ class Console:
             modules = {'bluetooth':SimpleNamespace(BLE=lambda:radio, UUID=str, FLAG_WRITE=8, FLAG_INDICATE=32)}
         else:
             def station(interface):
-                return SimpleNamespace(active=lambda enabled:None, isconnected=lambda:True)
+                return SimpleNamespace(active=lambda enabled:None, isconnected=lambda:True, status=lambda what:-51)
             station.IF_STA = 0
             modules = {
                 'network':SimpleNamespace(WLAN=station),
@@ -211,9 +211,9 @@ class RadioTests(unittest.TestCase):
         for endpoint in project('module')['endpoints'].values():
             self.assertIn('board_uart.hpp',endpoint['files'][endpoint['entry_file']])
             self.assertIn('115200',endpoint['files']['RADIO.md'])
-        for board,language in [('pico','micropython'),('pico_w','cpp')]:
+        for board,language in [('pico','micropython'),('pico','cpp')]:
             t = dict(board=board,language=language)
-            with self.assertRaisesRegex(gen.BoardCodeError, 'MicroPython'):
+            with self.assertRaisesRegex(gen.BoardCodeError, 'Pico W'):
                 gen.generate(c.PRESETS['board_hw_ble']['program'],language,board,{'tx':t,'rx':t})
 
 

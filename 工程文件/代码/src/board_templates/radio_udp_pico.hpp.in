@@ -1,0 +1,68 @@
+#pragma once
+#include "lwip/udp.h"
+#include "lwip/ip_addr.h"
+
+static udp_pcb *socket_udp;
+static struct Datagram {
+    uint8_t data[541];
+    uint16_t size;
+    ip_addr_t from;
+} packets[8];
+static unsigned head,tail;
+
+static void receive_udp(void *,udp_pcb *,pbuf *p,const ip_addr_t *address,uint16_t port) {
+    if (port==radio_port && p->tot_len<=540 && head-tail<8) {
+        auto &packet=packets[head++%8];
+        packet.from=*address;
+        packet.size=pbuf_copy_partial(p,packet.data,p->tot_len,0);
+    }
+    pbuf_free(p);
+}
+
+static bool network_up() {
+    cyw43_arch_poll();
+    return cyw43_tcpip_link_status(&cyw43_state,CYW43_ITF_STA)==CYW43_LINK_UP;
+}
+
+static bool connect_net() {
+    static bool init=false;
+    if (!init) {
+        if (cyw43_arch_init()) return false;
+        cyw43_arch_enable_sta_mode();
+        init=true;
+    }
+    if (socket_udp) { udp_remove(socket_udp); socket_udp=nullptr; }
+    if (renew || !network_up()) {
+        const uint32_t auth=*password ? CYW43_AUTH_WPA2_AES_PSK : CYW43_AUTH_OPEN;
+        if (cyw43_arch_wifi_connect_timeout_ms(ssid,*password ? password : nullptr,auth,12000)) return false;
+    }
+    int32_t strength;
+    if (!cyw43_wifi_get_rssi(&cyw43_state,&strength)) signal_dbm=strength;
+    socket_udp=udp_new();
+    head=tail=0;
+    if (!socket_udp || udp_bind(socket_udp,IP_ADDR_ANY,radio_port)!=ERR_OK) return false;
+    ip_set_option(socket_udp,SOF_BROADCAST);
+    udp_recv(socket_udp,receive_udp,nullptr);
+    return true;
+}
+
+static int read_udp(uint8_t *out,size_t,char *source) {
+    cyw43_arch_poll();
+    if (head==tail) return 0;
+    const auto &packet=packets[tail++%8];
+    ipaddr_ntoa_r(&packet.from,source,16);
+    std::memcpy(out,packet.data,packet.size);
+    return packet.size;
+}
+
+static void send_udp(const char *host,const uint8_t *data,size_t length) {
+    ip_addr_t addr;
+    if (!ipaddr_aton(host,&addr)) return;
+    auto p=pbuf_alloc(PBUF_TRANSPORT,length,PBUF_RAM);
+    if (p) {
+        pbuf_take(p,data,length);
+        udp_sendto(socket_udp,p,&addr,radio_port);
+        pbuf_free(p);
+        cyw43_arch_poll();
+    }
+}

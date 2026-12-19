@@ -1,4 +1,6 @@
 #pragma once
+static double measured_rate;
+static unsigned guard_symbols;
 #include "wave_io.hpp"
 
 static const Symbols training = []() {
@@ -11,18 +13,118 @@ static const Symbols training = []() {
 
 struct Receiver {
     Symbols data, taps;
-    unsigned clipped=0, offset=0;
+    unsigned clipped=0, offset=0, base=0;
+    bool filtered=false,pending=false;
     double score=-1, hz=0, phase=0, gain=1;
     bool acquired=false,locked=false,corrected=false;
 };
 static Receiver receiver;
 static bool wave_ok;
 
+using Filter = std::vector<double>;
+static void convolve(Symbols &x,const Filter &h) {
+    Symbols out(x.size());
+    for (int k=0;k<int(x.size());k++) {
+        for (int j=0;j<int(h.size());j++) {
+            int pos=k+int(h.size()/2)-j;
+            if (pos>=0 && pos<int(x.size())) out[k]+=x[pos]*h[j];
+        }
+    }
+    x.swap(out);
+}
+
+static Filter pulse(int sps,double beta) {
+    Filter h;
+    for (int i=-3*sps;i<=3*sps;i++) {
+        double t=double(i)/sps,u=4*beta*t;
+        if (!i) h.push_back(1+beta*(4/pi-1));
+        else if (std::abs(std::abs(u)-1)<1e-5)
+            h.push_back(beta/std::sqrt(2.)*((1+2/pi)*std::sin(pi/(4*beta))+(1-2/pi)*std::cos(pi/(4*beta))));
+        else h.push_back((std::sin(pi*t*(1-beta))+u*std::cos(pi*t*(1+beta)))/(pi*t*(1-u*u)));
+    }
+    return h;
+}
+
+static void shape_rrc(Symbols &x,const Config &cfg,unsigned count) {
+    const unsigned sps=cfg[Fault];
+    Symbols out(count);
+    unsigned k=(cfg[Loss]+1)*sps+sps/2;
+    for (IQ z:training) {out.at(k)=z; k+=sps;}
+    for (IQ z:x) {out.at(k)=z; k+=sps;}
+    convolve(out,pulse(sps,cfg[Attenuation]/100.));
+    double peak=0;
+    for (IQ z:out) peak=std::max(peak,std::abs(z));
+    for (IQ &z:out) z/=peak;
+    x.swap(out);
+}
+
+static void matched(Symbols &x,unsigned sps,double beta) {
+    auto h=beta?pulse(sps,beta):Filter(sps,1.);
+    double norm=0;
+    for (double v:h) norm+=v*v;
+    for (double &v:h) v/=norm;
+    convolve(x,h);
+    receiver.filtered=true;
+}
+
+static void lowpass(Symbols &x,int taps,unsigned sps) {
+    Filter h;
+    double scale=0;
+    for (int k=0;k<taps;k++) {
+        double u=pi*(k-taps/2)/sps;
+        h.push_back((u?std::sin(u)/u:1)*(.54-.46*std::cos(2*pi*k/(taps-1))));
+        scale+=h.back();
+    }
+    for (double &v:h) v/=scale;
+    convolve(x,h);
+}
+
+static void resample(Symbols &x,double rate) {
+    Symbols out(x.size());
+    for (size_t k=0;k<x.size();k++) {
+        double t=std::min(k*rate,double(x.size()-1));
+        size_t i=size_t(t);
+        out[k]=x[i]+(x[std::min(i+1,x.size()-1)]-x[i])*(t-i);
+    }
+    x.swap(out);
+}
+
+static void remove_dc(Symbols &x,unsigned sps) {
+    IQ dc{};
+    for (unsigned i=sps;i<33*sps;i++) dc+=x[i];
+    for (IQ &z:x) z-=dc/(32.*sps);
+}
+
+static void apply_agc(Symbols &x,unsigned sps) {
+    double power=0;
+    for (unsigned i=sps;i<33*sps;i++) power+=std::norm(x[i]);
+    double rms=std::max(.001,std::sqrt(power/(32*sps)));
+    for (IQ &z:x) z/=rms;
+}
+
+static void balance_iq(Symbols &x,unsigned sps) {
+    double power=0,leakage=0,q=0;
+    for (unsigned i=sps;i<33*sps;i++) {
+        power+=x[i].real()*x[i].real();
+        leakage+=x[i].real()*x[i].imag();
+    }
+    leakage/=std::max(power,1e-6);
+    for (unsigned i=sps;i<33*sps;i++) {
+        double v=x[i].imag()-leakage*x[i].real();
+        q+=v*v;
+    }
+    double factor=std::sqrt(power/std::max(q,1e-6));
+    for (IQ &z:x) z.imag((z.imag()-leakage*z.real())*factor);
+}
+
 static void sample_wave(Symbols &iq, const Config &cfg, unsigned count) {
     const unsigned sps=cfg[Fault];
+    guard_symbols=cfg[Loss];
+    receiver.pending=true;
     Symbols samples(count);
-    if (std::strcmp(role,"rx")) {
-        unsigned k=sps;
+    if (cfg[Attenuation] && std::strcmp(role,"rx")) samples.swap(iq);
+    else if (std::strcmp(role,"rx")) {
+        unsigned k=(1+guard_symbols)*sps;
         for (IQ z:training) for (unsigned j=0;j<sps;j++) samples.at(k++)=z;
         for (IQ z:iq) for (unsigned j=0;j<sps;j++) samples.at(k++)=z;
     }
@@ -30,7 +132,7 @@ static void sample_wave(Symbols &iq, const Config &cfg, unsigned count) {
     iq.swap(samples);
 }
 
-static void synchronize(Symbols &iq, const Config &cfg, RandomStream &noise) {
+static void impair(Symbols &iq, const Config &cfg, RandomStream &noise) {
     const unsigned sps=cfg[Fault];
     const double delta=2*pi*cfg[FaultFirst]/(1000.*cfg[Interval]*sps);
     const double angle=pi*cfg[Phase]/18000.;
@@ -39,16 +141,24 @@ static void synchronize(Symbols &iq, const Config &cfg, RandomStream &noise) {
         iq[k] *= std::polar(1.,angle+(k-int(sps))*delta);
     }
     if (cfg[Snr]<6000) add_noise(iq,cfg[Snr],noise);
-    auto average = [&](unsigned pos) {
+    receiver.pending=false;
+}
+
+static IQ decision(const Symbols &iq,unsigned sps,unsigned pos) {
+        if (receiver.filtered) return iq[pos+sps/2];
         IQ sum{};
         for(unsigned i=0;i<sps;i++) sum += iq[pos+i];
         return sum/double(sps);
-    };
-    for (unsigned i=0;i<=3*sps;i++) {
+}
+
+static unsigned frame_search(const Symbols &iq,unsigned sps,unsigned extra) {
+    receiver.score=-1;
+    unsigned offset=0;
+    for (unsigned i=0;i<=(3+extra)*sps;i++) {
         IQ total{},last{};
         double energy=0;
         for (unsigned k=0;k<training.size();k++) {
-            IQ z=average(i+k*sps)*std::conj(training[k]);
+            IQ z=decision(iq,sps,i+k*sps)*std::conj(training[k]);
             if (k) {
                 total+=z*std::conj(last);
                 energy+=.5*(std::norm(z)+std::norm(last));
@@ -56,10 +166,17 @@ static void synchronize(Symbols &iq, const Config &cfg, RandomStream &noise) {
             last=z;
         }
         double score=std::abs(total)/(energy+1e-8);
-        if (score>receiver.score) {receiver.score=score;receiver.offset=i;}
+        if (score>receiver.score) {receiver.score=score;offset=i;}
     }
+    return offset;
+}
+
+static void synchronize(Symbols &iq, const Config &cfg) {
+    const unsigned sps=cfg[Fault];
+    const unsigned offset=frame_search(iq,sps,0);
+    receiver.offset=offset+receiver.base;
     receiver.locked=receiver.score>=cfg[FaultAttempt]/100.;
-    for (unsigned k=0;k<iq.size()/sps-3;k++) receiver.data.push_back(average(receiver.offset+k*sps));
+    for (unsigned k=0;k<iq.size()/sps-3;k++) receiver.data.push_back(decision(iq,sps,offset+k*sps));
     iq.assign(receiver.data.begin()+training.size(),receiver.data.end());
     receiver.acquired=true;
 }
@@ -100,8 +217,25 @@ static void equalize(Symbols &iq,unsigned taps,double mu) {
 }
 
 static bool wave_step(const std::string &kind,const Config &cfg,const Step &step,Symbols &iq, RandomStream &noise) {
-    if (kind=="wave_link") sample_wave(iq,cfg,cfg.length(step));
-    else if (kind=="board_sync") synchronize(iq,cfg,noise);
+    const unsigned sps=cfg[Fault];
+    if (receiver.pending) impair(iq,cfg,noise);
+    if (kind=="board_rrc") shape_rrc(iq,cfg,cfg.length(step));
+    else if (kind=="wave_link") sample_wave(iq,cfg,cfg.length(step));
+    else if (kind=="board_frame") {
+        unsigned pos=frame_search(iq,sps,guard_symbols);
+        receiver.base=std::min(pos>sps?pos-sps:0u,guard_symbols*sps);
+        iq.erase(iq.begin(),iq.begin()+receiver.base);
+        iq.resize(cfg.length(step));
+    } else if (kind=="board_clock") {
+        const double ratio=1+step.a/1e6;
+        if (step.b) resample(iq,ratio);
+        resample(iq,1/ratio);
+    } else if (kind=="board_dc") remove_dc(iq,sps);
+    else if (kind=="board_agc") apply_agc(iq,sps);
+    else if (kind=="board_iq") balance_iq(iq,sps);
+    else if (kind=="board_fir") lowpass(iq,step.a,sps);
+    else if (kind=="board_match") matched(iq,sps,cfg[Attenuation]/100.);
+    else if (kind=="board_sync") synchronize(iq,cfg);
     else if (kind=="board_carrier") recover(iq,cfg);
     else if (kind=="board_equalizer") equalize(iq,step.a,cfg[FaultBit]/1000.);
     else return false;

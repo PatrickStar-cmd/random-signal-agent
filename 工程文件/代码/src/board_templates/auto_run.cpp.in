@@ -1,0 +1,244 @@
+// Independent firmware. Each batch negotiates a fresh transfer tag on the data UART.
+static constexpr uint16_t group = @GROUP@;
+static constexpr unsigned period = @PERIOD@;
+static constexpr char trigger[] = "@TRIGGER@";
+
+#if defined(ESP_PLATFORM)
+static int console_byte() {
+    uint8_t c;
+    return uart_read_bytes(UART_NUM_0,&c,1,0) == 1 ? int(c) : -1;
+}
+static void init_gpio() {
+    if (@BUTTON@) {
+        gpio_set_direction(gpio_num_t(@BUTTON@),GPIO_MODE_INPUT);
+        gpio_pullup_en(gpio_num_t(@BUTTON@));
+    }
+    if (@LED@) {
+        gpio_set_direction(gpio_num_t(@LED@),GPIO_MODE_OUTPUT);
+        gpio_set_level(gpio_num_t(@LED@),0);
+    }
+}
+static bool pressed() { return @BUTTON@ && gpio_get_level(gpio_num_t(@BUTTON@)) == 0; }
+static void indicator(bool on) { if (@LED@) gpio_set_level(gpio_num_t(@LED@),on); }
+#elif defined(PICO_ON_DEVICE)
+static int console_byte() { return getchar_timeout_us(0); }
+static void init_gpio() {
+    if (@BUTTON@) {
+        gpio_init(@BUTTON@);
+        gpio_set_dir(@BUTTON@, GPIO_IN);
+        gpio_pull_up(@BUTTON@);
+    }
+    if (@LED@) {
+        gpio_init(@LED@);
+        gpio_set_dir(@LED@, GPIO_OUT);
+        gpio_put(@LED@,0);
+    }
+}
+static bool pressed() { return @BUTTON@ && !gpio_get(@BUTTON@); }
+static void indicator(bool on) { if (@LED@) gpio_put(@LED@,on); }
+#endif
+
+struct Batch {
+    uint16_t seq = 0;
+    uint32_t start = 0, ms = 0;
+    unsigned frames = 0, errors = 0, retries = 0, duplicates = 0;
+    Bytes last;
+};
+static std::array<Batch,8> records;
+static unsigned total;
+static const char *state = "armed";
+
+static void save(Batch &b, const Config &cfg) {
+    b.ms = clock_ms()-b.start;
+    b.errors = cfg[Frames]-b.frames;
+    indicator((b.errors != 0) == bool(@ERROR_LED@));
+    records[total++ % records.size()] = std::move(b);
+}
+
+static void console_poll() {
+    static char line[40];
+    static unsigned n;
+    for (;;) {
+        int c = console_byte();
+        if (c < 0) return;
+        if (c != '\n') {
+            if (c != '\r' && n < sizeof(line)-1) line[n++] = char(c);
+            continue;
+        }
+        line[n] = 0;
+        n = 0;
+        const char *id = std::strchr(line,' ');
+        if (!id || std::strlen(++id)!=12 || std::strspn(id,"0123456789abcdef")!=12) continue;
+        if (!std::strncmp(line,"HELLO ",6)) {
+            std::printf("RS050 {\"type\":\"hello\",\"nonce\":\"%s\",\"artifact_id\":\"%s\","
+                        "\"board\":\"@BOARD@\",\"role\":\"%s\",\"language\":\"cpp\",\"protocol\":3}\n",
+                        id,artifact,role);
+        } else if (!std::strncmp(line,"LOG ",4)) {
+            std::printf("RS050 {\"type\":\"records\",\"nonce\":\"%s\",\"artifact_id\":\"%s\","
+                        "\"board\":\"@BOARD@\",\"role\":\"%s\",\"state\":\"%s\",\"total\":%u,\"records\":[",
+                        id,artifact,role,state,total);
+            for (unsigned i=total>8?total-8:0;i<total;++i) {
+                const Batch &b = records[i%8];
+                std::printf("{\"seq\":%u,\"ms\":%u,\"frames\":%u,\"errors\":%u,\"retries\":%u,"
+                            "\"duplicates\":%u,\"ok\":%s,\"last_hex\":\"%s\"}%s",
+                            unsigned(b.seq),unsigned(b.ms),b.frames,b.errors,b.retries,b.duplicates,
+                            b.errors?"false":"true",hex(b.last).c_str(),i+1<total?",":"");
+            }
+            std::printf("]}\n");
+        }
+        std::fflush(stdout);
+    }
+}
+
+// A late peer may leave repeated READY frames ahead of the expected ACK.
+static Bytes matching(char kind, uint16_t tag, uint16_t seq, unsigned attempt, unsigned count, uint32_t timeout) {
+    const uint32_t start=clock_ms();
+    for (uint32_t elapsed=0;elapsed<timeout;elapsed=clock_ms()-start) {
+        Bytes raw=read_packet(timeout-elapsed);
+        if (header(raw,kind,tag,count) && valid_crc(raw) && word(raw,6)==seq && raw[8]==attempt) return raw;
+    }
+    return {};
+}
+
+static void send_batch(const Config &cfg,Batch &b) {
+    state = "waiting";
+    uint16_t tag;
+    for (;;) {
+        write_packet(packet('H',group,b.seq,0));
+        const Bytes reply = matching('R',group,b.seq,0,16,250);
+        if (!reply.empty()) {
+            tag = word(reply,11);
+            break;
+        }
+    }
+    state = "running";
+    b.start = clock_ms();
+    for (int i=0;i<cfg[Frames];++i) {
+        if (i) pause_ms(cfg[Interval]);
+        Signal signal;
+        Bytes source;
+        run_steps(cfg,i,1,signal,source,nullptr);
+        b.last = pack(source);
+        const Bytes payload = pack_wire(signal,cfg);
+        const uint16_t seq = b.seq+i;
+        for (unsigned a=1;a<=cfg.attempts();++a) {
+            console_poll();
+            b.retries += a>1;
+            const int damage = fault(cfg,i,a);
+            if (damage!=2 && RandomStream(cfg,i,a,4).draw() >= cfg[Loss]/1e6) {
+                Bytes data = packet('D',tag,seq,a,cfg[WireBits],payload);
+                if (damage==1) {
+                    const int bit = cfg[FaultBit]-1;
+                    data[11+bit/8] ^= 1 << (7-bit%8);
+                }
+                pause_ms(cfg[Delay]+int(RandomStream(cfg,i,a,5).draw()*(cfg[Jitter]+1)));
+                write_packet(data);
+            }
+            if (!cfg[Arq] || !matching('A',tag,seq,a,0,cfg[Timeout]).empty()) break;
+        }
+    }
+    for (int i=0;i<3;++i) {
+        write_packet(packet('E',tag,b.seq,0));
+        const Bytes reply=matching('F',tag,b.seq,0,24,500);
+        if (!reply.empty() && reply[11]<=cfg[Frames]) {
+            b.frames=reply[11];
+            b.duplicates=word(reply,12);
+            break;
+        }
+    }
+}
+
+static void listen_batches(const Config &cfg) {
+    Batch b;
+    bool active = false;
+    int last = -1;
+    uint16_t tag = 0;
+    Bytes end, receipt;
+    state = "waiting";
+    for (;;) {
+        const Bytes raw = read_packet(3000);
+        if (raw.size()<13 || !valid_crc(raw)) continue;
+        const uint16_t seq = word(raw,6);
+        if (header(raw,'H',group,0)) {
+            if (!active || b.seq!=seq) {
+                if (active) save(b,cfg);
+                b = Batch();
+                b.seq = seq;
+                b.start = clock_ms();
+                tag = uint16_t(clock_us() + total + seq);
+                last = -1;
+                end = packet('E',tag,seq,0);
+                active = true;
+                state = "running";
+            }
+            write_packet(packet('R',group,seq,0,16,{uint8_t(tag>>8),uint8_t(tag)}));
+        } else if (raw==end) {
+            if (active) {
+                receipt=packet('F',tag,b.seq,0,24,{uint8_t(b.frames),uint8_t(b.duplicates>>8),uint8_t(b.duplicates)});
+                save(b,cfg);
+                active=false;
+                state="waiting";
+            }
+            write_packet(receipt);
+        } else if (active && header(raw,'D',tag,cfg[WireBits])) {
+            const int index=uint16_t(seq-b.seq);
+            const unsigned a=raw[8];
+            if (index>=cfg[Frames] || !a || a>cfg.attempts()) continue;
+            b.retries += a>1;
+            if (index<=last) {
+                ++b.duplicates;
+            } else {
+                Signal signal=unpack_wire(raw,cfg);
+                Bytes source;
+                if (!run_steps(cfg,index,a,signal,source,nullptr)) continue;
+                last=index;
+                b.last=pack(signal.bits);
+                ++b.frames;
+            }
+            if (cfg[Arq] && fault(cfg,index,a)!=3) write_packet(packet('A',tag,seq,a));
+        }
+    }
+}
+
+@MAIN@
+    Config cfg;
+    cfg.values = {@VALUES@};
+    cfg.text = {@TEXT@};
+    cfg.lengths = {@LENGTHS@};
+    init_gpio();
+    if (std::strcmp(role,"single")) link_open(@BAUD@);
+    if (!std::strcmp(role,"rx")) listen_batches(cfg);
+    const bool periodic = !std::strcmp(trigger,"periodic");
+    bool previous=false, stable=false;
+    uint32_t change=clock_ms(), last=0;
+    for (;;) {
+        console_poll();
+        const uint32_t now=clock_ms();
+        bool start = !total || (periodic && now-last>=period);
+        if (@BUTTON@) {
+            bool down=pressed();
+            if (down!=previous) { previous=down; change=now; }
+            start=false;
+            if (stable!=down && now-change>=@DEBOUNCE@) {
+                stable=down;
+                start=down;
+            }
+        }
+        if (!start) { pause_ms(2); continue; }
+        state="running";
+        last=now;
+        Batch b;
+        b.seq=uint16_t(total+1);
+        b.start=now;
+        if (!std::strcmp(role,"tx")) send_batch(cfg,b);
+        else {
+            Signal data;
+            Bytes source;
+            const bool valid=run_steps(cfg,0,1,data,source,nullptr);
+            b.frames=valid && source==data.bits;
+            b.last=pack(data.bits);
+        }
+        save(b,cfg);
+        state=periodic || @BUTTON@ ? "armed" : "done";
+    }
+}

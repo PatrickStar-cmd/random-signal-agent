@@ -1,0 +1,126 @@
+#pragma once
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+#include "nvs_flash.h"
+
+static uint8_t own_type;
+static ble_uuid128_t service_uuid=BLE_UUID128_INIT(1,0x6b,0x84,0x1c,0x15,0xc6,0x6d,0x9b,0x53,0x4a,0x81,0x56,0x52,0xa0,0x53,0x4b);
+static ble_uuid128_t value_uuid=BLE_UUID128_INIT(2,0x6b,0x84,0x1c,0x15,0xc6,0x6d,0x9b,0x53,0x4a,0x81,0x56,0x52,0xa0,0x53,0x4b);
+static ble_gatt_chr_def characteristics[2]{};
+static ble_gatt_svc_def services[2]{};
+
+static int consume(struct os_mbuf *om) {
+    uint8_t data[20];
+    uint16_t length{};
+    if (ble_hs_mbuf_to_flat(om,data,sizeof(data),&length)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    feed(data,length);
+    return 0;
+}
+static int write_value(uint16_t handle,uint16_t attr,struct ble_gatt_access_ctxt *ctx,void*) {
+    if (handle!=connection || attr!=value_handle || ctx->op!=BLE_GATT_ACCESS_OP_WRITE_CHR)
+        return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+    return consume(ctx->om);
+}
+static int write_complete(uint16_t handle,const struct ble_gatt_error *err,struct ble_gatt_attr *attr,void*) {
+    if (handle==connection) {
+        if (!subscribed) subscribed=err->status==0;
+        else response=err->status?-1:1;
+    }
+    return 0;
+}
+static int discovered(uint16_t handle,const struct ble_gatt_error *err,const struct ble_gatt_chr *chr,void*) {
+    static const uint8_t indicate[]={2,0};
+    if (!err->status && chr) value_handle=chr->val_handle;
+    else if (err->status==BLE_HS_EDONE && value_handle)
+        ble_gattc_write_flat(handle,value_handle+1,indicate,2,write_complete,nullptr);
+    return 0;
+}
+
+static bool advertise();
+static int event_ble(struct ble_gap_event *evt,void*) {
+    switch (evt->type) {
+        case BLE_GAP_EVENT_DISC:
+            if (!connected && evt->disc.length_data==sizeof(ad)-1 &&
+                !std::memcmp(evt->disc.data,ad,sizeof(ad)-1)) {
+                rssi=evt->disc.rssi;
+                ble_gap_disc_cancel();
+                ble_gap_connect(own_type,&evt->disc.addr,3000,nullptr,event_ble,nullptr);
+            }
+            break;
+        case BLE_GAP_EVENT_CONNECT:
+            if (evt->connect.status==0) {
+                connection=evt->connect.conn_handle;
+                connected=true;
+                if (sender) ble_gattc_disc_chrs_by_uuid(connection,1,0xffff,&value_uuid.u,discovered,nullptr);
+            } else if (!sender) advertise();
+            break;
+        case BLE_GAP_EVENT_NOTIFY_RX:
+            if (evt->notify_rx.conn_handle==connection && evt->notify_rx.attr_handle==value_handle)
+                consume(evt->notify_rx.om);
+            break;
+        case BLE_GAP_EVENT_NOTIFY_TX:
+            if (evt->notify_tx.conn_handle==connection && evt->notify_tx.indication && evt->notify_tx.status)
+                response=evt->notify_tx.status==BLE_HS_EDONE ? 1:-1;
+            break;
+        case BLE_GAP_EVENT_DISCONNECT:
+            disconnected();
+            if (!sender) advertise();
+            break;
+    }
+    return 0;
+}
+
+static bool advertise() {
+    if (ble_gap_adv_active()) ble_gap_adv_stop();
+    ble_gap_adv_params params{};
+    params.conn_mode=BLE_GAP_CONN_MODE_UND;
+    params.disc_mode=BLE_GAP_DISC_MODE_GEN;
+    params.itvl_min=80;
+    params.itvl_max=100;
+    return ble_gap_adv_set_data(ad,sizeof(ad)-1)==0 &&
+        ble_gap_adv_start(own_type,nullptr,BLE_HS_FOREVER,&params,event_ble,nullptr)==0;
+}
+
+static bool init_ble() {
+    if (nvs_flash_init()!=ESP_OK || nimble_port_init()!=ESP_OK) return false;
+    ble_hs_cfg.sync_cb=[]{
+        controller=ble_hs_util_ensure_addr(0)==0 && ble_hs_id_infer_auto(0,&own_type)==0;
+    };
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    if (!sender) {
+        characteristics[0].uuid=&value_uuid.u;
+        characteristics[0].access_cb=write_value;
+        characteristics[0].val_handle=&value_handle;
+        characteristics[0].flags=BLE_GATT_CHR_F_WRITE|BLE_GATT_CHR_F_INDICATE;
+        services[0].type=BLE_GATT_SVC_TYPE_PRIMARY;
+        services[0].uuid=&service_uuid.u;
+        services[0].characteristics=characteristics;
+        if (ble_gatts_count_cfg(services) || ble_gatts_add_svcs(services)) return false;
+    }
+    nimble_port_freertos_init([](void*){ nimble_port_run(); nimble_port_freertos_deinit(); });
+    return true;
+}
+
+static bool connect_ble() {
+    if (!connected) {
+        ble_gap_disc_params params{};
+        params.passive=1;
+        params.itvl=params.window=48;
+        if (ble_gap_disc(own_type,3000,&params,event_ble,nullptr)) return false;
+    }
+    if (await_ble([]{return subscribed.load();},6200)) return true;
+    if (connected) ble_gap_terminate(connection,BLE_ERR_REM_USER_CONN_TERM);
+    else ble_gap_disc_cancel();
+    return false;
+}
+
+static bool send_value(uint8_t *data,uint16_t n) {
+    if (sender) return !ble_gattc_write_flat(connection,value_handle,data,n,write_complete,nullptr);
+    auto om=ble_hs_mbuf_from_flat(data,n);
+    return om && !ble_gatts_indicate_custom(connection,value_handle,om);
+}

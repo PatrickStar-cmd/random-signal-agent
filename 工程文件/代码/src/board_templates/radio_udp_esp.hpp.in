@@ -1,0 +1,69 @@
+#pragma once
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+#include "nvs_flash.h"
+#include "lwip/sockets.h"
+
+static int socket_udp=-1;
+static esp_netif_t *net;
+static bool network_up() {
+    wifi_ap_record_t ap{};
+    esp_netif_ip_info_t info{};
+    if (esp_wifi_sta_get_ap_info(&ap)!=ESP_OK || esp_netif_get_ip_info(net,&info)!=ESP_OK || !info.ip.addr)
+        return false;
+    signal_dbm=ap.rssi;
+    return true;
+}
+
+static bool connect_net() {
+    if (!net) {
+        if (nvs_flash_init()!=ESP_OK || esp_netif_init()!=ESP_OK || esp_event_loop_create_default()!=ESP_OK)
+            return false;
+        net=esp_netif_create_default_wifi_sta();
+        wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
+        if (!net || esp_wifi_init(&cfg)!=ESP_OK || esp_wifi_set_storage(WIFI_STORAGE_RAM)!=ESP_OK ||
+            esp_wifi_set_mode(WIFI_MODE_STA)!=ESP_OK || esp_wifi_start()!=ESP_OK) return false;
+    }
+    if (socket_udp>=0) { close(socket_udp); socket_udp=-1; }
+    if (renew || !network_up()) {
+        esp_wifi_disconnect();
+        wifi_config_t config{};
+        std::memcpy(config.sta.ssid,ssid,std::strlen(ssid));
+        std::memcpy(config.sta.password,password,std::strlen(password));
+        config.sta.failure_retry_cnt=3;
+        config.sta.scan_method=WIFI_ALL_CHANNEL_SCAN;
+        if (esp_wifi_set_config(WIFI_IF_STA,&config)!=ESP_OK || esp_wifi_connect()!=ESP_OK) return false;
+        uint32_t start=clock_ms();
+        while (!network_up()) {
+            if (clock_ms()-start>12000) return false;
+            pause_ms(40);
+        }
+    }
+    socket_udp=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    sockaddr_in local{};
+    local.sin_family=AF_INET;
+    local.sin_port=htons(radio_port);
+    int enabled=1;
+    return socket_udp>=0 && !setsockopt(socket_udp,SOL_SOCKET,SO_BROADCAST,&enabled,sizeof(enabled)) &&
+        !bind(socket_udp,reinterpret_cast<sockaddr*>(&local),sizeof(local));
+}
+
+static int read_udp(uint8_t *data,size_t size,char *source) {
+    sockaddr_in peer{};
+    socklen_t len=sizeof(peer);
+    int n=recvfrom(socket_udp,data,size,MSG_DONTWAIT,reinterpret_cast<sockaddr*>(&peer),&len);
+    if (n>0 && ntohs(peer.sin_port)==radio_port) {
+        inet_ntop(AF_INET,&peer.sin_addr,source,16);
+        return n;
+    }
+    return 0;
+}
+
+static void send_udp(const char *host,const uint8_t *data,size_t length) {
+    sockaddr_in peer{};
+    peer.sin_family=AF_INET;
+    peer.sin_port=htons(radio_port);
+    if (inet_pton(AF_INET,host,&peer.sin_addr)==1)
+        sendto(socket_udp,data,length,0,reinterpret_cast<sockaddr*>(&peer),sizeof(peer));
+}

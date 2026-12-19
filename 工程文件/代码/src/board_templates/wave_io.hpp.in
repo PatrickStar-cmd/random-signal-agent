@@ -98,16 +98,22 @@ static bool exchange(Symbols &samples, unsigned sps, unsigned rate, double swing
             if (clock_us()-start>3000000u) return false;
             if (std::abs(read_axes()-baseline)>800*swing) break;
         }
-        first=sps;
+        first=(1+guard_symbols)*sps;
         start=clock_us();
     }
+    uint32_t begin=0;
     for (unsigned k=first;k<samples.size();k++) {
         uint32_t target = start+(k-first)*interval;
         wait_us(target);
-        if (tx && k%sps==0) set_axes(samples[k],swing);
+        if (tx) set_axes(samples[k],swing);
         if (rx) {
             wait_us(target+interval/2);
             const IQ raw = read_axes();
+            if (k==first) begin=clock_us();
+            if (k==samples.size()-1) {
+                uint32_t elapsed=clock_us()-begin;
+                if (elapsed) measured_rate=(k-first)*1e6/elapsed;
+            }
             if (raw.real()<=1 || raw.imag()<=1 || raw.real()>=4094 || raw.imag()>=4094) clipped++;
             samples[k] = (raw-baseline)/(2048*swing);
         }

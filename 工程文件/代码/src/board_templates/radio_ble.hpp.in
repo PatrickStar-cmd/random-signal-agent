@@ -1,0 +1,105 @@
+#pragma once
+#include <atomic>
+// GATT values are 20 bytes max. Header = frame, fragment with last flag, size.
+static constexpr bool sender="@ROLE@"[0]=='t';
+static uint8_t ad[25]={2,1,6,20,9};
+static std::atomic<bool> controller{false}, connected{false}, subscribed{false};
+static std::atomic<int> response{0}, rssi{0};
+static std::atomic<unsigned> reconnects{0};
+static constexpr uint16_t missing=0xffff;
+static uint16_t connection=missing, value_handle=0;
+static struct FragmentFrame {uint8_t data[540];size_t size;} packets[8];
+static std::atomic<unsigned> head{0},tail{0};
+static size_t offset=0;
+static unsigned part=0;
+static int incoming=-1;
+
+static void disconnected() {
+    if (connected.exchange(false)) ++reconnects;
+    connection=missing;
+    if (sender) value_handle=0;
+    subscribed=false;
+    incoming=-1;
+    response=-1;
+}
+
+static void feed(const uint8_t *data,size_t n) {
+    if (n<4 || n>20 || data[2]!=n-3 || head-tail>=8) return;
+    unsigned id=data[1]&127;
+    if (!id) { incoming=data[0]; part=0; }
+    if (data[0]!=incoming || id*17!=part || part+n-3>540) return;
+    auto &frame=packets[head%8];
+    std::memcpy(frame.data+part,data+3,n-3);
+    part+=n-3;
+    if (data[1]&128) {
+        frame.size=part;
+        ++head;
+        incoming=-1;
+    }
+}
+
+template<typename Predicate>
+static bool await_ble(Predicate done,uint32_t timeout) {
+    uint32_t start=clock_ms();
+    while (!done()) {
+        if (clock_ms()-start>=timeout) return false;
+        pause_ms(1);
+    }
+    return true;
+}
+#include "driver.hpp"
+
+static bool radio_configure(const char *nonce) {
+    static bool initialized;
+    std::snprintf(reinterpret_cast<char*>(ad+5),20,"RS-%03d-%s",@RADIO_ID@,nonce);
+    reconnects=0;
+    if (!initialized) {
+        if (!init_ble()) return false;
+        initialized=true;
+    }
+    if (!await_ble([]{return controller.load();},3500)) return false;
+    offset=0;
+    tail=head.load();
+    if (sender) return subscribed || connect_ble();
+    return connected || advertise();
+}
+
+static bool radio_pair() { return !sender || subscribed || connect_ble(); }
+
+static bool link_read(uint8_t &v,unsigned timeout) {
+    if (tail==head) {
+        if (sender && !connected) connect_ble();
+        pause_ms(timeout);
+        return false;
+    }
+    auto &frame=packets[tail%8];
+    v=frame.data[offset++];
+    if (offset==frame.size) { offset=0; ++tail; }
+    return true;
+}
+
+static void link_write(const uint8_t *data,size_t length) {
+    static uint8_t seq=0;
+    for (int trial=0;trial<2;++trial) {
+        if (sender && !subscribed && !connect_ble()) return;
+        if (!connected) return;
+        ++seq;
+        for (size_t i=0;i<length;i+=17) {
+            const size_t n=std::min<size_t>(length-i,17);
+            bool last=i+n==length;
+            uint8_t value[20]={seq,uint8_t(i/17+(last ? 128:0)),uint8_t(n)};
+            std::memcpy(value+3,data+i,n);
+            response=0;
+            if (!send_value(value,n+3) || !await_ble([]{return response.load()!=0;},2000) || response<0) break;
+            if (last) return;
+        }
+        if (!sender || connected) return;
+    }
+}
+
+static std::string radio_summary() {
+    char json[154];
+    std::snprintf(json,sizeof(json),R"({"connected":%s,"peer":"RS-%03d","rssi_dbm":%s,"reconnects":%u})",
+                  connected ? "true":"false",@RADIO_ID@,rssi ? std::to_string(rssi.load()).c_str() : "null",reconnects.load());
+    return json;
+}

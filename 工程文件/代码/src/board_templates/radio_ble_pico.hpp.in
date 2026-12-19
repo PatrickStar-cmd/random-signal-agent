@@ -1,0 +1,119 @@
+#pragma once
+#include "btstack.h"
+#include "ble/att_db_util.h"
+#include "pico/async_context.h"
+static const uint8_t service_uuid[]={0x4b,0x53,0xa0,0x52,0x56,0x81,0x4a,0x53,0x9b,0x6d,0xc6,0x15,0x1c,0x84,0x6b,1};
+static const uint8_t value_uuid[]={0x4b,0x53,0xa0,0x52,0x56,0x81,0x4a,0x53,0x9b,0x6d,0xc6,0x15,0x1c,0x84,0x6b,2};
+static gatt_client_characteristic_t remote_char;
+static gatt_client_notification_t listener;
+static btstack_packet_callback_registration_t callback;
+struct Guard {
+    Guard(){async_context_acquire_lock_blocking(cyw43_arch_async_context());}
+    ~Guard(){async_context_release_lock(cyw43_arch_async_context());}
+};
+
+static bool advertise() {
+    Guard lock;
+    gap_advertisements_enable(0);
+    gap_advertisements_set_data(sizeof(ad)-1,ad);
+    gap_advertisements_enable(1);
+    return true;
+}
+
+static int write_value(hci_con_handle_t handle,uint16_t attr,uint16_t mode,uint16_t index,uint8_t *data,uint16_t length) {
+    if (handle==connection && attr==value_handle && mode==ATT_TRANSACTION_MODE_NONE && !index) feed(data,length);
+    return 0;
+}
+
+static void event_ble(uint8_t kind,uint16_t,uint8_t *data,uint16_t) {
+    if (kind!=HCI_EVENT_PACKET) return;
+    switch (hci_event_packet_get_type(data)) {
+        case BTSTACK_EVENT_STATE:
+            controller=btstack_event_state_get_state(data)==HCI_STATE_WORKING;
+            break;
+        case GAP_EVENT_ADVERTISING_REPORT:
+            if (sender && !connected && gap_event_advertising_report_get_data_length(data)==sizeof(ad)-1 &&
+                !std::memcmp(gap_event_advertising_report_get_data(data),ad,sizeof(ad)-1)) {
+                bd_addr_t address;
+                gap_event_advertising_report_get_address(data,address);
+                rssi=gap_event_advertising_report_get_rssi(data);
+                gap_stop_scan();
+                gap_connect(address,bd_addr_type_t(gap_event_advertising_report_get_address_type(data)));
+            }
+            break;
+        case HCI_EVENT_META_GAP:
+            if (hci_event_gap_meta_get_subevent_code(data)==GAP_SUBEVENT_LE_CONNECTION_COMPLETE &&
+                !gap_subevent_le_connection_complete_get_status(data)) {
+                connection=gap_subevent_le_connection_complete_get_connection_handle(data);
+                connected=true;
+                if (sender) gatt_client_discover_characteristics_for_handle_range_by_uuid128(event_ble,connection,1,0xffff,value_uuid);
+            }
+            break;
+        case GATT_EVENT_CHARACTERISTIC_QUERY_RESULT:
+            gatt_event_characteristic_query_result_get_characteristic(data,&remote_char);
+            break;
+        case GATT_EVENT_QUERY_COMPLETE:
+            if (gatt_event_query_complete_get_att_status(data)) { response=-1; break; }
+            if (!value_handle && remote_char.value_handle) {
+                value_handle=remote_char.value_handle;
+                gatt_client_listen_for_characteristic_value_updates(&listener,event_ble,connection,&remote_char);
+                gatt_client_write_client_characteristic_configuration(event_ble,connection,&remote_char,GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_INDICATION);
+            } else if (!subscribed) subscribed=true;
+            else response=1;
+            break;
+        case GATT_EVENT_INDICATION:
+            if (gatt_event_indication_get_value_handle(data)==value_handle)
+                feed(gatt_event_indication_get_value(data),gatt_event_indication_get_value_length(data));
+            break;
+        case ATT_EVENT_HANDLE_VALUE_INDICATION_COMPLETE:
+            response=att_event_handle_value_indication_complete_get_status(data) ? -1 : 1;
+            break;
+        case HCI_EVENT_DISCONNECTION_COMPLETE:
+            if (sender && value_handle) gatt_client_stop_listening_for_characteristic_value_updates(&listener);
+            disconnected();
+            if (!sender) advertise();
+            break;
+    }
+}
+
+static bool init_ble() {
+    if (cyw43_arch_init()) return false;
+    Guard lock;
+    l2cap_init();
+    sm_init();
+    if (sender) gatt_client_init();
+    else {
+        att_db_util_init();
+        att_db_util_add_service_uuid128(service_uuid);
+        value_handle=att_db_util_add_characteristic_uuid128(value_uuid,ATT_PROPERTY_WRITE|ATT_PROPERTY_INDICATE|ATT_PROPERTY_DYNAMIC,
+                                                           ATT_SECURITY_NONE,ATT_SECURITY_NONE,nullptr,0);
+        att_server_init(att_db_util_get_address(),nullptr,write_value);
+        att_server_register_packet_handler(event_ble);
+    }
+    callback.callback=event_ble;
+    hci_add_event_handler(&callback);
+    return hci_power_control(HCI_POWER_ON)==0;
+}
+
+static bool connect_ble() {
+    {
+        Guard lock;
+        if (!connected) {
+            remote_char={};
+            gap_set_scan_parameters(0,48,48);
+            gap_start_scan();
+        }
+    }
+    if (await_ble([]{return subscribed.load();},5300)) return true;
+    Guard lock;
+    gap_stop_scan();
+    if (connected) gap_disconnect(connection);
+    else gap_connect_cancel();
+    return false;
+}
+
+static bool send_value(uint8_t *data,uint16_t n) {
+    Guard lock;
+    return (sender ? gatt_client_write_value_of_characteristic(event_ble,connection,value_handle,n,data)
+                   : att_server_indicate(connection,value_handle,data,n))==0;
+}

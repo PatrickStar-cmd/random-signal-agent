@@ -1,0 +1,212 @@
+# Independent firmware. USB commands only retrieve completed batches.
+CONFIG = @CONFIG@
+GROUP = @GROUP@
+TRIGGER = '@TRIGGER@'
+PERIOD = @PERIOD@
+records = []
+total = 0
+state = 'armed'
+line = ''
+button = led = None
+
+
+def console_poll():
+    global line
+    while console.poll(0):
+        c = sys.stdin.read(1)
+        if not c:
+            return
+        if c != '\n':
+            if len(line)<40:
+                line += c
+            continue
+        fields = line.split()
+        line = ''
+        if (len(fields)!=2 or len(fields[1])!=12 or
+                any(ch not in '0123456789abcdef' for ch in fields[1])):
+            continue
+        if fields[0]=='HELLO':
+            send(fields[1], 'hello', artifact_id=ARTIFACT_ID, board=BOARD, language='micropython', role=ROLE, protocol=3)
+        elif fields[0]=='LOG':
+            send(fields[1], 'records', artifact_id=ARTIFACT_ID, board=BOARD, role=ROLE,
+                 state=state, total=total, records=records)
+
+
+def begin(seq):
+    return dict(seq=seq,start=time.ticks_ms(),frames=0,retries=0,duplicates=0,last_hex='')
+
+
+def button_pressed():
+    return not button.value()
+
+
+def show_led(ok):
+    if led is not None:
+        led.value(ok != bool(@ERROR_LED@))
+
+
+def save(b):
+    global total
+    b['ms'] = time.ticks_diff(time.ticks_ms(),b.pop('start'))
+    b['errors'] = CONFIG[0]-b['frames']
+    b['ok'] = b['errors']==0
+    show_led(b['ok'])
+    total += 1
+    if len(records)==8:
+        records.pop(0)
+    records.append(b)
+
+
+def header(data, kind, tag, count):
+    return (data is not None and len(data)==13+(count+7)//8 and data[:3]==b'RS\x03' and
+            data[3]==ord(kind) and read16(data,4)==tag and read16(data,9)==count and
+            crc16(data[:-2])==read16(data,len(data)-2))
+
+
+def matching(port,kind,tag,seq,attempt,count,timeout):
+    start = time.ticks_ms()
+    elapsed = 0
+    while elapsed<timeout:
+        raw = read_packet(port,timeout-elapsed)
+        if header(raw,kind,tag,count) and read16(raw,6)==seq and raw[8]==attempt:
+            return raw
+        elapsed = time.ticks_diff(time.ticks_ms(),start)
+    return None
+
+
+def send_batch(port, b):
+    global state
+    cfg = CONFIG
+    base = b['seq']
+    state = 'waiting'
+    while True:
+        write_packet(port,packet('H',GROUP,base,0))
+        reply = matching(port,'R',GROUP,base,0,16,250)
+        if reply:
+            tag = read16(reply,11)
+            break
+    state = 'running'
+    b['start'] = time.ticks_ms()
+    for i in range(cfg[0]):
+        if i:
+            time.sleep_ms(cfg[1])
+        values, trace, _ = run_steps(STEPS,cfg,i,1,[])
+        b['last_hex'] = hexlify(pack_bits(trace['source'])).decode()
+        payload = pack_wire(values,cfg)
+        seq = (base+i)&65535
+        for a in range(1,2+cfg[2]*cfg[3]):
+            console_poll()
+            b['retries'] += a>1
+            damage = fault(cfg,i,a)
+            if damage!=2 and not drop_data(cfg,i,a):
+                data = packet('D',tag,seq,a,cfg[28],payload)
+                if damage==1:
+                    bit = cfg[9]-1
+                    data[11+bit//8] ^= 1 << (7-bit%8)
+                time.sleep_ms(delay_ms(cfg,i,a))
+                write_packet(port,data)
+            if not cfg[2] or matching(port,'A',tag,seq,a,0,cfg[4]):
+                break
+    for _ in range(3):
+        write_packet(port,packet('E',tag,base,0))
+        reply = matching(port,'F',tag,base,0,24,500)
+        if reply and reply[11]<=cfg[0]:
+            b['frames'] = reply[11]
+            b['duplicates'] = read16(reply,12)
+            break
+
+
+def listen_batches(port):
+    global state
+    cfg = CONFIG
+    b = end = receipt = None
+    state = 'waiting'
+    while True:
+        raw = read_packet(port,3000)
+        if raw is None or len(raw)<13:
+            continue
+        seq = read16(raw,6)
+        if header(raw,'H',GROUP,0):
+            if b is None or b['seq']!=seq:
+                if b is not None:
+                    save(b)
+                b = begin(seq)
+                tag = (time.ticks_us()+total+seq)&65535
+                last = -1
+                end = packet('E',tag,seq,0)
+                state = 'running'
+            write_packet(port,packet('R',GROUP,seq,0,16,tag.to_bytes(2,'big')))
+        elif raw==end:
+            if b is not None:
+                payload = bytes((b['frames'],))+b['duplicates'].to_bytes(2,'big')
+                receipt = packet('F',tag,seq,0,24,payload)
+                save(b)
+                b = None
+                state = 'waiting'
+            write_packet(port,receipt)
+        elif b is not None and header(raw,'D',tag,cfg[28]):
+            index = (seq-b['seq'])&65535
+            a = raw[8]
+            if index>=cfg[0] or not 1<=a<=1+cfg[2]*cfg[3]:
+                continue
+            b['retries'] += a>1
+            if index<=last:
+                b['duplicates'] += 1
+            else:
+                decoded, _, valid = run_steps(STEPS,cfg,index,a,unpack_wire(raw[11:-2],cfg))
+                if not valid:
+                    continue
+                last = index
+                b['last_hex'] = hexlify(pack_bits(decoded)).decode()
+                b['frames'] += 1
+            if cfg[2] and fault(cfg,index,a)!=3:
+                write_packet(port,packet('A',tag,seq,a))
+
+
+def serve():
+    from machine import Pin
+    import select
+    global button, led, console, state
+    console = select.poll()
+    console.register(sys.stdin,select.POLLIN)
+    if @BUTTON@:
+        button = Pin(@BUTTON@,Pin.IN,Pin.PULL_UP)
+    if @LED@:
+        led = Pin(@LED@,Pin.OUT,value=0)
+    if ROLE!='single':
+        port = open_uart()
+    if ROLE=='rx':
+        listen_batches(port)
+    stable = previous = False
+    change = last = time.ticks_ms()
+    while True:
+        console_poll()
+        now = time.ticks_ms()
+        start = not total or (TRIGGER=='periodic' and time.ticks_diff(now,last)>=PERIOD)
+        if button is not None:
+            down = button_pressed()
+            if down!=previous:
+                previous = down
+                change = now
+            start = False
+            if stable!=down and time.ticks_diff(now,change)>=@DEBOUNCE@:
+                stable = down
+                start = down
+        if not start:
+            time.sleep_ms(2)
+            continue
+        state = 'running'
+        last = now
+        b = begin((total+1)&65535)
+        if ROLE=='tx':
+            send_batch(port,b)
+        else:
+            data,trace,valid = run_steps(STEPS,CONFIG,0,1,[])
+            b['frames'] = int(valid and trace['source']==data)
+            b['last_hex'] = hexlify(pack_bits(data)).decode()
+        save(b)
+        state = 'done' if TRIGGER=='boot' else 'armed'
+
+
+if __name__=='__main__':
+    serve()

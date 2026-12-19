@@ -1,5 +1,6 @@
 static void run(const char *nonce,const Config &cfg) {
     wave_ok=true;
+    measured_rate=0;
     receiver=Receiver();
     if (!std::strcmp(role,"rx")) {
         std::printf("RS050 {\"type\":\"ready\",\"nonce\":\"%s\"}\n",nonce);
@@ -18,6 +19,8 @@ static void run(const char *nonce,const Config &cfg) {
             std::printf("RS050 {\"type\":\"wave\",\"nonce\":\"%s\",\"offset\":%u,\"clipped\":%u,\"locked\":%s,\"score\":",
                 nonce,receiver.offset,receiver.clipped,receiver.locked?"true":"false");
             print_axis(receiver.score);
+            std::printf(",\"measured_sample_rate\":");
+            if (measured_rate>0) print_axis(measured_rate); else std::printf("null");
             std::printf(",\"frequency_hz\":");
             if (receiver.corrected) print_axis(receiver.hz); else std::printf("null");
             std::printf(",\"phase_deg\":");
