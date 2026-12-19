@@ -1,3 +1,2 @@
 -r requirements-repro.txt
-scipy==1.18.1
 pypdf==6.12.2

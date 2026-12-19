@@ -6,6 +6,8 @@ Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-a
 
 Pico, Pico W and ESP32-S3 support C++ and MicroPython for waveform experiments. Wi-Fi UDP and BLE use MicroPython on Pico W or ESP32-S3. For STM32 Nucleo F446RE and Arduino Nano ESP32, install PlatformIO Core and make the `platformio` command available to the application.
 
+When upgrading to v0.6.0, reinstall the pinned runtime packages or rebuild the Docker image. SciPy 1.18.1 powers the virtual instruments and Bayesian search.
+
 Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.6.0/工程文件/代码` in a deployment archive).
 
 ## Windows
@@ -50,6 +52,8 @@ Use `SHA256SUMS.txt` to verify both ZIP files. The deployment archive includes t
 ## 中文说明
 
 下载 [v0.6.0 部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-deploy.zip) 并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose，默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
+
+升级至 v0.6.0 时重新安装运行依赖或重建 Docker 镜像。虚拟仪器与贝叶斯优化使用 SciPy 1.18.1。
 
 打开 **通信实验室 → 实验助手**，从 Hamming 与 QPSK 的示例提问开始。下载[实验样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)，按[实验指南](工程文件/代码/docs/communications-v060.md)复现三调制对照、吞吐优化和四路测量。板端实验可继续使用 [v0.5.6 工程与固件包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.6/random-signal-agent-v0.5.6-board-examples.zip)。
 
