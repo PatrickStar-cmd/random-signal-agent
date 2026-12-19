@@ -66,6 +66,9 @@ def _collect(records, ep, nonce):
 
 
 def run_ports(project, tx_port, rx_port, nonce):
+    if project.get('online'):
+        from src.communication_online_ports import run_ports as online_ports
+        return online_ports(project,{'tx':tx_port,'rx':rx_port},nonce[-12:].zfill(12))
     eps = project['endpoints']
     for port in (rx_port, tx_port):
         port.reset_input_buffer()

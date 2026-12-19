@@ -1,0 +1,164 @@
+"""Coordinate USB control, bidirectional probes and digital baseband captures."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+import hashlib
+import secrets
+from threading import Event
+
+from src import communication_board_batch as batch
+from src import communication_board_device as device
+from src import communication_board_online as online
+from src import communication_online_run as reference
+
+
+def commands(ep, nonce, probe=False):
+    fields = list(ep['wire_config'])
+    fields[26] = int(probe)
+    settings = ' '.join(map(str, fields))
+    token = hashlib.sha256(settings.encode()).hexdigest()[:8]
+    return (f'HELLO {nonce}', f"CFG {nonce} {ep['artifact_id']} {token} {settings}", f'RUN {nonce} {token}')
+
+
+def _record(stream, kind):
+    reply = next(stream)
+    if reply.get('type') != kind:
+        raise ValueError('开发板未按预期响应 ' + kind)
+    return reply
+
+
+def _collect(stream, ep):
+    fields = ep['wire_config']
+    events, trace = [], None
+    indices = {step['id']:step for step in ep['steps']}
+    for row in stream:
+        kind = row.get('type')
+        if kind == 'done':
+            if type(row.get('ms')) is not int or row['ms'] < 0 or type(row.get('ok')) is not bool:
+                raise ValueError('开发板回读的结束状态异常。')
+            return events, trace, row
+        if kind == 'batch':
+            if (len(events) >= fields[0]*(fields[3]+2)*5 or type(row.get('ms')) is not int or row['ms']<0
+                    or 'rtt_ms' in row and (type(row['rtt_ms']) is not int or row['rtt_ms']<0)):
+                raise ValueError('在线实验回读的事件或时间异常。')
+            events.append(row)
+        elif kind == 'trace' and trace is None:
+            if (not 1 <= row['index'] <= fields[0] or not 1 <= row['attempt'] <= fields[3]+1
+                    or fields[25] not in (0,row['index']) or not row['nodes'].keys() <= indices.keys()):
+                raise ValueError('捕获帧或节点与当前工程不一致。')
+            start = len(fields)-30-len(indices) if ep['role']=='rx' else 0
+            for i,step in enumerate(ep['steps'],start):
+                key = step['id']
+                if key in row['nodes'] and not device._valid_samples(row['nodes'][key],range(fields[30+i]),step['format']):
+                    raise ValueError('节点回读的数据量或类型异常 ' + key)
+            trace = {k:row[k] for k in ('index','attempt','nodes','syndromes','timings_us','viterbi')}
+        else:
+            raise ValueError('在线实验收到了异常回读。')
+    raise ValueError('请检查设备是否完整运行。')
+
+
+def _single(project, stream):
+    _, trace, done = _collect(stream, project)
+    if not done['ok'] or not trace or len(trace['nodes']) != len(project['steps']):
+        raise ValueError('单板回读缺少节点。')
+    steps, nodes = project['steps'], trace['nodes']
+    source = [b for s in steps if s['kind'] in online.SOURCES for b in nodes[s['id']]]
+    sink = nodes[steps[-1]['id']]
+    errors = [i for i,(a,b) in enumerate(zip(source,sink,strict=True),1) if a!=b]
+    trace['errors'] = errors
+    matches = all(device._match_samples(nodes[s['id']],project['expected']['nodes'][s['id']],s) for s in steps)
+    metrics = {'bit_errors':len(errors),'compared_bits':len(sink),'ber':len(errors)/len(sink),
+               'expected_frames':1,'received_frames':1,'lost_frames':0,'fer':int(bool(errors)),
+               'elapsed_ms':done['ms'],'evm_percent':reference.evm(steps,nodes)}
+    return {'metrics':metrics,'status':'ok','nodes':nodes,'syndromes':trace['syndromes'],'trace':trace,
+            'artifact_id':project['artifact_id'],'matches_reference':matches}
+
+
+def _item(label, ok, detail):
+    return {'label':label,'ok':bool(ok),'detail':detail}
+
+
+def run_ports(project, ports, nonce, probe=False):
+    endpoints = project.get('endpoints',{'single':project})
+    sequence = {r:commands(ep,nonce,probe) for r,ep in endpoints.items()}
+    cancel = Event()
+    checks = []
+
+    def request(role, step, seconds=8):
+        port = ports[role]
+        port.write((sequence[role][step]+'\n').encode('ascii'))
+        port.flush()
+        return device._records(port,nonce,seconds,cancel)
+
+    for role,ep in endpoints.items():
+        ports[role].reset_input_buffer()
+        hello = _record(request(role,0),'hello')
+        if hello.get('protocol')!=3 or any(hello.get(k)!=ep[k] for k in ('board','language','role','artifact_id')):
+            raise ValueError(role.upper()+' 固件、角色或工程与当前选择不一致，请核对端口并部署当前源码。')
+        checks.append(_item(role.upper()+' 固件握手',True,f"{ep['board']} {ep['language']} {ep['artifact_id'][:10]}"))
+    for role in endpoints:
+        configured = _record(request(role,1),'configured')
+        if configured.get('token')!=sequence[role][2].split()[-1]:
+            raise ValueError(role.upper()+' 运行参数回读不一致。')
+    checks.append(_item('运行参数',True,'配置已确认'))
+    if 'single' in endpoints:
+        return {'ok':True,'checks':checks} if probe else _single(project,request('single',2,30))
+    cfg = project['batch_config']
+    fields = project['wire_config']
+    per_try = cfg['delay_ms']+cfg['jitter_ms']+cfg['timeout_ms']+batch.read_ms(cfg,fields[28])+500
+    seconds = 8 if probe else 30+fields[0]*(cfg['interval_ms']+(1+fields[2]*fields[3])*per_try)/1000
+    rx_stream = request('rx',2,seconds)
+    _record(rx_stream,'ready')
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        received = pool.submit(_collect,rx_stream,endpoints['rx'])
+        try:
+            tx, sent, tx_done = _collect(request('tx',2,seconds),endpoints['tx'])
+            rx, observed, rx_done = received.result()
+        finally:
+            cancel.set()
+    success = tx_done['ok'] and rx_done['ok']
+    if probe:
+        checks += [_item('DATA 正向探测',rx_done['ok'],'TX 到 RX  0x55'),
+                   _item('ACK 反向探测',tx_done['ok'],'RX 到 TX  确认帧')]
+        return {'ok':success,'checks':checks}
+    report = batch.summarize(cfg,nonce,tx,rx,tx_done['ms'],fields[27],fields[28],version=3,compact=fields[25]==-1)
+    trace = reference.merge_traces(sent,observed)
+    reference.annotate(report,project['steps'],trace,fields[27])
+
+    def outcomes(frames):
+        return [(f['source_hex'],f.get('sink_hex'),f['attempts'],f['confirmed'],
+                 [e['event'] for e in f['events']]) for f in frames]
+
+    return {**report,'status':'ok' if success else 'idle','nonce':nonce,'artifact_id':project['artifact_id'],
+            'matches_reference':success and outcomes(report['frames'])==outcomes(project['batch_reference']['frames']),
+            'endpoints':{r:{k:ep[k] for k in ('board','language','artifact_id')} for r,ep in endpoints.items()}}
+
+
+def measure(project, ids, probe=False):
+    import serial
+    endpoints = project.get('endpoints',{'single':project})
+    checks = []
+    if probe:
+        tools = device.devices()['tools']
+        for role,ep in endpoints.items():
+            required = (['mpremote'] if ep['language']=='micropython' else ['esp_idf'] if ep['board']=='esp32s3'
+                        else ['sdk','compiler','cmake','ninja'])
+            missing = [name for name in ['serial',*required] if not tools.get(name)]
+            checks.append(_item(role.upper()+' 工具链',not missing,'缺少 '+'、'.join(missing) if missing else '可用'))
+            checks.append(_item(role.upper()+' 数据缓冲估算',True,str(project['memory_bytes'][role])+' B'))
+    try:
+        if not isinstance(ids,dict) or not all(isinstance(ids.get(r),str) and ids[r] for r in endpoints):
+            raise ValueError('请选择各端的 USB 串口。')
+        with device._device_lock, ExitStack() as stack:
+            selected = {r:device._serial_for(ids[r],ep['board']) for r,ep in endpoints.items()}
+            if len({d['path'] for d in selected.values()}) != len(endpoints):
+                raise ValueError('收发两端需要独立的 USB 串口。')
+            ports = {r:stack.enter_context(device._usb_port(d,endpoints[r]['board'])) for r,d in selected.items()}
+            checks.append(_item('USB 串口',True,'已连接'))
+            result = run_ports(project,ports,secrets.token_hex(6),probe)
+    except (serial.SerialException,ValueError) as exc:
+        if probe:
+            return {'ok':False,'checks':checks+[_item('连接检查',False,str(exc))]}
+        raise ValueError(str(exc)) from exc
+    if probe:
+        return {'ok':result['ok'] and all(c['ok'] for c in checks),'checks':checks+result['checks']}
+    return {**result,'device_ids':ids}

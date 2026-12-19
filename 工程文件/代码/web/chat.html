@@ -244,6 +244,10 @@
 </section>
 <section data-view="communications" class="cm-view" aria-label="通信原理仿真实验室">
   <div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / COMMUNICATIONS</span><h2>通信实验室 📡</h2><p>信源   转换   调制   信道   解调   还原</p></div><img class="cm-mascot" src="ocean-whale.webp" alt="" width="1536" height="1024" decoding="async"></div>
+  <div id="cmBoardTask" class="cm-board-task" hidden>
+    <div><strong id="cmBoardTaskTitle" role="status"></strong><progress id="cmBoardTaskBar" max="1" value="0" aria-label="开发板实验进度"></progress></div>
+    <button id="cmBoardStop" type="button">停止</button>
+  </div>
   <form id="cmForm" novalidate><fieldset id="cmFields">
     <section class="cm-panel cm-project-bar" aria-label="通信工程工具栏">
       <header class="cm-panel-heading"><div class="cm-project-title"><span class="cm-heading-icon" aria-hidden="true">🧩</span><div><h3 id="cmProjectName">我的通信工程</h3><span class="cm-kicker">OCEAN LINK / BLOCK STUDIO</span></div></div><span id="cmBuildBadge" class="cm-badge">等待构建</span></header>
@@ -266,7 +270,15 @@
       </div>
     <aside id="cmBoardPanel" class="cm-panel cm-board-panel" aria-labelledby="cmBoardHeading" hidden>
       <header class="cm-panel-heading"><h3 id="cmBoardHeading">🔌 开发板</h3><button type="button" id="cmBoardClose" aria-label="关闭开发板面板">收起</button></header>
-      <div class="cm-board-body">
+      <div class="cm-board-switch" role="group" aria-label="开发板工作区">
+        <button type="button" id="cmBoardCodeTab" aria-controls="cmBoardCodePane" aria-pressed="true"><span>💻</span>积木与源码</button>
+        <button type="button" id="cmBoardDeviceTab" aria-controls="cmBoardDevicePane" aria-pressed="false"><span>🔌</span>部署与连接</button>
+        <button type="button" id="cmBoardLiveTab" aria-controls="cmBoardLivePane" aria-pressed="false"><span>🎛️</span>在线实验</button>
+        <button type="button" id="cmBoardObserveTab" aria-controls="cmBoardObservePane" aria-pressed="false"><span>🔬</span>数据观察</button>
+        <button type="button" id="cmBoardAnalysisTab" aria-controls="cmBoardAnalysisPane" aria-pressed="false"><span>📊</span>实验分析</button>
+      </div>
+      <div id="cmBoardBody" class="cm-board-body">
+        <div id="cmBoardPresets" class="cm-board-preset"><label>开发板示例<select id="cmBoardPreset"></select></label><button type="button" id="cmBoardLoad">载入示例</button></div>
         <div id="cmBoardSingleTargets" class="cm-board-fields"><label>编程语言<select id="cmBoardLanguage"><option value="cpp">C++</option><option value="micropython">MicroPython</option></select></label><label>目标板卡<select id="cmBoardTarget"><option value="pico">Pico</option><option value="pico_w">Pico W</option><option value="esp32s3" title="ESP32-S3-DevKitC-1-N8">ESP32-S3 N8</option></select></label></div>
         <div id="cmBoardPairTargets" class="cm-board-pair" hidden>
           <fieldset class="cm-board-endpoint"><legend>📤 发送端</legend>
@@ -280,32 +292,111 @@
             <div id="cmBoardrxDevicePane" hidden><label>本端 USB 设备<select id="cmBoardrxDevice"><option value="">请选择设备</option></select></label>
               <p id="cmBoardrxSetup"></p><div class="cm-board-actions"><button type="button" id="cmBoardrxBuild">编译固件</button><a id="cmBoardrxFirmware" hidden download>下载固件</a><button type="button" id="cmBoardrxDeploy">写入程序</button></div></div></fieldset>
         </div>
-        <div class="cm-board-preset"><label>开发板示例<select id="cmBoardPreset"><optgroup label="连续收发实验"><option value="board_link_batch">双板百帧 PN 直发</option><option value="board_link_arq">双板百帧停等重传</option></optgroup><option value="board_bpsk">板端 BPSK 收发</option><option value="board_uart">UART 实物回环</option><option value="board_text_uart">UTF-8 文字回环</option><option value="board_pn">PN 序列回环</option><option value="board_hamming_fault">Hamming 单错纠正</option><option value="board_qpsk">QPSK 四象限收发</option><option value="board_link_text">双板传中文</option><option value="board_link_pn">双板 PN 序列</option><option value="board_link_hamming">双板 Hamming 纠错</option></select></label><button type="button" id="cmBoardLoad">载入示例</button></div>
-        <div class="cm-board-switch" role="group" aria-label="开发板工作区"><button type="button" id="cmBoardCodeTab" aria-controls="cmBoardCodePane" aria-pressed="true">积木与源码</button><button type="button" id="cmBoardDeviceTab" aria-controls="cmBoardDevicePane" aria-pressed="false">部署与实测</button></div>
+        <div id="cmBoardBasis" class="cm-board-basis" hidden></div>
         <p id="cmBoardStatus" class="cm-board-status" role="status"></p><div id="cmBoardIssues" class="cm-board-issues"></div>
         <section id="cmBoardCodePane" aria-label="积木与源码">
-          <div class="cm-board-actions"><button type="button" id="cmBoardGenerate">生成源码</button><button type="button" id="cmBoardExport" disabled>下载工程 ZIP</button></div>
+          <div class="cm-board-actions">
+            <button type="button" id="cmBoardGenerate">生成源码</button><button type="button" id="cmBoardExport" disabled>下载工程 ZIP</button>
+            <div id="cmBoardCodeActions" hidden>
+              <button type="button" id="cmBoardToLive">在线调参</button>
+              <button type="button" id="cmBoardToObserve">查看数据</button>
+            </div>
+          </div>
           <div id="cmBoardSource" hidden><label>工程文件<select id="cmBoardFile"></select></label><div id="cmBoardCode" class="cm-board-code" tabindex="0" aria-label="生成的源码，选择对应行可定位积木"></div></div>
         </section>
-        <section id="cmBoardDevicePane" aria-label="部署与实测" hidden>
+        <section id="cmBoardDevicePane" aria-label="部署与连接" hidden>
           <p id="cmBoardWiring" class="cm-board-wiring"></p>
           <div class="cm-board-preset"><label id="cmBoardSingleDevice">本机 USB 设备<select id="cmBoardDevice"><option value="">请选择设备</option></select></label><button type="button" id="cmBoardRefresh">刷新</button></div>
           <div id="cmBoardMicroSetup" hidden><a id="cmBoardFirmwareHelp" target="_blank" rel="noopener">下载本板 MicroPython 固件 ↗</a><p id="cmBoardMicroHint">首次安装时按住 BOOTSEL 接入 USB，将对应 UF2 复制到 RPI-RP2 盘。重启后刷新并选择串口。</p></div>
           <div id="cmBoardCppSetup"><p id="cmBoardCppHint">按住 BOOTSEL 接入 USB，刷新并选择启动盘。烧录完成后刷新并选择串口测量。</p></div>
           <p id="cmBoardTools"></p>
+          <div class="cm-board-actions"><button type="button" id="cmBoardCheck">连接自检</button><span id="cmBoardCheckStatus" role="status"></span></div>
+          <ul id="cmBoardChecks" class="cm-board-checks" hidden></ul>
           <div class="cm-board-actions"><button type="button" id="cmBoardBuild">编译固件</button><a id="cmBoardFirmware" hidden download>下载 UF2</a><button type="button" id="cmBoardDeploy">烧录固件</button><button type="button" id="cmBoardMeasure">运行并回读</button></div>
           <div id="cmBoardResult" hidden><h4>板端实测</h4><div id="cmBoardFrame" class="cm-board-frame" hidden></div><dl id="cmBoardMetrics" class="cm-board-metrics"></dl><button type="button" id="cmBoardResultSave">导出测量 JSON</button></div>
         </section>
-        <section id="cmBoardBatch" class="cm-board-batch" aria-labelledby="cmBoardBatchHeading" hidden>
+        <section id="cmBoardLivePane" aria-label="在线实验" hidden>
+          <div id="cmBoardLiveStart">
+            <p id="cmBoardLiveHint"></p>
+            <button type="button" id="cmBoardEnable">启用在线调参</button>
+          </div>
+          <div id="cmBoardRuntime" hidden>
+            <div class="cm-board-actions">
+              <button type="button" id="cmBoardReference">电脑参考</button>
+              <button type="button" id="cmBoardLiveRun" class="cm-board-primary">运行并回读</button>
+              <button type="button" id="cmBoardLiveReset">重置参数</button>
+            </div>
+            <p id="cmBoardParamStatus" role="status"></p>
+            <div id="cmBoardControls"></div>
+            <div class="cm-board-actions"><button type="button" id="cmBoardToSweep">设置多组实验</button></div>
+          </div>
+        </section>
+        <section id="cmBoardObservePane" aria-label="数据观察" hidden>
+          <div id="cmBoardReplayBanner" class="cm-board-basis" hidden><span id="cmBoardReplayTitle"></span><button type="button" id="cmBoardExitReplay">退出回放</button></div>
+          <div class="cm-board-actions">
+            <button type="button" id="cmBoardPack">导出实验 JSON</button>
+            <button type="button" id="cmBoardReplayProgram" hidden>下载源工程</button>
+            <button type="button" id="cmBoardReplay">导入回放</button>
+            <input id="cmBoardReplayFile" type="file" accept=".json,application/json" hidden>
+          </div>
+          <p id="cmBoardObserveHint"></p>
+          <div id="cmBoardReplayNodes" hidden><label>回放积木<select id="cmBoardReplayNode"></select></label></div>
+          <details id="cmBoardReplayParams" class="cm-board-group" hidden><summary>实验参数</summary><dl id="cmBoardReplayValues" class="cm-board-metrics"></dl></details>
+          <dl id="cmBoardReplayMetrics" class="cm-board-metrics" hidden></dl>
+          <section id="cmBoardBatch" class="cm-board-batch" aria-labelledby="cmBoardBatchHeading" hidden>
           <h4 id="cmBoardBatchHeading">逐帧时间线</h4>
           <div class="cm-board-actions"><label>记录来源 <select id="cmBoardBatchSource"><option value="reference">电脑参考</option><option value="device" disabled>板端回读</option></select></label><button type="button" id="cmBoardBatchCsv">导出逐帧 CSV</button></div>
           <dl id="cmBoardBatchMetrics" class="cm-board-metrics"></dl>
           <div id="cmBoardBatchGrid" class="cm-batch-frames" aria-label="按序选择逻辑帧"></div>
+          <div class="cm-board-actions">
+            <button type="button" id="cmBoardFirstIssue">首个异常帧</button>
+            <button type="button" id="cmBoardTraceFrame">定位探针帧</button>
+            <button type="button" id="cmBoardPins">设为调试帧</button>
+          </div>
           <p id="cmBoardBatchSelected"></p><ol id="cmBoardBatchEvents" aria-label="当前帧收发事件"></ol>
+          </section>
+          <section id="cmBoardTrace" class="cm-board-trace" hidden>
+            <h4 id="cmBoardTraceTitle"></h4>
+            <div id="cmBoardTraceErrors"></div>
+            <div id="cmBoardTraceSteps"></div>
+            <div id="cmBoardTraceScatter" hidden>
+              <h4>星座对照</h4>
+              <div id="cmBoardTracePlots"></div>
+            </div>
+            <p id="cmBoardTraceDetail"></p>
+          </section>
+        </section>
+        <section id="cmBoardAnalysisPane" aria-label="实验分析" hidden>
+          <details id="cmBoardSweepSetup" class="cm-board-group" open>
+            <summary id="cmBoardSweepPlan">扫描设置</summary>
+            <div class="cm-board-fields">
+              <label>运行来源<select id="cmBoardSweepSource"><option value="reference">电脑参考</option><option value="device">板端实测</option></select></label>
+              <label>扫描参数<select id="cmBoardSweepKey"></select></label>
+            </div>
+            <label id="cmBoardSweepList">参数值，按顺序用逗号分隔<input type="text" id="cmBoardSweepValues" maxlength="256" placeholder="0, 1, 2"></label>
+            <label id="cmBoardSweepFramesLabel">每组逻辑帧数<input type="number" id="cmBoardSweepFrames" min="1" max="100" step="1" value="100"></label>
+            <p id="cmBoardSweepHint"></p>
+            <button type="button" id="cmBoardSweepStart" class="cm-board-primary">开始扫描</button>
+          </details>
+          <p id="cmBoardSweepStatus" role="status"></p>
+          <div class="cm-board-actions">
+            <button type="button" id="cmBoardSweepResume" hidden>继续扫描</button>
+            <button type="button" id="cmBoardSweepRetry" hidden>重跑失败组</button>
+          </div>
+          <div id="cmBoardSweepReport" hidden>
+            <label>对比指标<select id="cmBoardCurve"></select></label>
+            <svg id="cmBoardChart" viewBox="0 0 360 193" role="img" aria-label="扫描参数与实验指标曲线"></svg>
+            <p id="cmBoardChartNote"></p>
+            <div class="cm-board-actions"><button type="button" id="cmBoardSweepCsv">导出对比 CSV</button><button type="button" id="cmBoardSweepJSON">导出扫描 JSON</button></div>
+            <div id="cmBoardSweepRows"></div>
+          </div>
+          <button type="button" id="cmBoardAnalysisReplay">导入实验回放</button>
         </section>
         <section id="cmBoardProbe" class="cm-board-probe" aria-label="选中积木输出" hidden>
-          <h4 id="cmBoardNodeTitle"></h4><dl><dt>电脑参考</dt><dd id="cmBoardExpected"></dd><dt>板端回读</dt><dd id="cmBoardActual"></dd></dl>
-          <div id="cmBoardSymbols" hidden><svg id="cmBoardScatter" viewBox="0 0 200 188" role="img" aria-label="QPSK 符号星座图，横轴 I，纵轴 Q"></svg></div>
+          <h4 id="cmBoardNodeTitle"></h4><dl><dt id="cmBoardInputTitle" hidden>探针输入</dt><dd id="cmBoardNodeInput" hidden></dd><dt>电脑参考</dt><dd id="cmBoardExpected"></dd><dt>板端回读</dt><dd id="cmBoardActual"></dd></dl>
+          <div class="cm-board-actions" id="cmBoardProbeActions" hidden><button type="button" id="cmBoardLocateTrace">定位源码</button><button type="button" id="cmBoardPrior">上一块</button><button type="button" id="cmBoardNext">下一块</button></div>
+          <pre id="cmBoardReplayCode" class="cm-board-code" hidden></pre>
+          <div id="cmBoardSymbols" hidden><svg id="cmBoardScatter" viewBox="0 0 200 188" role="img" aria-label="符号星座图，横轴 I，纵轴 Q"></svg></div>
           <label id="cmBoardIndexLabel" class="cm-board-index" hidden><span id="cmBoardIndexName"></span><input id="cmBoardIndex" type="number" min="1" step="1" value="1"></label>
           <dl id="cmBoardObservation" hidden><dt id="cmBoardObservationTitle"></dt><dd id="cmBoardReferenceDetail"></dd><dt>板端回读</dt><dd id="cmBoardMeasuredDetail"></dd></dl>
         </section>
@@ -383,6 +474,7 @@
   <script src="communication-graph-v0411.js"></script>
   <script src="communication-workbench-plots-v0412.js"></script>
   <script src="communication-workbench-v0412.js"></script>
+  <script src="communication-board-lab.js"></script>
   <script src="communication-board.js"></script>
   <script src="communication-delivery-v0412.js"></script>
   <script src="communication-experience.js"></script>

@@ -19,7 +19,7 @@ from src import communication_catalog, communication_codecs, advanced_communicat
 from src import communication_business as business
 from src import communication_wireless as wireless
 from src import communication_iq as iq
-from src import communication_runtime as runtime
+from src import communication_runtime as runtime, communication_board_online as online
 
 CONFIG = json.loads((Path(__file__).resolve().parents[1] / 'config/communications.json').read_text(encoding='utf-8'))
 
@@ -145,6 +145,7 @@ block('clock_drift','采样时钟漂移','channel','实基带采样时钟偏差�
 block('sink', '信宿', 'sink', '显示接收端译码后的信号。固定在链路末端。')
 
 communication_catalog.register(block, number, field, BLOCKS)
+online.register(block, number, field, BLOCKS)
 business.register(block, number, field, BLOCKS)
 wireless.register(block, number, field, BLOCKS)
 iq.register(block, number, field, BLOCKS)
@@ -207,12 +208,13 @@ PRESETS.update(wireless.presets(preset))
 PRESETS.update(iq.presets(preset))
 PRESETS.update(communication_codecs.polar.presets(preset))
 PRESETS.update(communication_codecs.turbo.presets(preset))
+PRESETS.update(online.presets(preset))
 
 
 def catalog():
     from src.communication_studio import contract
     blocks=[{**v,'inputs':contract(k)[0],'output':contract(k)[1]} for k,v in BLOCKS.items()]
-    return {'schema': CONFIG['schema'], 'defaults': CONFIG['defaults'], 'blocks': blocks, 'presets': PRESETS, 'tasks': communication_v045.TASKS, 'limits': {k: v for k, v in CONFIG.items() if k.startswith('max_')}}
+    return {'schema': CONFIG['schema'], 'defaults': CONFIG['defaults'], 'blocks': blocks, 'board_kinds': sorted(online.KINDS | {'uart_loopback'}), 'presets': PRESETS, 'tasks': communication_v045.TASKS, 'limits': {k: v for k, v in CONFIG.items() if k.startswith('max_')}}
 
 
 def numeric(value, name, low, high, integer=False):
@@ -264,9 +266,13 @@ def normalize(raw, draft=False):
             # schema-1 baseband canonical programs and Build tokens.
             optional = receiver_recovery.TX_DEFAULT_FIELDS if kind in ('mod_baseband','mod_pam') else receiver_recovery.RX_DEFAULT_FIELDS if kind in ('demod_baseband','demod_pam') else {'automatic_variance'} if kind.startswith('soft_') else {'active_count','pilot_interval'} if kind=='tx_ofdm' else set()
             if name not in optional or v != spec['default']: values[name] = v
-        if kind == 'uart_link' and all(values[n] == spec['default'] for n, spec in BLOCKS[kind]['params'].items()
-                                       if n not in ('baudrate', 'timeout_ms')):
-            values = {n: values[n] for n in ('baudrate', 'timeout_ms')}
+        if kind == 'uart_link':
+            specs = BLOCKS[kind]['params']
+            if all(values[n] == specs[n]['default'] for n in online.ONLINE_ONLY):
+                for n in online.ONLINE_ONLY:
+                    del values[n]
+            if all(v == specs[n]['default'] for n,v in values.items() if n not in ('baudrate','timeout_ms')):
+                values = {n:values[n] for n in ('baudrate','timeout_ms')}
         if not draft and kind == 'bit_pattern' and not re.fullmatch('[01]+', values['pattern']): raise ValueError('自定义比特只能包含 0 和 1。')
         if not draft and kind in ('sine', 'square') and values['frequency'] >= p['sample_rate'] / 2: raise ValueError('信源频率须低于采样率的一半。')
         p['blocks'].append({'id': key, 'kind': kind, 'params': values})
@@ -275,6 +281,8 @@ def normalize(raw, draft=False):
 
 def build(raw):
     p = normalize(raw); items = p['blocks']; sources = []
+    if online.needs_online(items):
+        return online.build(p)
     uart = any(b['kind'] in ('uart_loopback', 'uart_link') for b in items)
     if uart:
         for b in items:
@@ -504,6 +512,9 @@ def source_data(p):
 def run(raw, token):
     compiled = build(raw)
     if not isinstance(token, str) or token != compiled['token']: raise ValueError('配置已改变或尚未 Build，请重新构建后再 Run。')
+    if compiled.get('online'):
+        from src.communication_online_run import desktop_result
+        return desktop_result(compiled)
     if compiled.get('transport') == 'iq': return iq.run(compiled)
     p = compiled['program']; analog = compiled['source_kind'] == 'analog'
     noise_rng = np.random.default_rng(np.random.SeedSequence(p['seed']).spawn(2)[1])

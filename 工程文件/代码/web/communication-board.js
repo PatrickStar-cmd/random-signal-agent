@@ -19,7 +19,11 @@ window.createCommunicationBoard = function (core, ctx) {
   const roles = ['tx','rx'];
   const roleName = {tx:'发送端', rx:'接收端'};
   const builds = {tx:null, rx:null};
-  let devicePane = false;
+  const panes = ['Code','Device','Live','Observe','Analysis'];
+  let pane = 'Code', playback = null, online = false;
+  let firmware = '', previousArtifact = '', synced = '', lastContext = null;
+  let boundDevices = '';
+  const buildCache = new Map();
   let batchIndex = 0, focusTimeline = false;
   const paired = () => get().program?.blocks.some(b => b.kind === 'uart_link');
   const choice = (role = '') => ({language:field(role+'Language').value, board:field(role+'Target').value});
@@ -49,10 +53,25 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   const status = message => {field('Status').textContent = message;};
   const nameFor = id => get().definitions[get().program?.blocks.find(b => b.id === id)?.kind]?.label || id;
+  const deviceIds = () => paired() ?
+    {device_ids:Object.fromEntries(roles.map(role=>[role,device(role)?.id || '']))} : {device_id:device()?.id || ''};
+  const currentProject = () => playback && pane==='Observe' ? playback.project : generated;
+  const currentMeasurement = () => playback && pane==='Observe' ? playback.result : measured;
+  const settingsKey = settings => JSON.stringify(Object.entries(settings).sort(([a],[b])=>a.localeCompare(b)));
+  const presetGroups = [
+    ['在线实验','board_live_'], ['双板收发','board_link_'], ['单板实验','board_']
+  ];
+  const presets = Object.entries(get().catalog?.presets || {});
+  field('Preset').innerHTML = presetGroups.map(([label,prefix],index) => {
+    const matches = presets.filter(([key])=>key.startsWith(prefix) &&
+      !presetGroups.slice(0,index).some(([,other])=>key.startsWith(other)));
+    return matches.length ? '<optgroup label="'+label+'">'+matches.map(([key,p])=>
+      '<option value="'+esc(key)+'">'+esc(p.label)+'</option>').join('')+'</optgroup>' : '';
+  }).join('');
 
   function payload() {
     const {document_schema, name, program, graph, tools} = ctx.documentValue();
-    return {document: {document_schema, name, program, graph, tools}, ...target()};
+    return {document: {document_schema, name, program, graph, tools}, ...target(), ...(online ? {online:true} : {})};
   }
   async function request(action, data, binary = false) {
     const response = await fetch('/api/communications/board-' + action, {
@@ -85,8 +104,16 @@ window.createCommunicationBoard = function (core, ctx) {
     field('Export').disabled = locked || !generated;
     field('Generate').disabled = locked || pending;
     const pair = paired();
-    field('SingleTargets').hidden = field('SingleDevice').hidden = pair;
-    field('PairTargets').hidden = !pair;
+    const targets = pane==='Code' || pane==='Device';
+    field('SingleTargets').hidden = !targets || pair;
+    field('SingleDevice').hidden = pair;
+    field('PairTargets').hidden = !targets || !pair;
+    field('Presets').hidden = pane==='Observe' && !!playback;
+    field('CodeActions').hidden = !generated;
+    field('ToLive').hidden = !pair && !generated?.online;
+    field('Basis').hidden = !generated || !!(pane==='Observe' && playback);
+    field('Check').hidden = !generated?.online;
+    field('Check').disabled = locked || !local || !generated?.online;
     field('Build').hidden = pair || !isCpp();
     field('Deploy').hidden = pair;
     field('Build').disabled = locked || !local || !generated || pair;
@@ -105,8 +132,8 @@ window.createCommunicationBoard = function (core, ctx) {
     if (pair) for (const role of roles) {
       const c = choice(role), cpp = c.language === 'cpp';
       for (const name of ['Target','Language','Device']) field(role+name).disabled = locked;
-      field(role+'DevicePane').hidden = !devicePane;
-      field(role+'Export').hidden = devicePane;
+      field(role+'DevicePane').hidden = pane!=='Device';
+      field(role+'Export').hidden = pane==='Device';
       field(role+'Export').disabled = locked || !generated;
       field(role+'Build').hidden = !cpp;
       field(role+'Build').disabled = locked || !local || !generated;
@@ -115,6 +142,7 @@ window.createCommunicationBoard = function (core, ctx) {
       field(role+'Firmware').hidden = !builds[role];
       field(role+'Setup').textContent = setupHint(c);
     }
+    lab.buttons(locked, !field('Measure').disabled);
   }
   function sampleText(samples, iq) {
     const limit = iq ? 8 : 64;
@@ -123,7 +151,8 @@ window.createCommunicationBoard = function (core, ctx) {
     return samples.length > limit ? text + ' …（共 ' + samples.length + ' 个）' : text;
   }
   function drawSymbols(reference, actual, index) {
-    const x = i => 100 + i * 73, y = q => 87 - q * 73;
+    const scale = 73 / Math.max(1,...reference.concat(actual || []).flat().map(Math.abs));
+    const x = i => 100 + i * scale, y = q => 87 - q * scale;
     const dots = (samples, color, radius, fill) => {
       const seen = new Set();
       return samples.map(([i,q]) => {
@@ -135,7 +164,7 @@ window.createCommunicationBoard = function (core, ctx) {
     };
     field('Scatter').innerHTML = '<path d="M12 87H188 M100 9V165" fill="none" stroke="#a0b9cc"/><text x="184" y="82">I</text><text x="106" y="15">Q</text>' +
       dots(reference, '#7455ad', 4, 'none') + dots(actual || [], '#19796f', 2, '#19796f') +
-      dots([reference[index]], '#c57429', 7, 'none') +
+      dots([reference[index] || actual?.[index]].filter(Boolean), '#c57429', 7, 'none') +
       '<text x="12" y="180" xml:space="preserve">紫圈 电脑参考' + (actual ? '  绿点 板端' : '') + '  橙圈 当前符号</text>';
   }
   function decodedText(bits) {
@@ -144,11 +173,14 @@ window.createCommunicationBoard = function (core, ctx) {
     return new TextDecoder('utf-8', {ignoreBOM:true}).decode(bytes);
   }
   function inspectNode(step, index, result, previous) {
-    const values = result?.nodes[step.id];
-    if (!values) return measured ? '本次未收到样本' : '待板端实测';
-    if (step.format === 'iq') {
+    const values = result?.nodes?.[step.id];
+    if (!values?.length) return currentMeasurement() ? '本次未收到样本' : '待板端实测';
+    if (Array.isArray(values[0])) {
+      if (!values[index]) return '当前序号无样本';
       const [i,q] = values[index];
-      return 'I = ' + i.toFixed(6) + '  Q = ' + q.toFixed(6) + '  判决比特 ' + Number(i < 0) + Number(q < 0);
+      const decision = step.kind==='mod_qpsk' || (!currentProject()?.online && step.format==='iq')
+        ? '  判决比特 ' + Number(i < 0) + Number(q < 0) : '';
+      return 'I = ' + i.toFixed(6) + '  Q = ' + q.toFixed(6) + decision;
     }
     if (step.kind === 'hamming_decode') {
       const word = previous && result.nodes[previous.id]?.slice(7 * index, 7 * index + 7);
@@ -157,43 +189,104 @@ window.createCommunicationBoard = function (core, ctx) {
       const data = values.slice(4 * index, 4 * index + 4);
       return '收到 ' + word.join('') + '  综合征 ' + syndrome + (syndrome ? '  纠正第 ' + syndrome + ' 位' : '  原样通过') + '  数据 ' + data.join('');
     }
-    if (step.kind === 'bit_flip') {
+    if (step.kind === 'conv_decode') {
+      const costs = result.viterbi?.[step.id]?.[index];
+      return costs ? '状态 00 / 01 / 10 / 11 的路径度量  '+costs.join(' / ') : '当前记录未采集路径度量';
+    }
+    if (step.kind === 'bit_flip' && previous && result.nodes[previous.id]) {
       const start = (step.codeword - 1) * 7;
       return '码字 ' + step.codeword + '  第 ' + step.position + ' 位  ' +
         result.nodes[previous.id].slice(start, start + 7).join('') + ' → ' + values.slice(start, start + 7).join('');
     }
     return decodedText(values);
   }
+  function viewOutput(result, project) {
+    if (!result) return null;
+    if (result.trace?.nodes) return result.trace;
+    if (project.online && result.frames) return null;
+    return result;
+  }
   function probe() {
-    const id = get().selectedId, step = generated?.steps.find(s => s.id === id);
-    field('Probe').hidden = !step;
-    if (!step) return;
-    field('NodeTitle').textContent = step.label + (generated.batch_config ? ' 首帧输出' : ' 输出');
-    const reference = generated.expected.nodes[id], iq = step.format === 'iq';
-    field('Expected').textContent = sampleText(reference, iq);
-    const actual = measured?.nodes[id];
-    field('Actual').textContent = actual?.length ? sampleText(actual, iq) : measured ? '本次未收到样本' : '待板端实测';
-    const sources = get().program.blocks.filter(b => get().definitions[b.kind]?.category === 'source');
-    const text = step.kind === 'text' || (step.kind === 'sink' && sources.length > 0 && sources.every(b => b.kind === 'text'));
-    const hamming = step.kind === 'hamming_decode';
-    const count = hamming ? generated.expected.syndromes[id].length : iq ? reference.length : 1;
-    if (probeId !== id) field('Index').value = 1;
-    probeId = id;
-    const index = Math.max(1, Math.min(count, Math.trunc(Number(field('Index').value)) || 1)) - 1;
-    field('Index').max = count;
-    field('Index').value = index + 1;
+    const project = currentProject(), actual = currentMeasurement();
+    const id = playback && pane==='Observe' ? field('ReplayNode').value : get().selectedId;
+    const steps = project?.steps || [], position = steps.findIndex(s=>s.id===id);
+    const step = steps[position], previous = steps[position-1];
+    field('Probe').hidden = !step || !['Code','Device','Observe'].includes(pane);
+    if (field('Probe').hidden) return;
+    const referenceData = project.batch_reference || project.expected;
+    const reference = viewOutput(referenceData,project);
+    const measuredData = viewOutput(actual,project);
+    const visible = field('BatchSource').value==='device' ? measuredData : reference;
+    const shown = visible || reference || measuredData;
+    const online = !!project.online;
+    const trace = shown?.index;
+    const title = trace ? ' 第 '+trace+' 帧 第 '+shown.attempt+' 次' : project.batch_config && !online ? ' 首帧' : '';
+    field('NodeTitle').textContent = (step.label || step.kind || id)+title+' 输出';
+    const sample = reference?.nodes?.[id], output = measuredData?.nodes?.[id];
+    const values = shown?.nodes?.[id] || sample || output || [];
+    const iq = Array.isArray(values[0]);
+    const framesDiffer = reference?.index && measuredData?.index &&
+      (reference.index!==measuredData.index || reference.attempt!==measuredData.attempt);
+    const origin = (trace, list) => list?.length ?
+      (framesDiffer?'第 '+trace.index+' 帧 第 '+trace.attempt+' 次  ':'')+sampleText(list,Array.isArray(list[0])) : '当前记录未采集';
+    field('Expected').textContent = origin(reference,sample);
+    field('Actual').textContent = output?.length ? origin(measuredData,output) : actual ? '本次未收到样本' : '待板端实测';
+    const input = previous && shown?.nodes?.[previous.id];
+    field('InputTitle').hidden = field('NodeInput').hidden = !online || !input?.length;
+    if (input?.length) field('NodeInput').textContent = sampleText(input,Array.isArray(input[0]));
+    field('ProbeActions').hidden = !online;
+    field('Prior').disabled = !previous;
+    field('Next').disabled = !steps[position+1];
+    field('LocateTrace').disabled = !project.source_map?.[id] || !project.files;
+    field('ReplayCode').hidden = true;
+    const sources = steps.filter(b=>['text','pn_bits','random_bits','bit_pattern'].includes(b.kind));
+    const text = step.kind==='text' || (step.kind==='sink' && sources.length && sources.every(b=>b.kind==='text'));
+    const hamming = step.kind==='hamming_decode', viterbi = step.kind==='conv_decode';
+    const count = hamming ? shown?.syndromes?.[id]?.length : viterbi ? shown?.viterbi?.[id]?.length : iq ? values.length : 1;
+    if (probeId!==id) field('Index').value=1;
+    probeId=id;
+    const index=Math.max(1,Math.min(count || 1,Math.trunc(Number(field('Index').value)) || 1))-1;
+    field('Index').max=count || 1;
+    field('Index').value=index+1;
     field('Symbols').hidden = !iq;
-    if (iq) drawSymbols(reference, actual, index);
-    field('IndexLabel').hidden = !(iq || hamming);
-    field('IndexName').textContent = (hamming ? '码字序号' : '符号序号') + '（共 ' + count + '）';
-    field('Observation').hidden = !(iq || hamming || text || step.kind === 'bit_flip');
+    if (iq) drawSymbols(sample || [],output,index);
+    field('IndexLabel').hidden = !count || !(iq || hamming || viterbi);
+    field('IndexName').textContent = (hamming?'码字序号':viterbi?'译码步数':'符号序号')+'（共 '+(count||0)+'）';
+    field('Observation').hidden = !(iq || hamming || viterbi || text || step.kind==='bit_flip');
     if (!field('Observation').hidden) {
-      const previous = generated.steps[generated.steps.indexOf(step) - 1];
-      field('ObservationTitle').textContent = '电脑参考  ' + (iq ? '星座坐标' : hamming ? '译码过程' : text ? 'UTF-8 文字' : '软件注错');
-      field('ReferenceDetail').textContent = inspectNode(step, index, generated.expected, previous);
-      field('MeasuredDetail').textContent = inspectNode(step, index, measured, previous);
+      field('ObservationTitle').textContent = '电脑参考  '+(iq?'星座坐标':hamming?'译码过程':viterbi?'Viterbi 路径度量':text?'UTF-8 文字':'软件注错');
+      field('ReferenceDetail').textContent = inspectNode(step,index,reference,previous);
+      field('MeasuredDetail').textContent = inspectNode(step,index,measuredData,previous);
     }
   }
+  function inspectBlock(id) {
+    if (playback && pane==='Observe') {
+      field('ReplayNode').value=id;
+      probe();
+    } else core.selectBlock(id);
+    field('Probe').scrollIntoView({block:'nearest'});
+  }
+  function neighbor(direction) {
+    const steps=currentProject().steps;
+    const id=playback && pane==='Observe'?field('ReplayNode').value:get().selectedId;
+    const next=steps[steps.findIndex(s=>s.id===id)+direction];
+    if (next) inspectBlock(next.id);
+  }
+  field('Prior').onclick=()=>neighbor(-1);
+  field('Next').onclick=()=>neighbor(1);
+  field('ReplayNode').onchange=probe;
+  field('LocateTrace').onclick=()=>{
+    if (playback && pane==='Observe') {
+      const range=playback.project.source_map[field('ReplayNode').value];
+      const file=playback.project.files[range.file];
+      field('ReplayCode').textContent=range.file+'\n'+file.split('\n').slice(range.start-1,range.end).join('\n');
+      field('ReplayCode').hidden=false;
+    } else {
+      switchPane('Code');
+      selectSource(true);
+      field('Code').scrollIntoView({block:'nearest'});
+    }
+  };
   field('Index').onchange = probe;
   function showMeasurement() {
     showBatch();
@@ -222,37 +315,69 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   const eventNames = {source:'生成信源', send:'发送 DATA', flip:'翻转一位后发送 DATA', drop_data:'丢弃 DATA',
     received:'收到 DATA，CRC 通过', crc_error:'CRC 错误', deliver:'交付信宿', duplicate:'识别重复帧',
-    ack_sent:'回送 ACK', drop_ack:'丢弃 ACK', acked:'收到匹配的 ACK', timeout:'等待 ACK 超时', exhausted:'重传次数耗尽'};
+    ack_sent:'回送 ACK', drop_ack:'丢弃 ACK', acked:'收到匹配的 ACK', timeout:'等待 ACK 超时', exhausted:'重传次数耗尽',
+    biz_error:'业务 CRC 校验失败'};
   function batchData() {
-    return field('BatchSource').value === 'device' && measured?.frames ? measured : generated?.batch_reference;
+    const actual = currentMeasurement();
+    return field('BatchSource').value==='device' && actual?.frames ? actual : currentProject()?.batch_reference;
   }
   function showBatch() {
+    const project = currentProject(), actual = currentMeasurement();
+    const offline = !!playback && pane==='Observe';
+    field('ReplayBanner').hidden = !offline;
+    field('ReplayNodes').hidden = !offline || !project.steps?.length;
+    field('ReplayParams').hidden = !offline || !Object.keys(playback.settings || {}).length;
+    field('ReplayProgram').hidden = !offline || !playback.document;
+    field('Pack').disabled = !project;
+    field('Trace').hidden = field('ReplayMetrics').hidden = true;
+    field('ObserveHint').textContent = !project ? '载入开发板示例，或导入实验记录。' : '';
     const data = batchData();
     field('Batch').hidden = !data;
-    if (!data) return;
+    if (!data) {
+      if (project?.online) lab.drawTrace(project,actual || project.expected);
+      const m = actual?.metrics || project?.expected?.metrics;
+      if (m) {
+        field('ReplayMetrics').hidden = false;
+        field('ReplayMetrics').innerHTML = '<div><dt>比较位数</dt><dd>'+esc(String(m.compared_bits ?? '—'))+
+          '</dd></div><div><dt>误码率 BER</dt><dd>'+(m.ber==null?'无可比较位':(m.ber*100).toPrecision(4)+'%')+'</dd></div>';
+      }
+      return;
+    }
     const selector = field('BatchSource');
-    selector.querySelector('option[value=device]').disabled = !measured?.frames;
-    if (!measured?.frames) selector.value = 'reference';
-    const m = data.metrics, rate = v => (100*v).toFixed(1)+'%';
+    selector.querySelector('option[value=device]').disabled = !actual?.frames;
+    selector.disabled = !actual?.frames || !project.batch_reference;
+    if (!actual?.frames) selector.value = 'reference';
+    const m = data.metrics, rate = v => v==null?'—':(100*v).toFixed(2)+'%';
     const stats = [['首次交付率',rate(m.first_success_rate)],['最终交付率',rate(m.delivery_rate)],
       ['交付帧',m.received_frames+' / '+m.expected_frames],['发送尝试 / 重传',m.attempts+' / '+m.retransmissions],
       ['CRC 错误 / 重复帧',m.crc_errors+' / '+m.duplicates],['确认帧 / 耗尽帧',m.confirmed_frames+' / '+m.exhausted_frames],
       ['误比特 / 比较位数',m.bit_errors+' / '+m.compared_bits],['交付 BER',m.ber == null ? '无可比较位' : rate(m.ber)],
-      [data === measured ? '实测有效吞吐率' : '参考有效吞吐率',m.goodput_bps == null ? '待计时' : m.goodput_bps.toFixed(1)+' bit/s']];
+      [data === actual ? '实测有效吞吐率' : '参考有效吞吐率',m.goodput_bps == null ? '待计时' : Number(m.goodput_bps).toFixed(1)+' bit/s']];
+    if (project.online || 'fer' in m) {
+      stats.push(['误帧率 FER',m.fer==null?'—':rate(m.fer)],
+        ['平均重传次数',m.expected_frames?(m.retransmissions/m.expected_frames).toFixed(3)+' 次/帧':'—'],
+        ['平均 ACK 往返时间',m.ack_ms==null?'—':Number(m.ack_ms).toFixed(2)+' ms'],
+        ['探针帧 EVM',m.evm_percent==null?'—':Number(m.evm_percent).toFixed(3)+'%'],
+        ['业务 CRC 错误',m.business_crc_errors ?? '—']);
+    }
     field('BatchMetrics').innerHTML = stats.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(String(v))+'</dd></div>').join('');
     batchIndex = Math.min(batchIndex, data.frames.length-1);
     field('BatchGrid').innerHTML = data.frames.map((row,i) => {
-      const state = !row.delivered ? 'lost' : row.attempts>1 ? 'retried' : 'delivered';
-      const label = '第 '+row.index+' 帧  '+(!row.delivered?'丢帧':row.attempts>1?'交付，发生重传':'首次交付');
+      const state = !row.delivered ? 'lost' : row.attempts>1 ? 'retried' : faulty(row) ? 'damaged' : 'delivered';
+      const label = '第 '+row.index+' 帧  '+(!row.delivered?'丢帧':row.attempts>1?'交付，发生重传':faulty(row)?'已交付，有异常':'首次交付');
       return '<button type="button" data-batch-index="'+i+'" class="'+state+'" aria-pressed="'+(i===batchIndex)+
         '" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+row.index+'</button>';
     }).join('');
     const row = data.frames[batchIndex];
     field('BatchSelected').textContent = '第 '+row.index+' 帧  序号 '+row.sequence+'  尝试 '+row.attempts+' 次  '+
-      (row.delivered?'已交付':'丢帧')+(generated.batch_config.arq ? (row.confirmed?'  已确认':'  确认超时') : '');
+      (row.delivered?'已交付':'丢帧')+(project.batch_config?.arq ? (row.confirmed?'  已确认':'  确认超时') : '');
     field('BatchEvents').innerHTML = row.events.map(e=>'<li><span>'+(e.role==='tx'?'发送端':'接收端')+
-      (e.attempt?'  第 '+e.attempt+' 次':'')+'</span> '+esc(eventNames[e.event] || e.event)+
-      ' <small>'+Number(e.ms).toFixed(1)+' ms</small></li>').join('');
+      (e.attempt?'  第 '+Number(e.attempt)+' 次':'')+'</span> '+esc(eventNames[e.event] || e.event)+
+      ' <small>'+Number(e.ms).toFixed(1)+' ms'+(e.rtt_ms==null?'':'  往返 '+Number(e.rtt_ms).toFixed(1)+' ms')+'</small></li>').join('');
+    field('FirstIssue').disabled = !data.frames.some(faulty);
+    field('TraceFrame').hidden = !data.trace;
+    field('Pins').hidden = !project.online || offline;
+    lab.drawTrace(project,data,row);
     if (focusTimeline) {
       focusTimeline = false;
       field('Batch').scrollIntoView({block:'start'});
@@ -266,15 +391,29 @@ window.createCommunicationBoard = function (core, ctx) {
     showBatch();
     field('BatchGrid').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
   };
-  field('BatchSource').onchange = showBatch;
+  function faulty(row) {
+    return !row.delivered || row.attempts>1 || row.bit_errors>0 || row.anomaly ||
+      (row.source_hex && row.sink_hex && row.sink_hex!==row.source_hex) ||
+      row.events.some(e=>['flip','crc_error','drop_data','drop_ack','timeout','exhausted','biz_error'].includes(e.event));
+  }
+  function jumpFrame(index) {
+    if (index<0) return;
+    batchIndex=index;
+    showBatch();
+    field('BatchGrid').querySelector('[aria-pressed=true]')?.focus();
+  }
+  field('FirstIssue').onclick = () => jumpFrame(batchData().frames.findIndex(faulty));
+  field('TraceFrame').onclick = () => jumpFrame(batchData().frames.findIndex(r=>r.index===batchData().trace.index));
+  field('Pins').onclick = () => lab.chooseTrace(batchData().frames[batchIndex].index);
+  field('BatchSource').onchange = () => {showBatch(); probe();};
   field('BatchCsv').onclick = () => {
     const data = batchData();
     if (!data) return;
     const rows = [['记录来源','逻辑帧','线上序号','尝试次数','首次交付尝试','交付','确认','信源HEX','信宿HEX','收发事件']];
-    for (const f of data.frames) rows.push([data===measured?'板端回读':'电脑参考',f.index,f.sequence,f.attempts,
+    for (const f of data.frames) rows.push([data===currentMeasurement()?'板端回读':'电脑参考',f.index,f.sequence,f.attempts,
       f.delivery_attempt || '',Number(f.delivered),Number(f.confirmed),f.source_hex,f.sink_hex || '',
       f.events.map(e=>[e.role,e.attempt,e.event,Number(e.ms).toFixed(1)+'ms'].join(' ')).join(' | ')]);
-    core.download('双板逐帧记录-'+(data===measured?'实测':'参考')+'.csv','\uFEFF'+rows.map(r=>r.join(',')).join('\r\n')+'\r\n','text/csv');
+    core.download('双板逐帧记录-'+(data===currentMeasurement()?'实测':'参考')+'.csv','\uFEFF'+rows.map(r=>r.join(',')).join('\r\n')+'\r\n','text/csv');
   };
   function showFile() {
     const role = currentFile.split('/')[0], ep = generated.endpoints?.[role];
@@ -331,9 +470,24 @@ window.createCommunicationBoard = function (core, ctx) {
     status('正在生成源码…');
     buttons();
     try {
-      const value = await request('generate', payload());
+      const body = payload();
+      const value = await request('generate', body);
       if (id !== generation) return;
       generated = value;
+      lastContext = body;
+      if (generated.online) lastContext.online = true;
+      if (generated.endpoints) {
+        for (const role of roles) {
+          const cached = buildCache.get(generated.endpoints[role].artifact_id);
+          if (cached) {builds[role]=cached; firmwareLink(role,cached);}
+        }
+      } else if (buildCache.has(generated.artifact_id)) {
+        build=buildCache.get(generated.artifact_id);
+        firmwareLink('',build);
+      }
+      lab.attach(generated);
+      if (!generated.online) parameterState({});
+      if (!previousArtifact) previousArtifact = generated.artifact_id;
       issues([]);
       currentFile = generated.entry_file;
       field('File').innerHTML = Object.keys(generated.files).map(file =>
@@ -345,13 +499,14 @@ window.createCommunicationBoard = function (core, ctx) {
       if (generated.endpoints) {
         field('Wiring').textContent = '发送端 '+pins(choice('tx').board)[0]+'（TX）接接收端 '+pins(choice('rx').board)[1]+
           '（RX），两板 GND 相连。两路 USB 分别连接电脑。';
-        if (generated.batch_config?.arq) field('Wiring').textContent += ' ACK 回线从接收端 '+
+        if (generated.batch_config?.arq || generated.online) field('Wiring').textContent += ' ACK 回线从接收端 '+
           pins(choice('rx').board)[0]+'（TX）接发送端 '+pins(choice('tx').board)[1]+'（RX）。';
       } else if (generated.experiment === 'uart') {
         const [tx,rx] = pins(choice().board);
         field('Wiring').textContent = '用跳线连接 '+tx+'（TX）与 '+rx+'（RX）。USB 用于部署和回读结果。';
       } else {
-        field('Wiring').textContent = '用数据线连接 USB。' + (generated.experiment === 'qpsk' ? 'QPSK 的 I/Q 分量' : 'BPSK 符号') + '在板内计算。';
+        field('Wiring').textContent = '用数据线连接 USB。' + (generated.online ? '整条链路' :
+          generated.experiment === 'qpsk' ? 'QPSK 的 I/Q 分量' : 'BPSK 符号') + '在板内计算。';
       }
       const hostTools = generated.host_tools?.length;
       status('已生成 ' + generated.steps.length + ' 块积木的源码' +
@@ -366,7 +521,10 @@ window.createCommunicationBoard = function (core, ctx) {
     clearTimeout(timer);
     generation++;
     pending = false;
-    generated = build = measured = null;
+    generated = build = measured = playback = lastContext = null;
+    lab.attach(null);
+    field('Checks').hidden=true;
+    field('CheckStatus').textContent='';
     batchIndex = 0;
     field('BatchSource').value = 'reference';
     builds.tx = builds.rx = null;
@@ -381,25 +539,36 @@ window.createCommunicationBoard = function (core, ctx) {
   function render() {
     if (panel.hidden) return;
     const g = ctx.meta().graph;
-    const next = JSON.stringify([target(), get().program, !!g, ctx.meta().tools]);
+    const next = JSON.stringify([target(), get().program, !!g, ctx.meta().tools, online]);
     if (signature !== next) {
       signature = next;
       clearProject();
       status('正在检查当前积木链路…');
-      timer = setTimeout(generate, 250);
+      if (get().program?.blocks.every(b=>b.kind==='sink')) status('载入开发板示例，或从积木工坊添加信源。');
+      else timer = setTimeout(generate, 250);
     } else if (issueIds.length) {
       for (const id of issueIds) cardFor(id)?.classList.add('cm-board-issue');
     }
   }
   function invalidate() {if (!panel.hidden) render(); else if (generated || pending) {signature = ''; clearProject();}}
-  function switchPane(toDevices) {
-    devicePane = toDevices;
+  function switchPane(name) {
+    if (pane==='Observe' && name!=='Observe' && playback) {
+      playback=null;
+      batchIndex=0;
+      field('BatchSource').value=measured?.frames?'device':'reference';
+    }
+    pane = name;
+    for (const key of panes) {
+      field(key+'Pane').hidden = key!==name;
+      field(key+'Tab').setAttribute('aria-pressed',String(key===name));
+    }
+    if (name==='Device' && !inventory) refresh();
+    field('Body').scrollTop=0;
     buttons();
-    field('CodePane').hidden = toDevices;
-    field('DevicePane').hidden = !toDevices;
-    field('CodeTab').setAttribute('aria-pressed', String(!toDevices));
-    field('DeviceTab').setAttribute('aria-pressed', String(toDevices));
-    if (toDevices && !inventory) refresh();
+    if (name==='Observe') showBatch();
+    if (name==='Code' && generated) selectSource(true);
+    else probe();
+    if (!panel.hidden && matchMedia('(max-width:1000px)').matches) panel.scrollIntoView({block:'start'});
   }
   function togglePanel(open) {
     panel.hidden = !open;
@@ -419,6 +588,8 @@ window.createCommunicationBoard = function (core, ctx) {
   field('TimelineLink').onclick = () => {
     focusTimeline = true;
     togglePanel(true);
+    playback = null;
+    switchPane('Observe');
     field('BatchSource').value = 'reference';
     showBatch();
   };
@@ -434,12 +605,21 @@ window.createCommunicationBoard = function (core, ctx) {
     field(role+'Deploy').onclick = () => deployBoard(role);
     field(role+'Export').onclick = () => exportProject(role);
   }
-  field('CodeTab').onclick = () => switchPane(false);
-  field('DeviceTab').onclick = () => switchPane(true);
+  for (const name of panes) field(name+'Tab').onclick = () => switchPane(name);
+  field('ToLive').onclick = () => switchPane('Live');
+  field('ToObserve').onclick = () => switchPane('Observe');
+  field('ToSweep').onclick = () => switchPane('Analysis');
+  field('Enable').onclick = () => {
+    online = true;
+    render();
+  };
   field('Load').onclick = async () => {
     const preset = byId('cmPreset');
     preset.value = field('Preset').value;
+    const old = get().program;
     await preset.onchange({target:preset});
+    if (old===get().program) return;
+    online = false;
     render();
   };
   field('Generate').onclick = generate;
@@ -474,8 +654,19 @@ window.createCommunicationBoard = function (core, ctx) {
     }
   }
   function deviceChanged() {
-    if (measured && (paired() ? roles.some(role => measured.device_ids?.[role] !== device(role)?.id) : measured.device_id !== device()?.id)) {
+    field('Checks').hidden=true;
+    field('CheckStatus').textContent='';
+    if (boundDevices && boundDevices!==JSON.stringify(deviceIds())) {
+      firmware=synced=boundDevices='';
+      if (generated) {
+        previousArtifact=generated.artifact_id;
+        parameterState(lab.draft());
+      }
+    }
+    if (measured && (paired() ? roles.some(role => measured.device_ids?.[role] !== device(role)?.id) :
+        (measured.device_id || measured.device_ids?.single) !== device()?.id)) {
       measured = null;
+      synced='';
       showMeasurement();
       status('已切换设备  运行并回读可查看本设备的结果');
     }
@@ -492,7 +683,7 @@ window.createCommunicationBoard = function (core, ctx) {
     catch (error) {report(error);}
     finally {working = false; core.setBusy(false); buttons();}
   }
-  const rolePayload = role => role ? {...payload(), role} : payload();
+  const rolePayload = role => ({...payload(),...(generated?.online?{online:true,settings:generated.settings}:{}),...(role?{role}:{})});
   function exportProject(role) {
     return operation('正在打包源码…', async () => {
       const blob = await request('export', rolePayload(role), true);
@@ -503,14 +694,19 @@ window.createCommunicationBoard = function (core, ctx) {
     });
   }
   field('Export').onclick = () => exportProject('');
+  function firmwareLink(role,result) {
+    const link = field(role+'Firmware');
+    link.href = '/api/board/firmware/'+encodeURIComponent(result.build_id);
+    link.download = result.filename;
+    link.textContent = isEsp(choice(role).board) ? '下载 BIN' : '下载 UF2';
+  }
   function compileBoard(role) {
     return operation('正在编译'+(roleName[role] || '开发板')+'固件…', async () => {
       const result = await request('build', rolePayload(role));
       if (role) builds[role] = result; else build = result;
-      const link = field(role+'Firmware');
-      link.href = '/api/board/firmware/'+encodeURIComponent(result.build_id);
-      link.download = result.filename;
-      link.textContent = isEsp(choice(role).board) ? '下载 BIN' : '下载 UF2';
+      const key = (generated.endpoints?.[role] || generated).artifact_id;
+      if (key) buildCache.set(key,result);
+      firmwareLink(role,result);
       status((roleName[role] || '')+'固件编译通过  '+result.size+' 字节');
     });
   }
@@ -522,6 +718,10 @@ window.createCommunicationBoard = function (core, ctx) {
     if (!window.confirm('向 '+(roleName[role] || '')+' '+selected.label+' '+verb+'？')) return;
     return operation('正在向 '+selected.label+' 写入程序…', async () => {
       await request('deploy', {...rolePayload(role), device_id:selected.id, build_id:(role ? builds[role] : build)?.build_id});
+      synced = '';
+      firmware = '';
+      previousArtifact = generated.artifact_id;
+      parameterState(lab.draft());
       measured = null;
       showMeasurement();
       status('程序已写入  刷新并选择运行态串口');
@@ -529,14 +729,103 @@ window.createCommunicationBoard = function (core, ctx) {
     });
   }
   field('Deploy').onclick = () => deployBoard('');
-  field('Measure').onclick = () => operation('正在等待板端回读…', async () => {
-    measured = null;
+  function parameterState(settings) {
+    if (!generated) return;
+    const artifact = generated.artifact_id;
+    const changed = !!(firmware || previousArtifact) && (firmware || previousArtifact)!==artifact;
+    const matched = artifact && firmware===artifact && synced===settingsKey(settings);
+    const state = changed ? '需要重新烧录' : matched ? '已同步' : generated.online ? '可在线修改' : '固定参数';
+    const memory = Object.entries(generated.memory_bytes || {}).map(([role,size])=>
+      (roleName[role] || '单板')+' '+(size/1024).toFixed(1)+' KiB').join('  ');
+    field('Basis').textContent = state+(memory?'  数据缓冲估算  '+memory:'');
+    field('Basis').dataset.state = changed ? 'changed' : matched ? 'synced' : 'ready';
+    field('ParamStatus').textContent = state+(matched?'  板端已确认当前参数':changed?
+      '  工程结构或目标已改变':'  运行时发送当前设置');
+  }
+  function synchronized(settings,draft=settings) {
+    firmware=generated.artifact_id;
+    boundDevices=JSON.stringify(deviceIds());
+    synced=settingsKey(settings);
+    parameterState(draft);
+  }
+  field('Check').onclick = () => operation('正在检查环境和连接…',async()=>{
+    field('Checks').hidden = true;
+    field('CheckStatus').textContent = '';
+    const check = await request('check',{...payload(),...deviceIds(),...(generated.online?{online:true,settings:lab.settings()}:{})});
+    field('Checks').innerHTML = check.checks.map(c=>
+      '<li class="'+(c.ok?'pass':'attention')+'"><strong>'+(c.ok?'✓ ':'! ')+esc(c.label)+'</strong> '+esc(c.detail || '')+'</li>').join('');
+    field('Checks').hidden=false;
+    field('CheckStatus').textContent=check.ok?'自检通过':'请查看自检结果';
+    status(field('CheckStatus').textContent);
+    if (check.ok) synchronized(lab.settings());
+  });
+  function currentRecord() {
+    if (playback && pane==='Observe') return playback.record;
+    if (!generated || !lastContext) return null;
+    const useMeasured = !generated.batch_reference || field('BatchSource').value==='device';
+    return lab.record(generated,useMeasured?measured:null,lastContext);
+  }
+  function openReplay(item) {
+    const data = item.result || item.reference;
+    const nodes = data?.trace?.nodes || data?.nodes || {};
+    let steps = item.project?.steps;
+    if (!steps?.length) steps = Object.keys(nodes).map(id=>({id,label:id}));
+    const project = {...item.project,steps,expected:item.reference || {nodes:{}},
+      batch_reference:item.reference?.frames?item.reference:null,online:!!item.project?.online || !!data.trace};
+    playback = {...item,project,record:item};
+    field('ReplayTitle').textContent='离线回放  '+(item.source==='device'?'板端回读':'电脑参考');
+    field('ReplayNode').innerHTML=steps.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label || s.id)+'</option>').join('');
+    field('ReplayValues').innerHTML=Object.entries(item.settings || {}).map(([key,value])=>{
+      const spec=project.controls?.find(c=>c.key===key);
+      const label=spec?.choices?.find(c=>c.value===value)?.label ?? value;
+      return '<div><dt>'+esc(spec?.label || key)+'</dt><dd>'+esc(String(label))+'</dd></div>';
+    }).join('');
+    field('BatchSource').value=item.source;
+    batchIndex=0;
+    switchPane('Observe');
+    status('已载入实验记录  离线回放');
+  }
+  field('ExitReplay').onclick=()=>{
+    playback=null;
+    batchIndex=0;
+    field('BatchSource').value=measured?.frames?'device':'reference';
+    switchPane('Observe');
+    status('已返回当前工程');
+  };
+  async function runLive(useDevice) {
+    const settings=lab.settings();
+    const body={...payload(),online:true,settings};
+    const value=await request('generate',body);
+    if (value.artifact_id!==generated.artifact_id) throw Error('参数改变了固件，请重新生成并部署。');
+    const actual=useDevice ? await request('run',{...body,...deviceIds()}) : null;
+    playback=null;
+    generated=value;
+    lastContext=body;
+    measured=actual;
+    batchIndex=0;
+    field('BatchSource').value=actual?'device':'reference';
+    if (actual) synchronized(settings);
+    else parameterState(settings);
+    const result=actual || value.batch_reference || value.expected;
+    const m=result.metrics;
+    if (result.trace?.index) batchIndex=Math.max(0,result.trace.index-1);
     showMeasurement();
-    const ids = paired() ? {device_ids:{tx:device('tx').id, rx:device('rx').id}} : {device_id:device().id};
-    measured = await request('run', {...payload(), ...ids});
+    switchPane('Observe');
+    status((useDevice?'板端回读':'电脑参考')+'  交付 '+m.received_frames+' / '+m.expected_frames+' 帧'+
+      (m.retransmissions==null?'':'  重传 '+m.retransmissions+' 次'));
+  }
+  field('Reference').onclick=()=>operation('正在生成电脑参考…',()=>runLive(false));
+  field('LiveRun').onclick=()=>operation('正在等待板端回读…',()=>runLive(true));
+  field('Measure').onclick = () => operation('正在等待板端回读…', async () => {
+    if (generated.online) return runLive(true);
+    measured = playback = null;
+    showMeasurement();
+    measured = await request('run', {...payload(), ...deviceIds()});
+    synchronized({});
     if (measured.frames) field('BatchSource').value = 'device';
     showMeasurement();
     if (measured.frames) {
+      switchPane('Observe');
       status('批次完成  交付 '+measured.metrics.received_frames+' / '+measured.metrics.expected_frames+
         ' 帧  重传 '+measured.metrics.retransmissions+' 次'+(measured.status==='idle'?'  接收端空闲超时':''));
       return;
@@ -549,5 +838,9 @@ window.createCommunicationBoard = function (core, ctx) {
   field('ResultSave').onclick = () => {
     if (measured) core.download('开发板实测.json', JSON.stringify(measured,null,2), 'application/json');
   };
-  return {render, invalidate, buttons};
+  const lab = window.createCommunicationBoardLab(core,{
+    field, status, request, operation, payload, switchPane, buttons, paired, parameterState, synchronized,
+    blockName:nameFor, project:()=>generated, ids:deviceIds, inspectBlock, openReplay, currentRecord
+  });
+  return {render, invalidate, buttons, replaceProgram(){online=false;previousArtifact='';}};
 };

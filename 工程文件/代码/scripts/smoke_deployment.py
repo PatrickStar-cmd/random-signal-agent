@@ -92,6 +92,16 @@ def check(base_url):
             assert m['crc_errors'] == 10 and len(pair['batch_reference']['frames']) == 100
         assert set(pair['endpoints']) == {'tx', 'rx'} and pair['expected']['metrics']['ber'] == 0
         assert request('/api/communications/board-export', payload).startswith(b'PK')
+    assert len(communication_catalog['board_kinds']) == 35
+    live = [p['program'] for key,p in communication_catalog['presets'].items() if key.startswith('board_live_')]
+    assert len(live) == 12
+    for program in live:
+        payload = {'document':program,'targets':{'tx':{'board':'pico_w','language':'micropython'},
+                                                'rx':{'board':'esp32s3','language':'cpp'}}}
+        pair = json.loads(request('/api/communications/board-generate',payload))
+        assert pair['online'] and len(pair['source_map']) == len(program['blocks'])
+        assert pair['batch_reference']['trace']['index'] == 1
+        assert request('/api/communications/board-export',payload).startswith(b'PK')
     program=communication_catalog['presets']['soft_viterbi']['program']
     compiled=json.loads(request('/api/communications/build',{'program':program}))
     scanned=json.loads(request('/api/communications/sweep',{'program':compiled['program'],'token':compiled['token'],'settings':{'block_id':'block-3','start':0,'stop':2,'step':2,'frames':2,'target_errors':100}}))

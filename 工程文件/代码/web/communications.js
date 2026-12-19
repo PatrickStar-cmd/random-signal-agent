@@ -274,6 +274,9 @@
       byId('cmDetails').textContent='电脑 UART 字节回环  '+result.uart.baudrate+' Baud  '+result.uart.valid_bits+' 个有效编码比特打包为 '+result.uart.packed_bytes.length+' 字节。开发板面板可运行引脚实测。';return;
     }
     if(result.transport==='iq'){byId('cmDetails').textContent=`I/Q 录波：${result.advanced.iq.name}   ${result.advanced.iq.samples} 点   ${result.advanced.sample_rate} Hz   恢复 ${result.sink.count} 个比特`;return;}
+    if(result.transport==='board'){
+      byId('cmDetails').textContent='单板数字基带电脑参考  '+result.constellation.scheme.toUpperCase()+'  '+m.symbol_count+' 个符号';return;
+    }
     if(result.advanced){
       const a=result.advanced,r=a.recovery,f=r.frame;
       byId('cmDetails').textContent=`${a.scheme}；SER ${(100*m.ser).toFixed(3)}%；${m.crc_pass===null?'':`CRC ${m.crc_pass?'通过':'未通过'}；`}${r.frequency?`估计频偏 ${r.frequency.estimated_hz.toFixed(3)} Hz；`:''}${f?`帧同步${f.detected?'成功':'未锁定'}，相关峰 ${f.peak.toFixed(3)}，起点 ${f.start_symbol}；`:''}${a.ofdm?`OFDM ${a.ofdm.nfft} 点，CP ${a.ofdm.cp}，PAPR ${a.ofdm.papr_db.toFixed(2)} dB；`:''}${(a.codecs||[]).filter(v=>v.kind==='ldpc_decode').map(v=>`LDPC ${v.iterations} 次迭代，${v.failed_codewords} 个码字校验未通过。`).join('')}`;return;
@@ -297,7 +300,7 @@
     const uart=result?.transport==='uart';
     const rows=uart?[
       ['译码后误码率',m.ber==null?'无可比较位':(100*m.ber).toFixed(3)+'%',m.bit_errors+' / '+m.bit_count+' bit'],
-      ['有效编码比特',String(m.coded_bit_count),'按有效长度拆包'],
+      [result.uart.iq?'I/Q 载荷位数':'有效编码比特',String(m.coded_bit_count),'按有效长度拆包'],
       ['串口速率',result.uart.baudrate+' Baud',result.uart.batch?'双板连续收发参考':'电脑参考回环'],
       ['收到帧数',m.received_frames+' / '+m.expected_frames,'丢帧 '+m.lost_frames]
     ]:result?.transport==='iq'?[['录波采样数',String(result.advanced.iq.samples),'完整复数 I/Q 采样'],['接收比特数',String(result.sink.count),result.advanced.scheme],['采样率',result.advanced.sample_rate+' Hz','录波元数据'],['接收功率',m.rx_power.toPrecision(4),'判决前平均复功率']]:direct?[
@@ -321,11 +324,11 @@
     for(const tab of root.querySelectorAll('[data-cm-plot]'))tab.hidden=tab.dataset.cmPlot==='timing'?!recovery?.timing:tab.dataset.cmPlot==='convergence'?!recovery?.equalizer?.updates:tab.dataset.cmPlot==='eye'?!wave?.eye:tab.dataset.cmPlot==='constellation'?!result?.constellation:tab.dataset.cmPlot==='correlation'?!(result?.advanced?.recovery.frame||result?.advanced?.source_correlation):tab.dataset.cmPlot==='ofdm'?!result?.advanced?.ofdm:['transmitter','spectrum'].includes(tab.dataset.cmPlot)?!wave:false;
     root.querySelector('[data-cm-plot="transmitter"]').textContent=result?.baseband?'发送波形':'已调 I / Q';
     root.querySelector('[data-cm-plot="spectrum"]').textContent=result?.baseband?'发送频谱':'已调频谱';
-    root.querySelector('[data-cm-plot="channel"]').textContent=uart?'UART 拆包比特':result?.baseband?'信道波形':'信道 I / Q';
+    root.querySelector('[data-cm-plot="channel"]').textContent=uart&&!result.uart.iq?'UART 拆包比特':result?.baseband?'信道波形':'信道 I / Q';
     if(wave&&((plot==='constellation'&&!result.constellation)||(plot==='eye'&&!wave.eye)))plot='transmitter';
     if(plot==='stage'||(!wave&&['transmitter','spectrum','eye'].includes(plot)))plot='constellation';
     if(root.querySelector(`[data-cm-plot="${plot}"]`)?.hidden)plot=wave?'transmitter':'constellation';
-    if(uart)plot='channel';
+    if(uart&&!result.constellation)plot='channel';
     root.querySelectorAll('[data-cm-plot]').forEach(tab=>tab.setAttribute('aria-pressed',tab.dataset.cmPlot===plot?'true':'false'));
     showTrace();drawSink();drawAnalysis();buttons();
   }
@@ -370,9 +373,10 @@
     if(root.hidden)return;const view=surface('cmAnalysisCanvas'),{x,width,height}=view;
     if(!result){byId('cmAnalysisCaption').textContent='Run 后显示接收星座与信道 I / Q。';x.fillStyle='#6b80a0';x.textAlign='center';x.fillText('Run 后，观察信号在信道中的变化。',width/2,height/2);return}
     const wave=result.analog||result.baseband||result.advanced,recovery=wave?.recovery;
-    if(result.transport==='uart'){
+    if(result.transport==='uart'&&!result.constellation){
+      if(result.uart.iq){byId('cmAnalysisCaption').textContent='本批交付 0 帧，逐帧记录见开发板面板。';return;}
       const samples=result.channel.i,end=Math.max(1,samples.length-1),axis=axes(view,-.15,1.15,end,'编码比特序号');axis.xEnd=end;
-      line(view,samples,axis,'#248b80',true);byId('cmAnalysisCaption').textContent='电脑 UART 回环拆包结果  '+samples.length+' / '+result.uart.valid_bits+' 位';return;
+      line(view,samples,axis,'#248b80',true);byId('cmAnalysisCaption').textContent=(result.uart.batch?'双板 UART 参考  ':'电脑 UART 回环拆包结果  ')+samples.length+' / '+result.uart.valid_bits+' 位';return;
     }
     if(plot==='stage'&&result.advanced){
       const s=result.advanced.stages.find(s=>s.id===byId('cmStage').value);if(!s)return;
@@ -422,6 +426,9 @@
     x.fillStyle='#248b8050';for(let i=0;i<c.i.length;i++){x.beginPath();x.arc(px(c.i[i]),py(c.q[i]),2,0,2*Math.PI);x.fill()}
     x.strokeStyle='#7658bd';x.lineWidth=2;c.ideal_i.forEach((v,i)=>{const a=px(v),b=py(c.ideal_q[i]);x.beginPath();x.moveTo(a-5,b);x.lineTo(a+5,b);x.moveTo(a,b-5);x.lineTo(a,b+5);x.stroke()});
     x.fillStyle='#536b8e';x.textAlign='left';x.fillText('Q',left-9,12);x.fillText('I',left+area+9,top+area/2);
+    if(result.uart?.iq||result.transport==='board'){
+      byId('cmAnalysisCaption').textContent=c.scheme.toUpperCase()+' 解调前星座  绿色接收点 / 紫色理想点  '+c.count+' 个符号';return;
+    }
     byId('cmAnalysisCaption').textContent=`${c.scheme.toUpperCase()} 判决前星座   绿色接收点（前 ${c.count} 个）/ 紫色理想点；按解调器设置进行已知增益与相位补偿。`;
   }
   function drawSweep(){

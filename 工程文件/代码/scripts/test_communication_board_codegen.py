@@ -147,9 +147,11 @@ class BoardCodegenTests(unittest.TestCase):
             generate({'document_schema': 2, 'graph': graph.demo()}, 'cpp', 'pico')
         self.assertEqual(error.exception.block_ids, ['merge'])
         awgn = c.preset(['bit_pattern', 'mod_bpsk', 'awgn', 'demod_bpsk', 'sink'])
+        self.assertTrue(generate(awgn, 'cpp', 'pico')['online'])
+        ook = c.preset(['bit_pattern', 'mod_ook', 'ideal', 'demod_ook', 'sink'])
         with self.assertRaises(BoardCodeError) as error:
-            generate(awgn, 'cpp', 'pico')
-        self.assertEqual(error.exception.block_ids, ['block-2'])
+            generate(ook, 'cpp', 'pico')
+        self.assertEqual(error.exception.block_ids, ['block-1','block-3'])
         long_input = c.preset(['bit_pattern', 'mod_bpsk', 'ideal', 'demod_bpsk', 'sink'],
                               {0: {'pattern': '1' * 2049}})
         with self.assertRaises(BoardCodeError) as error:
@@ -222,7 +224,7 @@ class BoardCodegenTests(unittest.TestCase):
             (folder / 'pico/stdlib.h').write_text('inline void stdio_init_all() {}\n')
             (folder / 'hardware').mkdir()
             (folder / 'hardware/uart.h').write_text(CPP_UART)
-            programs = [entry['program'] for name, entry in c.PRESETS.items() if name.startswith('board_') and not name.startswith('board_link_')]
+            programs = [entry['program'] for name, entry in c.PRESETS.items() if name.startswith('board_') and not name.startswith(('board_link_', 'board_live_'))]
             programs.append(c.preset(['bit_pattern', 'hamming_encode', 'mod_qpsk', 'ideal', 'demod_qpsk',
                                       'bit_flip', 'hamming_decode', 'sink'],
                                      {0: {'pattern': '101100101'}, 5: {'codeword': 3, 'position': 7}}))

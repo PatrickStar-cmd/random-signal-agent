@@ -1,0 +1,331 @@
+# RandomSign online communication experiment
+@DSP@
+
+import json
+import sys
+from binascii import hexlify
+
+ARTIFACT_ID = "@ARTIFACT@"
+BOARD = "@BOARD@"
+ROLE = "@ROLE@"
+STEPS = [
+@PROGRAM@
+]
+
+
+def send(nonce, record_type, **fields):
+    fields['type'] = record_type
+    fields['nonce'] = nonce
+    print('RS050 ' + json.dumps(fields))
+
+
+def open_uart():
+    from machine import Pin, UART
+    return UART(@UART@, baudrate=@BAUDRATE@, bits=8, parity=None, stop=1,
+                tx=Pin(@TX@), rx=Pin(@RX@, Pin.IN, Pin.PULL_UP), rxbuf=2048, timeout=1)
+
+
+def crc16(data):
+    crc = 0xffff
+    for value in data:
+        crc ^= value << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ (0x1021 if crc & 0x8000 else 0)) & 0xffff
+    return crc
+
+
+def packet(kind, tag, seq, attempt, count=0, payload=b''):
+    raw = bytearray(b'RS\x03')
+    raw.append(ord(kind))
+    raw.extend(tag.to_bytes(2, 'big'))
+    raw.extend(seq.to_bytes(2, 'big'))
+    raw.append(attempt)
+    raw.extend(count.to_bytes(2, 'big'))
+    raw.extend(payload)
+    raw.extend(crc16(raw).to_bytes(2, 'big'))
+    return raw
+
+
+def write_packet(port, raw):
+    wire = bytearray(b'\x7e')
+    for value in raw:
+        if value in (125, 126):
+            wire.append(125)
+            value ^= 32
+        wire.append(value)
+    wire.append(126)
+    if port.write(wire) != len(wire):
+        raise OSError('UART write')
+    port.flush()
+
+
+def read_packet(port, timeout):
+    start = time.ticks_ms()
+    raw = bytearray()
+    started = escaped = False
+    while time.ticks_diff(time.ticks_ms(), start) < timeout:
+        sample = port.read(1)
+        if not sample:
+            continue
+        value = sample[0]
+        if value == 126:
+            if started and raw and not escaped:
+                return raw
+            raw = bytearray()
+            started, escaped = True, False
+        elif started:
+            if escaped:
+                raw.append(value ^ 32)
+                escaped = False
+            elif value == 125:
+                escaped = True
+            else:
+                raw.append(value)
+            if len(raw) > 269:
+                started = False
+    return None
+
+
+def read16(raw, offset):
+    return (raw[offset] << 8) | raw[offset+1]
+
+
+def wait_for(port, expected, start, timeout):
+    elapsed = time.ticks_diff(time.ticks_ms(), start)
+    while elapsed < timeout:
+        raw = read_packet(port, timeout - elapsed)
+        if raw == expected:
+            return True
+        elapsed = time.ticks_diff(time.ticks_ms(), start)
+    return False
+
+
+def probe(port, nonce, tag, base):
+    data = packet('D', tag, base, 1, 8, b'\x55')
+    ack = packet('A', tag, base, 1)
+    if ROLE == 'tx':
+        write_packet(port, data)
+        return wait_for(port, ack, time.ticks_ms(), 1500)
+    send(nonce, 'ready')
+    if wait_for(port, data, time.ticks_ms(), 2000):
+        write_packet(port, ack)
+        return True
+    return False
+
+
+def event(nonce, start, seq, attempt, name, data=b'', timestamp=None, **extra):
+    if timestamp is None:
+        timestamp = time.ticks_ms()
+    send(nonce, 'batch', seq=seq, attempt=attempt, event=name,
+         ms=time.ticks_diff(timestamp, start), data=hexlify(data).decode(), **extra)
+
+
+def capture_trace(trace, index, attempt):
+    trace.pop('source', None)
+    trace.pop('anomaly', None)
+    trace['index'] = index + 1
+    trace['attempt'] = attempt
+    return trace
+
+
+def transmit(port, nonce, cfg, tag, base, start):
+    captured = None
+    frames, interval, arq, retries, timeout = cfg[:5]
+    trace_frame = cfg[25]
+    for index in range(frames):
+        if index:
+            time.sleep_ms(interval)
+        seq = (base + index) & 65535
+        values, trace, _ = run_steps(STEPS, cfg, index, 1, [])
+        event(nonce, start, seq, 0, 'source', pack_bits(trace['source']))
+        payload = pack_wire(values, cfg)
+        if index + 1 == trace_frame:
+            captured = capture_trace(trace, index, 1)
+        for attempt in range(1, 2 + arq*retries):
+            damage = fault(cfg, index, attempt)
+            dropped = damage == 2 or drop_data(cfg, index, attempt)
+            raw = packet('D', tag, seq, attempt, cfg[28], payload)
+            if damage == 1:
+                bit = cfg[9] - 1
+                raw[11 + bit//8] ^= 1 << (7 - bit%8)
+            if not dropped:
+                time.sleep_ms(delay_ms(cfg, index, attempt))
+                write_packet(port, raw)
+            # Timestamp ACK before USB logging so verbose traces do not inflate RTT.
+            wait = time.ticks_ms()
+            if arq:
+                ack = packet('A', tag, seq, attempt)
+                confirmed = wait_for(port, ack, wait, timeout)
+                finished = time.ticks_ms()
+            action = 'drop_data' if dropped else 'flip' if damage == 1 else 'send'
+            event(nonce, start, seq, attempt, action, raw if trace_frame >= 0 and not dropped else b'', wait)
+            if trace_frame == 0 and captured is None and (damage or dropped):
+                captured = capture_trace(trace, index, attempt)
+            if not arq:
+                break
+            if confirmed:
+                rtt = time.ticks_diff(finished, wait)
+                event(nonce, start, seq, attempt, 'acked', ack, finished, rtt_ms=rtt)
+                break
+            event(nonce, start, seq, attempt, 'timeout', timestamp=finished)
+            if trace_frame == 0 and captured is None:
+                captured = capture_trace(trace, index, attempt)
+            if attempt == retries + 1:
+                event(nonce, start, seq, attempt, 'exhausted')
+    duration = time.ticks_diff(time.ticks_ms(), start)
+    write_packet(port, packet('E', tag, base, 0))
+    return True, duration, captured
+
+
+def bridge_only(values):
+    # Damaged packets are observable at the bridge, never passed into the decoder.
+    if values and isinstance(values[0], tuple):
+        values = [(i if math.isfinite(i) else 0., q if math.isfinite(q) else 0.) for i, q in values]
+    key = STEPS[0][0]
+    return {'nodes': {key: values}, 'timings_us': {key: 0}, 'syndromes': {}, 'viterbi': {}}
+
+
+def receive(port, nonce, cfg, tag, base, start):
+    captured = None
+    frames, interval, arq, retries, timeout = cfg[:5]
+    trace_frame = cfg[25]
+    count = cfg[28]
+    attempts = 1 + arq*retries
+    last = -1
+    # The transmitter may intentionally suppress successive DATA packets.
+    quiet = frames if cfg[22] or (cfg[5] == 2 and cfg[7] == 1) else 2
+    idle = 10000 + quiet * (interval + attempts * (arq*timeout + cfg[23] + cfg[24] + 1000))
+    end = packet('E', tag, base, 0)
+    send(nonce, 'ready')
+    active = time.ticks_ms()
+    while time.ticks_diff(time.ticks_ms(), active) < idle:
+        raw = read_packet(port, idle - time.ticks_diff(time.ticks_ms(), active))
+        if raw == end:
+            return True, time.ticks_diff(time.ticks_ms(), start), captured
+        if (raw is None or len(raw) != 13 + (count + 7)//8 or raw[:4] != b'RS\x03D' or
+                read16(raw, 4) != tag or read16(raw, 9) != count):
+            continue
+        seq, attempt = read16(raw, 6), raw[8]
+        index = (seq - base) & 65535
+        if index >= frames or not 1 <= attempt <= attempts:
+            continue
+        active = time.ticks_ms()
+        show_data = raw if trace_frame >= 0 else b''
+        if crc16(raw[:-2]) != read16(raw, len(raw)-2):
+            if captured is None and trace_frame in (0, index + 1):
+                captured = capture_trace(bridge_only(unpack_wire(raw[11:-2], cfg)), index, attempt)
+            event(nonce, start, seq, attempt, 'crc_error', show_data)
+            continue
+        values = unpack_wire(raw[11:-2], cfg)
+        decoded, trace, valid = run_steps(STEPS, cfg, index, attempt, values)
+        omit_ack = fault(cfg, index, attempt) == 3
+        if arq and valid and not omit_ack:
+            write_packet(port, packet('A', tag, seq, attempt))
+        anomaly = trace['anomaly'] or omit_ack or index <= last or attempt > 1
+        if captured is None and (index + 1 == trace_frame or (trace_frame == 0 and anomaly)):
+            captured = capture_trace(trace, index, attempt)
+        event(nonce, start, seq, attempt, 'received', show_data)
+        if not valid:
+            event(nonce, start, seq, attempt, 'biz_error', pack_bits(decoded))
+            continue
+        if index <= last:
+            event(nonce, start, seq, attempt, 'duplicate')
+        else:
+            last = index
+            event(nonce, start, seq, attempt, 'deliver', pack_bits(decoded))
+        if arq:
+            event(nonce, start, seq, attempt, 'drop_ack' if omit_ack else 'ack_sent')
+    return False, time.ticks_diff(time.ticks_ms(), start), captured
+
+
+def run_experiment(port, nonce, cfg):
+    start = time.ticks_ms()
+    trace = None
+    if ROLE == 'single':
+        local = list(cfg)
+        local[25] = 1
+        _, sample, _ = run_steps(STEPS, local, 0, 1, [])
+        trace = capture_trace(sample, 0, 1)
+        ok = True
+        duration = time.ticks_diff(time.ticks_ms(), start)
+    else:
+        while port.any():
+            port.read(port.any())
+        base = int(nonce[-4:], 16)
+        tag = crc16(nonce.encode())
+        if cfg[26]:
+            ok = probe(port, nonce, tag, base)
+            duration = time.ticks_diff(time.ticks_ms(), start)
+        elif ROLE == 'tx':
+            ok, duration, trace = transmit(port, nonce, cfg, tag, base, start)
+        else:
+            ok, duration, trace = receive(port, nonce, cfg, tag, base, start)
+    if trace is not None:
+        send(nonce, 'trace', **trace)
+    send(nonce, 'done', ms=duration, ok=ok)
+
+
+def valid_hex(word, length):
+    return len(word) == length and all(c in '0123456789abcdef' for c in word)
+
+
+def settings(fields):
+    if len(fields) <= 30 + STEPS[-1][4]:
+        raise ValueError('Missing step lengths')
+    cfg = [word if i == 29 else int(word) for i, word in enumerate(fields)]
+    text = b'' if cfg[29] == '-' else unhexlify(cfg[29])
+    if (not 1 <= cfg[0] <= 100 or cfg[2] not in (0, 1) or not 0 <= cfg[3] <= 3 or
+            cfg[10] not in (0, 1, 2) or cfg[11] not in (8, 12, 16) or
+            any(not 1 <= size <= 2048 for size in cfg[30:])):
+        raise ValueError('Invalid configuration')
+    for _, kind, _, _, position in STEPS:
+        size = cfg[30 + position]
+        if kind in ('text', 'bit_pattern') and size > 8 * len(text):
+            raise ValueError('Short source')
+        if kind == 'uart_link':
+            width = (1, 64, 16 if cfg[11] == 8 else 32)[cfg[10]]
+            if cfg[28] != size * width or cfg[28] > 2048:
+                raise ValueError('Invalid payload size')
+            if cfg[5] == 1 and not 1 <= cfg[9] <= cfg[28]:
+                raise ValueError('Invalid fault position')
+    return cfg
+
+
+def serve():
+    port = None
+    cfg = None
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            return
+        fields = line.split()
+        if len(fields) < 2 or not valid_hex(fields[1], 12):
+            continue
+        command, nonce = fields[:2]
+        if command == 'HELLO':
+            send(nonce, 'hello', artifact_id=ARTIFACT_ID, board=BOARD,
+                 language='micropython', role=ROLE, protocol=3)
+        elif command == 'CFG':
+            cfg = None
+            if len(fields) < 5 or fields[2] != ARTIFACT_ID or not valid_hex(fields[3], 8):
+                send(nonce, 'error')
+                continue
+            try:
+                cfg = settings(fields[4:])
+            except ValueError:
+                send(nonce, 'error')
+                continue
+            session = nonce
+            token = fields[3]
+            send(nonce, 'configured', token=token)
+        elif command == 'RUN':
+            if cfg is None or len(fields) != 3 or nonce != session or fields[2] != token:
+                send(nonce, 'error')
+                continue
+            if ROLE != 'single' and port is None:
+                port = open_uart()
+            run_experiment(port, nonce, cfg)
+
+
+if __name__ == '__main__':
+    serve()

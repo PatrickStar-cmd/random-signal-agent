@@ -1,10 +1,10 @@
-# v0.5.3 Installation and deployment
+# v0.5.4 Installation and deployment
 
-**v0.5.3 双板连续传输与自动重传实验** adds two 100-frame Scratch experiments. Run the same PRBS9 stream with direct transmission or stop-and-wait ARQ, inject DATA or ACK faults, and export per-frame results. The example bundle includes both endpoint roles for Pico, Pico W and ESP32-S3 in C++ and MicroPython. Physical board acceptance is pending. [Experiment and wiring guide](工程文件/代码/docs/communications-v053.md)
+**v0.5.4 双板数字基带通信与在线实验增强** adds 12 Scratch projects for bit and I/Q transmission, channel impairments, forward error correction with ARQ, online parameter sweeps and trace replay. The example bundle contains 144 endpoint projects covering C++ and MicroPython for Pico, Pico W and ESP32-S3. Physical board acceptance is pending. [Online experiments and wiring](工程文件/代码/docs/communications-v054.md)
 
-Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.3/random-signal-agent-v0.5.3-deploy.zip) for the complete application. The [dual-board example bundle](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.3/random-signal-agent-v0.5.3-board-examples.zip) supplies generated sources and compiled images for the sample projects. Use Python 3.12–3.14 for local USB deployment. [Previous release](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.2)
+Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.4/random-signal-agent-v0.5.4-deploy.zip) for the complete application. The [dual-board example bundle](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.4/random-signal-agent-v0.5.4-board-examples.zip) supplies generated sources and compiled images for the sample projects. Use Python 3.12–3.14 for local USB deployment. [Previous release](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.3)
 
-Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.5.3/工程文件/代码` in a deployment archive).
+Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.5.4/工程文件/代码` in a deployment archive).
 
 ## Windows
 
@@ -47,7 +47,7 @@ The check covers health, Web assets, Agent mode, streaming responses, CSV upload
 
 ## 中文说明
 
-下载 v0.5.3 部署包并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose；默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
+下载 v0.5.4 部署包并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose；默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
 
 完整应用包含对话、分析、上传及音频处理，不需要外部模型密钥即可使用本地工具链。服务器部署、模型配置与日志查看见[部署说明](工程文件/代码/DEPLOY.md)。
 

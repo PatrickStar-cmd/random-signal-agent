@@ -1,0 +1,939 @@
+// RandomSign online UART experiment. Commands arrive over the independent USB console.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <complex>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+@PLATFORM_INCLUDES@
+#include "board_uart.hpp"
+#include "batch_clock.hpp"
+
+using Bytes = std::vector<uint8_t>;
+using IQ = std::complex<double>;
+using Symbols = std::vector<IQ>;
+constexpr char artifact[] = "@ARTIFACT@";
+constexpr char role[] = "@ROLE@";
+constexpr double pi = 3.14159265358979323846;
+
+struct Step {
+    const char *id;
+    const char *kind;
+    int a, b, index;
+};
+
+constexpr Step program[] = {
+@PROGRAM@
+};
+
+enum Field {
+    Frames, Interval, Arq, Retries, Timeout, Fault, FaultFirst, FaultEvery, FaultAttempt, FaultBit,
+    WireMode, Precision, Seed, Snr, Attenuation, Phase, BitError, BurstStart, BurstLength,
+    BurstFirst, BurstEvery, BurstAlternate, Loss, Delay, Jitter, TraceFrame, Probe, SourceBits, WireBits,
+    Text, Counts
+};
+
+struct Config {
+    std::array<int, Text> values{};
+    Bytes text;
+    std::vector<unsigned> lengths;
+    int operator[](Field field) const { return values[field]; }
+    unsigned length(const Step &step) const { return lengths[step.index]; }
+    unsigned attempts() const { return 1 + values[Arq] * values[Retries]; }
+};
+
+struct Signal {
+    Bytes bits;
+    Symbols iq;
+};
+
+static uint32_t clock_us() {
+#if defined(ESP_PLATFORM)
+    return uint32_t(esp_timer_get_time());
+#elif defined(PICO_ON_DEVICE)
+    return uint32_t(time_us_64());
+#else
+    return clock_ms() * 1000;
+#endif
+}
+
+struct RandomStream {
+    uint32_t state;
+    RandomStream(const Config &cfg, unsigned index, unsigned attempt, unsigned stream) {
+        // Mix adjacent frames before the one-draw loss and jitter streams.
+        state = uint32_t(cfg[Seed]) + 1009*index + 9176*attempt + 65537*stream;
+        for (int i = 0; i < 2; ++i) state = (state ^ (state >> 16)) * 0x45d9f3bu;
+        state = (state ^ (state >> 16)) % 2147483647u;
+        if (!state) state = 1;
+    }
+    double draw() {
+        state = uint64_t(state) * 16807 % 2147483647u;
+        return double(state) / 2147483647.0;
+    }
+};
+
+static int schedule(int frame, int first, int period) {
+    int delta = frame - first;
+    if (!delta) return 1;
+    if (delta > 0 && period && delta % period == 0) return 1 + delta / period;
+    return 0;
+}
+
+static int fault(const Config &cfg, unsigned index, unsigned attempt) {
+    bool selected = schedule(index+1, cfg[FaultFirst], cfg[FaultEvery]);
+    return selected && (!cfg[FaultAttempt] || unsigned(cfg[FaultAttempt]) == attempt) ? cfg[Fault] : 0;
+}
+
+static uint16_t crc16(const uint8_t *data, size_t size) {
+    uint16_t crc = 0xffff;
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= uint16_t(data[i]) << 8;
+        for (int j = 0; j < 8; ++j)
+            crc = crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1;
+    }
+    return crc;
+}
+
+static std::string hex(const Bytes &data) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(2 * data.size());
+    for (uint8_t v : data) {
+        result += digits[v >> 4];
+        result += digits[v & 15];
+    }
+    return result;
+}
+
+static Bytes pack(const Bytes &bits) {
+    Bytes out((bits.size() + 7) / 8);
+    for (size_t i = 0; i < bits.size(); ++i)
+        out[i/8] |= bits[i] << (7-i%8);
+    return out;
+}
+
+static Bytes unpack(const uint8_t *data, size_t bit_count) {
+    Bytes bits(bit_count);
+    for (size_t i = 0; i < bit_count; ++i)
+        bits[i] = (data[i/8] >> (7-i%8)) & 1;
+    return bits;
+}
+
+static uint16_t word(const Bytes &data, size_t pos) {
+    return (uint16_t(data[pos]) << 8) | data[pos+1];
+}
+
+static void write_packet(const Bytes &raw) {
+    Bytes wire{126};
+    wire.reserve(2 * raw.size() + 2);
+    for (uint8_t v : raw) {
+        if (v == 125 || v == 126) {
+            wire.push_back(125);
+            v ^= 32;
+        }
+        wire.push_back(v);
+    }
+    wire.push_back(126);
+    link_write(wire.data(), wire.size());
+    drain_uart();
+}
+
+// DATA, ACK and end-of-run packets all use the same escaped, CRC-protected envelope.
+static Bytes packet(char kind, uint16_t tag, uint16_t seq, unsigned attempt, unsigned count = 0,
+                    const Bytes &payload = {}) {
+    Bytes raw{'R','S',3,uint8_t(kind),uint8_t(tag >> 8),uint8_t(tag),uint8_t(seq >> 8),uint8_t(seq),
+              uint8_t(attempt),uint8_t(count >> 8),uint8_t(count)};
+    raw.insert(raw.end(), payload.begin(), payload.end());
+    const uint16_t crc = crc16(raw.data(), raw.size());
+    raw.push_back(uint8_t(crc >> 8));
+    raw.push_back(uint8_t(crc));
+    return raw;
+}
+
+static bool header(const Bytes &raw, char kind, uint16_t tag, unsigned count) {
+    return raw.size() == 13 + (count + 7)/8 && raw[0] == 'R' && raw[1] == 'S' &&
+           raw[2] == 3 && raw[3] == kind && word(raw, 4) == tag && word(raw, 9) == count;
+}
+
+static bool valid_crc(const Bytes &raw) {
+    return word(raw, raw.size()-2) == crc16(raw.data(), raw.size()-2);
+}
+
+static Bytes read_packet(uint32_t timeout) {
+    const uint32_t start = clock_ms();
+    Bytes raw;
+    bool collecting = false, escaped = false;
+    while (clock_ms() - start < timeout) {
+        uint8_t v;
+        if (!link_read(v, 2)) continue;
+        if (v == 126) {
+            if (collecting && !raw.empty() && !escaped) return raw;
+            raw.clear();
+            collecting = true;
+            escaped = false;
+        } else if (collecting) {
+            if (escaped) {
+                raw.push_back(v ^ 32);
+                escaped = false;
+            } else if (v == 125) {
+                escaped = true;
+            } else {
+                raw.push_back(v);
+            }
+            if (raw.size() > 13 + 256) collecting = false;
+        }
+    }
+    return {};
+}
+
+static Bytes pack_wire(const Signal &signal, const Config &cfg) {
+    if (!cfg[WireMode]) return pack(signal.bits);
+    Bytes payload;
+    const int precision = cfg[Precision];
+    const int scale = (1 << (precision-1)) - 1;
+    for (IQ point : signal.iq) {
+        for (double v : {point.real(), point.imag()}) {
+            if (cfg[WireMode] == 1) {
+                float sample = float(v);
+                uint32_t bits;
+                std::memcpy(&bits, &sample, sizeof(bits));
+                for (int shift = 24; shift >= 0; shift -= 8) payload.push_back(uint8_t(bits >> shift));
+            } else {
+                int sample = int(std::round(std::clamp(v, -1.0, 1.0) * scale));
+                if (precision > 8) payload.push_back(uint8_t(uint16_t(sample) >> 8));
+                payload.push_back(uint8_t(sample));
+            }
+        }
+    }
+    return payload;
+}
+
+static Signal unpack_wire(const Bytes &raw, const Config &cfg) {
+    Signal signal;
+    if (!cfg[WireMode]) {
+        signal.bits = unpack(raw.data()+11, cfg[WireBits]);
+        return signal;
+    }
+    const int scale = (1 << (cfg[Precision]-1)) - 1;
+    size_t cursor = 11;
+    auto read_axis = [&]() -> double {
+        if (cfg[WireMode] == 1) {
+            uint32_t bits = 0;
+            for (int j = 0; j < 4; ++j) bits = (bits << 8) | raw[cursor++];
+            float sample;
+            std::memcpy(&sample, &bits, sizeof(sample));
+            return std::isfinite(sample) ? sample : 0.0;
+        }
+        if (cfg[Precision] == 8) return double(int8_t(raw[cursor++])) / scale;
+        const int16_t sample = int16_t(word(raw, cursor));
+        cursor += 2;
+        return double(sample) / scale;
+    };
+    while (cursor < raw.size()-2) {
+        const double i = read_axis();
+        signal.iq.emplace_back(i, read_axis());
+    }
+    return signal;
+}
+
+static Bytes interleave(Bytes bits, unsigned cols) {
+    const size_t rows = (bits.size() + cols - 1) / cols;
+    bits.resize(rows*cols);
+    Bytes out(bits.size());
+    for (size_t i = 0; i < bits.size(); ++i)
+        out[(i%cols)*rows + i/cols] = bits[i];
+    return out;
+}
+
+static Bytes deinterleave(const Bytes &bits, unsigned cols, size_t valid_bits) {
+    const size_t rows = bits.size() / cols;
+    Bytes out(valid_bits);
+    for (size_t i = 0; i < valid_bits; ++i)
+        out[i] = bits[(i%cols)*rows + i/cols];
+    return out;
+}
+
+static Bytes crc_bits(const Bytes &bits, int width) {
+    uint32_t crc = width == 16 ? 0xffffu : 0xffffffffu;
+    const uint32_t mask = crc;
+    const uint32_t polynomial = width == 16 ? 0x1021 : 0x04c11db7;
+    for (uint8_t bit : bits) {
+        const bool feedback = (crc >> (width-1)) ^ bit;
+        crc = (crc << 1) & mask;
+        if (feedback) crc ^= polynomial;
+    }
+    Bytes out;
+    for (int i = width-1; i >= 0; --i) out.push_back((crc >> i) & 1);
+    return out;
+}
+
+static Bytes pn(unsigned count, unsigned degree, unsigned state, unsigned skip = 0) {
+    const unsigned tap = degree == 9 ? 4 : 1;
+    skip %= (1u << degree) - 1;
+    Bytes out;
+    out.reserve(count);
+    for (unsigned i = 0; i < skip + count; ++i) {
+        if (i >= skip) out.push_back(state & 1);
+        const unsigned feedback = (state ^ (state >> tap)) & 1;
+        state = (state >> 1) | (feedback << (degree-1));
+    }
+    return out;
+}
+
+using Scores = std::array<int,4>;
+using History = std::vector<Scores>;
+
+static Bytes hamming_encode(Bytes bits) {
+    bits.resize((bits.size()+3)/4*4);
+    Bytes out;
+    out.reserve(bits.size()/4*7);
+    for (size_t i = 0; i < bits.size(); i += 4) {
+        int a=bits[i], b=bits[i+1], c=bits[i+2], d=bits[i+3];
+        for (int bit : {a^b^d, a^c^d, a, b^c^d, b, c, d}) out.push_back(bit);
+    }
+    return out;
+}
+
+static Bytes hamming_decode(Bytes bits, size_t valid_bits, Bytes &syndromes) {
+    Bytes out;
+    out.reserve(bits.size()/7*4);
+    for (size_t i = 0; i < bits.size(); i += 7) {
+        unsigned s = 0;
+        for (unsigned p = 1; p <= 7; ++p) if (bits[i+p-1]) s ^= p;
+        syndromes.push_back(s);
+        if (s) bits[i+s-1] ^= 1;
+        for (int p : {3,5,6,7}) out.push_back(bits[i+p-1]);
+    }
+    out.resize(valid_bits);
+    return out;
+}
+
+// Rate 1/2, generators (7,5) octal. Two zero input bits terminate the trellis.
+static Bytes conv_encode(Bytes bits) {
+    bits.resize(bits.size()+2);
+    Bytes out;
+    out.reserve(2*bits.size());
+    int previous=0, older=0;
+    for (int b : bits) {
+        out.push_back(b ^ previous ^ older);
+        out.push_back(b ^ older);
+        older = previous;
+        previous = b;
+    }
+    return out;
+}
+
+static Bytes viterbi(const Bytes &bits, History *history) {
+    constexpr int inf = 1 << 24;
+    Scores scores{0,inf,inf,inf};
+    std::vector<std::array<uint8_t,4>> predecessors(bits.size()/2);
+    for (size_t i = 0; i < predecessors.size(); ++i) {
+        Scores next{inf,inf,inf,inf};
+        for (int state = 0; state < 4; ++state) {
+            const int last = state >> 1, older = state & 1;
+            for (int bit = 0; bit <= 1; ++bit) {
+                int dest = (bit << 1) | last;
+                int distance = (bits[2*i] != (bit^last^older)) + (bits[2*i+1] != (bit^older));
+                int cost = scores[state] + distance;
+                if (cost < next[dest]) {
+                    next[dest] = cost;
+                    predecessors[i][dest] = state;
+                }
+            }
+        }
+        scores = next;
+        if (history && history->size() < 64) {
+            for (int &metric : next) if (metric == inf) metric = -1;
+            history->push_back(next);
+        }
+    }
+    Bytes decoded(predecessors.size());
+    int state = 0;
+    for (size_t i = decoded.size(); i-- > 0;) {
+        decoded[i] = state >> 1;
+        state = predecessors[i][state];
+    }
+    decoded.resize(decoded.size()-2);
+    return decoded;
+}
+
+struct Constellation {
+    bool differential;
+    int width;
+    Symbols points;
+
+    explicit Constellation(const char *scheme) : differential(scheme[0] == 'd') {
+        if (!std::strcmp(scheme, "bpsk") || !std::strcmp(scheme, "dbpsk")) {
+            width = 1;
+            points = {{1,0}, {-1,0}};
+        } else if (!std::strcmp(scheme, "dqpsk")) {
+            width = 2;
+            points = {{1,0}, {0,1}, {0,-1}, {-1,0}};
+        } else if (!std::strcmp(scheme, "qpsk")) {
+            width = 2;
+            const double axis = 1 / std::sqrt(2.0);
+            for (double i : {axis,-axis}) for (double q : {axis,-axis}) points.emplace_back(i, q);
+        } else {
+            width = 4;
+            for (int i : {-3,-1,3,1}) for (int q : {-3,-1,3,1})
+                points.emplace_back(i / std::sqrt(10.0), q / std::sqrt(10.0));
+        }
+    }
+};
+
+static Symbols modulate(const Bytes &bits, const Constellation &map) {
+    Symbols symbols;
+    symbols.reserve((bits.size() + map.width-1) / map.width + map.differential);
+    if (map.differential) symbols.emplace_back(1,0);
+    for (size_t pos = 0; pos < bits.size(); pos += map.width) {
+        unsigned index = 0;
+        for (int j = 0; j < map.width; ++j)
+            index = 2*index + (pos+j < bits.size() ? bits[pos+j] : 0);
+        IQ point = map.points[index];
+        if (map.differential) point *= symbols.back();
+        symbols.push_back(point);
+    }
+    return symbols;
+}
+
+static Bytes demodulate(const Symbols &symbols, const Constellation &map, unsigned count) {
+    Bytes bits;
+    bits.reserve(count + map.width);
+    for (size_t pos = map.differential ? 1 : 0; pos < symbols.size(); ++pos) {
+        IQ point = symbols[pos];
+        if (map.differential) point *= std::conj(symbols[pos-1]);
+        size_t closest = 0;
+        double distance = 1e30;
+        for (size_t j = 0; j < map.points.size(); ++j) {
+            const double d = std::norm(point - map.points[j]);
+            if (d < distance) {
+                closest = j;
+                distance = d;
+            }
+        }
+        for (int shift = map.width-1; shift >= 0; --shift) bits.push_back((closest >> shift) & 1);
+    }
+    bits.resize(count);
+    return bits;
+}
+
+static void add_noise(Symbols &symbols, int snr, RandomStream &stream) {
+    const double sigma = std::sqrt(0.5 * std::pow(10.0, -snr/1000.0));
+    for (IQ &sample : symbols) {
+        const double radius = std::sqrt(-2 * std::log(stream.draw())) * sigma;
+        const double angle = 2 * pi * stream.draw();
+        sample += std::polar(radius, angle);
+    }
+}
+
+static bool channel_errors(Bytes &bits, const Config &cfg, unsigned index, unsigned attempt) {
+    RandomStream errors(cfg, index, attempt, 3);
+    const int occurrence = schedule(index+1, cfg[BurstFirst], cfg[BurstEvery]);
+    int length = 0;
+    if (attempt == 1 && occurrence && cfg[BurstLength])
+        length = (occurrence % 2 == 0 && cfg[BurstAlternate]) ? cfg[BurstAlternate] : cfg[BurstLength];
+    const int start = cfg[BurstStart]-1;
+    const double probability = cfg[BitError] / 1e6;
+    bool changed = false;
+    for (int i = 0; i < int(bits.size()); ++i) {
+        const bool burst = i >= start && i < start + length;
+        const bool random = probability && errors.draw() < probability;
+        if (burst != random) {
+            bits[i] ^= 1;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+struct Observation {
+    const char *id = nullptr;
+    uint32_t micros = 0;
+    Signal output;
+    Bytes syndromes;
+    History history;
+};
+
+struct Trace {
+    unsigned frame = 0, attempt = 0;
+    std::vector<Observation> nodes;
+    bool anomaly = false;
+
+    bool wanted(const Config &cfg, unsigned index) const {
+        return !frame && (cfg[TraceFrame] == 0 || cfg[TraceFrame] == int(index+1));
+    }
+
+    void select(Trace &&candidate, unsigned index, unsigned number) {
+        nodes.swap(candidate.nodes);
+        frame = index + 1;
+        attempt = number;
+    }
+};
+
+// 'source' is built only by source blocks. A receiver operates on the decoded UART payload.
+static bool run_steps(const Config &cfg, unsigned index, unsigned attempt, Signal &data,
+                      Bytes &source, Trace *trace) {
+    RandomStream random_bits(cfg, index, 1, 1), noise(cfg, index, attempt, 2);
+    bool valid = true;
+    double gain = 1, angle = 0;
+    Bytes &bits = data.bits;
+    Symbols &iq = data.iq;
+    for (const Step &step : program) {
+        const std::string kind(step.kind);
+        const unsigned count = cfg.length(step);
+        const int a = step.a, b = step.b;
+        const uint32_t start = trace ? clock_us() : 0;
+        Observation node;
+        Bytes input;
+        if (kind == "bit_pattern" || kind == "text") {
+            input = unpack(cfg.text.data(), count);
+        } else if (kind == "random_bits") {
+            input.reserve(count);
+            for (unsigned j = 0; j < count; ++j) input.push_back(random_bits.draw() < 0.5);
+        } else if (kind == "pn_bits") {
+            input = pn(count, a, b, index*count);
+        } else if (kind == "crc_append") {
+            const Bytes check = crc_bits(bits, a);
+            bits.insert(bits.end(), check.begin(), check.end());
+        } else if (kind == "crc_check") {
+            const Bytes received(bits.end()-a, bits.end());
+            bits.resize(bits.size()-a);
+            valid = valid && received == crc_bits(bits, a);
+        } else if (kind == "scramble" || kind == "descramble") {
+            const Bytes mask = pn(bits.size(), a, b);
+            for (size_t i = 0; i < bits.size(); ++i) bits[i] ^= mask[i];
+        } else if (kind == "repeat_encode") {
+            Bytes encoded;
+            encoded.reserve(bits.size()*a);
+            for (uint8_t bit : bits) encoded.insert(encoded.end(), a, bit);
+            bits.swap(encoded);
+        } else if (kind == "repeat_decode") {
+            for (size_t i = 0; i < count; ++i) {
+                int ones = 0;
+                for (int j = 0; j < a; ++j) ones += bits[i*a+j];
+                bits[i] = ones > a/2;
+            }
+            bits.resize(count);
+        } else if (kind == "hamming_encode") {
+            bits = hamming_encode(std::move(bits));
+        } else if (kind == "hamming_decode") {
+            bits = hamming_decode(std::move(bits), count, node.syndromes);
+            if (trace && std::any_of(node.syndromes.begin(), node.syndromes.end(), [](int s){return s != 0;}))
+                trace->anomaly = true;
+        } else if (kind == "conv_encode") {
+            bits = conv_encode(std::move(bits));
+        } else if (kind == "conv_decode") {
+            bits = viterbi(bits, trace ? &node.history : nullptr);
+            bits.resize(count);
+        } else if (kind == "interleave") {
+            bits = interleave(std::move(bits), a);
+        } else if (kind == "deinterleave") {
+            bits = deinterleave(bits, a, count);
+        } else if (kind == "bit_flip") {
+            bits[7*(a-1)+b-1] ^= 1;
+            if (trace) trace->anomaly = true;
+        } else if (kind.compare(0, 4, "mod_") == 0) {
+            iq = modulate(bits, Constellation(step.kind+4));
+            bits.clear();
+        } else if (kind == "attenuation") {
+            const double factor = std::pow(10.0, -cfg[Attenuation]/2000.0);
+            for (IQ &point : iq) point *= factor;
+            gain *= factor;
+        } else if (kind == "phase_shift") {
+            const double phi = cfg[Phase] * pi / 18000.0;
+            const IQ rotation = std::polar(1.0, phi);
+            for (IQ &point : iq) point *= rotation;
+            angle += phi;
+        } else if (kind == "awgn") {
+            add_noise(iq, cfg[Snr], noise);
+        } else if (kind.compare(0, 6, "demod_") == 0) {
+            if (a && (gain != 1 || angle != 0)) {
+                const IQ correction = std::polar(1/gain, -angle);
+                for (IQ &point : iq) point *= correction;
+            }
+            bits = demodulate(iq, Constellation(step.kind+6), count);
+            iq.clear();
+        } else if (kind == "board_errors") {
+            const bool changed = channel_errors(bits, cfg, index, attempt);
+            if (changed && trace) trace->anomaly = true;
+        }
+        // The bridge, ideal channel and sink preserve their input.
+        if (!input.empty()) {
+            source.insert(source.end(), input.begin(), input.end());
+            bits = source;
+        }
+        if (trace) {
+            node.id = step.id;
+            node.micros = clock_us() - start;
+            if (input.empty()) node.output = data;
+            else node.output.bits = std::move(input);
+            trace->nodes.push_back(std::move(node));
+        }
+    }
+    if (trace && !valid) trace->anomaly = true;
+    return valid;
+}
+
+// Integer-only printf also works with the compact Pico SDK console.
+static void print_axis(double value) {
+    if (!std::isfinite(value) || !value) {
+        std::putchar('0');
+        return;
+    }
+    if (value < 0) {
+        std::putchar('-');
+        value = -value;
+    }
+    int exponent = 0;
+    while (value < 1e8) { value *= 10; --exponent; }
+    while (value >= 1e9) { value /= 10; ++exponent; }
+    std::printf("%ue%d", unsigned(value+0.5), exponent);
+}
+
+static void print_numbers(const Bytes &values) {
+    std::string result;
+    result.reserve(2*values.size());
+    for (uint8_t n : values) {
+        if (!result.empty()) result += ',';
+        result += char('0'+n);
+    }
+    std::printf("[%s]", result.c_str());
+}
+
+static void print_node(const Signal &signal) {
+    if (signal.iq.empty()) {
+        print_numbers(signal.bits);
+        return;
+    }
+    std::putchar('[');
+    bool first = true;
+    for (IQ point : signal.iq) {
+        if (!first) std::putchar(',');
+        std::putchar('[');
+        print_axis(point.real());
+        std::putchar(',');
+        print_axis(point.imag());
+        std::putchar(']');
+        first = false;
+    }
+    std::putchar(']');
+}
+
+static void print_trace(const char *nonce, const Trace &trace) {
+    if (!trace.frame) return;
+    std::printf("RS050 {\"type\":\"trace\",\"nonce\":\"%s\",\"index\":%u,\"attempt\":%u,\"nodes\":{",
+                nonce, trace.frame, trace.attempt);
+    const char *sep = "";
+    for (const auto &node : trace.nodes) {
+        std::printf("%s\"%s\":", sep, node.id);
+        print_node(node.output);
+        sep = ",";
+    }
+    std::printf("},\"timings_us\":{");
+    sep = "";
+    for (const auto &node : trace.nodes) {
+        std::printf("%s\"%s\":%u", sep, node.id, unsigned(node.micros));
+        sep = ",";
+    }
+    std::printf("},\"syndromes\":{");
+    sep = "";
+    for (const auto &node : trace.nodes) {
+        if (node.syndromes.empty()) continue;
+        std::printf("%s\"%s\":", sep, node.id);
+        print_numbers(node.syndromes);
+        sep = ",";
+    }
+    std::printf("},\"viterbi\":{");
+    sep = "";
+    for (const auto &node : trace.nodes) {
+        if (node.history.empty()) continue;
+        std::printf("%s\"%s\":[", sep, node.id);
+        bool first = true;
+        for (const auto &s : node.history) {
+            std::printf("%s[%d,%d,%d,%d]", first ? "" : ",", s[0], s[1], s[2], s[3]);
+            first = false;
+        }
+        std::putchar(']');
+        sep = ",";
+    }
+    std::printf("}}\n");
+    std::fflush(stdout);
+}
+
+struct Session {
+    const char *nonce;
+    uint16_t base, tag;
+    uint32_t start;
+
+    explicit Session(const char *id) : nonce(id), base(uint16_t(std::strtoul(id+8, nullptr, 16))),
+        tag(crc16(reinterpret_cast<const uint8_t *>(id), 12)), start(clock_ms()) {}
+
+    void event(uint16_t seq, unsigned attempt, const char *kind, const Bytes &bytes = {}, int rtt = -1) const {
+        std::printf("RS050 {\"type\":\"batch\",\"nonce\":\"%s\",\"seq\":%u,\"attempt\":%u,"
+                    "\"event\":\"%s\",\"ms\":%u,\"data\":\"%s\"", nonce, unsigned(seq), attempt,
+                    kind, unsigned(clock_ms()-start), hex(bytes).c_str());
+        if (rtt >= 0) std::printf(",\"rtt_ms\":%d", rtt);
+        std::printf("}\n");
+        std::fflush(stdout);
+    }
+
+    void done(bool ok, const Trace &trace = {}, uint32_t duration = UINT32_MAX) const {
+        if (duration == UINT32_MAX) duration = clock_ms() - start;
+        print_trace(nonce, trace);
+        std::printf("RS050 {\"type\":\"done\",\"nonce\":\"%s\",\"ms\":%u,\"ok\":%s}\n",
+                    nonce, unsigned(duration), ok ? "true" : "false");
+        std::fflush(stdout);
+    }
+};
+
+static bool wait_for(const Bytes &expected, uint32_t start, uint32_t timeout) {
+    for (uint32_t elapsed = clock_ms()-start; elapsed < timeout; elapsed = clock_ms()-start)
+        if (read_packet(timeout-elapsed) == expected) return true;
+    return false;
+}
+
+static void ready(const Session &session) {
+    std::printf("RS050 {\"type\":\"ready\",\"nonce\":\"%s\"}\n", session.nonce);
+    std::fflush(stdout);
+}
+
+static bool probe(const Session &session) {
+    const Bytes data = packet('D', session.tag, session.base, 1, 8, {0x55});
+    const Bytes ack = packet('A', session.tag, session.base, 1);
+    if (!std::strcmp(role, "tx")) {
+        write_packet(data);
+        return wait_for(ack, clock_ms(), 1500);
+    }
+    ready(session);
+    if (!wait_for(data, clock_ms(), 2000)) return false;
+    write_packet(ack);
+    return true;
+}
+
+static void transmit(const Session &session, const Config &cfg) {
+    Trace captured;
+    for (int index = 0; index < cfg[Frames]; ++index) {
+        if (index) pause_ms(cfg[Interval]);
+        const uint16_t seq = uint16_t(session.base+index);
+        Signal signal;
+        Bytes source;
+        Trace candidate;
+        const bool capture = captured.wanted(cfg, index);
+        run_steps(cfg, index, 1, signal, source, capture ? &candidate : nullptr);
+        session.event(seq, 0, "source", pack(source));
+        const Bytes payload = pack_wire(signal, cfg);
+        if (cfg[TraceFrame] == index+1) captured.select(std::move(candidate), index, 1);
+
+        // Retries carry the original payload, even for a random source.
+        for (unsigned attempt = 1; attempt <= cfg.attempts(); ++attempt) {
+            const int damage = fault(cfg, index, attempt);
+            const bool dropped = damage == 2 || RandomStream(cfg,index,attempt,4).draw() < cfg[Loss] / 1e6;
+            Bytes raw = packet('D', session.tag, seq, attempt, cfg[WireBits], payload);
+            if (damage == 1) {
+                const unsigned bit = cfg[FaultBit]-1;
+                raw[11+bit/8] ^= 1 << (7-bit%8);
+            }
+            if (!dropped) {
+                const int jitter = int(RandomStream(cfg,index,attempt,5).draw() * (cfg[Jitter]+1));
+                pause_ms(cfg[Delay] + jitter);
+                write_packet(raw);
+            }
+            const uint32_t wait = clock_ms();
+            if (dropped) session.event(seq, attempt, "drop_data");
+            else session.event(seq, attempt, damage == 1 ? "flip" : "send", cfg[TraceFrame] < 0 ? Bytes{} : raw);
+            if (cfg[TraceFrame] == 0 && !captured.frame && (damage || dropped))
+                captured.select(std::move(candidate), index, attempt);
+            if (!cfg[Arq]) break;
+            const Bytes ack = packet('A', session.tag, seq, attempt);
+            if (wait_for(ack, wait, cfg[Timeout])) {
+                session.event(seq, attempt, "acked", ack, int(clock_ms()-wait));
+                break;
+            }
+            session.event(seq, attempt, "timeout");
+            if (cfg[TraceFrame] == 0 && !captured.frame)
+                captured.select(std::move(candidate), index, attempt);
+            if (attempt == cfg.attempts()) session.event(seq, attempt, "exhausted");
+        }
+    }
+    const uint32_t elapsed = clock_ms() - session.start;
+    write_packet(packet('E', session.tag, session.base, 0));
+    session.done(true, captured, elapsed);
+}
+
+static void receive(const Session &session, const Config &cfg) {
+    Trace captured;
+    int last = -1;
+    const int quiet = cfg[Loss] || (cfg[Fault] == 2 && cfg[FaultEvery] == 1) ? cfg[Frames] : 2;
+    const uint32_t idle = 10000 + quiet * (cfg[Interval] + cfg.attempts() *
+        (cfg[Arq]*cfg[Timeout] + cfg[Delay] + cfg[Jitter] + 1000));
+    const Bytes end = packet('E', session.tag, session.base, 0);
+    const Bytes empty;
+    ready(session);
+    uint32_t active = clock_ms();
+    for (;;) {
+        const uint32_t elapsed = clock_ms() - active;
+        if (elapsed >= idle) break;
+        const Bytes raw = read_packet(idle-elapsed);
+        if (raw == end) {
+            session.done(true, captured);
+            return;
+        }
+        if (!header(raw, 'D', session.tag, cfg[WireBits])) continue;
+        const uint16_t seq = word(raw, 6);
+        const int index = uint16_t(seq - session.base);
+        const unsigned attempt = raw[8];
+        if (index >= cfg[Frames] || !attempt || attempt > cfg.attempts()) continue;
+        active = clock_ms();
+        const Bytes &data = cfg[TraceFrame] < 0 ? empty : raw;
+        const bool capture = captured.wanted(cfg, index);
+        Trace candidate;
+        if (!valid_crc(raw)) {
+            if (capture) {
+                Observation bridge;
+                bridge.id = program[0].id;
+                bridge.output = unpack_wire(raw, cfg);
+                candidate.nodes.push_back(std::move(bridge));
+                captured.select(std::move(candidate), index, attempt);
+            }
+            session.event(seq, attempt, "crc_error", data);
+            continue;
+        }
+        Signal signal = unpack_wire(raw, cfg);
+        Bytes source;
+        const bool valid = run_steps(cfg, index, attempt, signal, source, capture ? &candidate : nullptr);
+        const bool omit = fault(cfg, index, attempt) == 3;
+        if (cfg[Arq] && valid && !omit) write_packet(packet('A', session.tag, seq, attempt));
+        if (capture && (cfg[TraceFrame] == index+1 || candidate.anomaly || omit || index <= last || attempt > 1))
+            captured.select(std::move(candidate), index, attempt);
+        session.event(seq, attempt, "received", data);
+        if (!valid) {
+            session.event(seq, attempt, "biz_error", pack(signal.bits));
+            continue;
+        }
+        if (index > last) {
+            last = index;
+            session.event(seq, attempt, "deliver", pack(signal.bits));
+        } else {
+            session.event(seq, attempt, "duplicate");
+        }
+        if (cfg[Arq]) session.event(seq, attempt, omit ? "drop_ack" : "ack_sent");
+    }
+    session.done(false, captured);
+}
+
+static void run(const char *nonce, const Config &cfg) {
+    Session session(nonce);
+    if (!std::strcmp(role, "single")) {
+        Trace captured;
+        Signal data;
+        Bytes source;
+        run_steps(cfg, 0, 1, data, source, &captured);
+        captured.frame = captured.attempt = 1;
+        session.done(true, captured);
+    } else if (cfg[Probe]) {
+        session.done(probe(session));
+    } else if (!std::strcmp(role, "tx")) {
+        transmit(session, cfg);
+    } else {
+        receive(session, cfg);
+    }
+}
+
+static bool hex_field(const char *word, size_t count) {
+    return word && std::strlen(word) == count && std::strspn(word,"0123456789abcdef") == count;
+}
+
+static char *next_field() {
+    return std::strtok(nullptr, " \t\r\n");
+}
+
+static bool number(const char *word, int &value) {
+    if (!word) return false;
+    char *end;
+    const long long result = std::strtoll(word, &end, 10);
+    if (*end || result < INT32_MIN || result > INT32_MAX) return false;
+    value = int(result);
+    return true;
+}
+
+static bool configure(Config &cfg) {
+    for (int &value : cfg.values) if (!number(next_field(), value)) return false;
+    const char *text = next_field();
+    if (!text) return false;
+    cfg.text.clear();
+    if (std::strcmp(text, "-")) {
+        const size_t length = std::strlen(text);
+        if (length % 2 || !hex_field(text, length)) return false;
+        for (size_t i = 0; i < length; i += 2) {
+            const char part[] = {text[i], text[i+1], '\0'};
+            cfg.text.push_back(uint8_t(std::strtoul(part, nullptr, 16)));
+        }
+    }
+    cfg.lengths.clear();
+    while (const char *field = next_field()) {
+        int count;
+        if (!number(field, count) || count < 1 || count > 2048) return false;
+        cfg.lengths.push_back(count);
+    }
+    if (cfg[Frames] < 1 || cfg[Frames] > 100 || cfg[Arq] < 0 || cfg[Arq] > 1 ||
+        cfg[Retries] < 0 || cfg[Retries] > 3 || cfg[WireMode] < 0 || cfg[WireMode] > 2 ||
+        (cfg[Precision] != 8 && cfg[Precision] != 12 && cfg[Precision] != 16)) return false;
+    for (const Step &step : program) {
+        if (size_t(step.index) >= cfg.lengths.size()) return false;
+        const std::string kind(step.kind);
+        if ((kind == "text" || kind == "bit_pattern") && cfg.text.size() * 8 < cfg.length(step)) return false;
+        if (kind == "uart_link") {
+            const unsigned width = cfg[WireMode] == 0 ? 1 : cfg[WireMode] == 1 ? 64 : cfg[Precision] == 8 ? 16 : 32;
+            if (cfg[WireBits] < 1 || cfg[WireBits] > 2048 || unsigned(cfg[WireBits]) != cfg.length(step)*width)
+                return false;
+            if (cfg[Fault] == 1 && (cfg[FaultBit] < 1 || cfg[FaultBit] > cfg[WireBits])) return false;
+        }
+    }
+    return true;
+}
+
+@MAIN@ {
+    @CONSOLE_INIT@;
+    static char line[2050];
+    Config cfg;
+    std::string session, token;
+    bool port_open = false;
+    while (std::fgets(line, sizeof(line), stdin)) {
+        const char *command = std::strtok(line, " \t\r\n");
+        const char *nonce = next_field();
+        if (!command || !hex_field(nonce,12)) continue;
+        if (!std::strcmp(command, "HELLO")) {
+            std::printf("RS050 {\"type\":\"hello\",\"nonce\":\"%s\",\"artifact_id\":\"%s\","
+                        "\"board\":\"@BOARD@\",\"language\":\"cpp\",\"role\":\"%s\",\"protocol\":3}\n",
+                        nonce, artifact, role);
+        } else if (!std::strcmp(command, "CFG")) {
+            session.clear();
+            const char *target = next_field();
+            const char *key = next_field();
+            if (target && !std::strcmp(target, artifact) && hex_field(key,8) && configure(cfg)) {
+                session = nonce;
+                token = key;
+                std::printf("RS050 {\"type\":\"configured\",\"nonce\":\"%s\",\"token\":\"%s\"}\n", nonce, key);
+            } else {
+                std::printf("RS050 {\"type\":\"error\",\"nonce\":\"%s\"}\n", nonce);
+            }
+        } else if (!std::strcmp(command, "RUN")) {
+            const char *key = next_field();
+            if (!key || next_field() || session != nonce || token != key) {
+                std::printf("RS050 {\"type\":\"error\",\"nonce\":\"%s\"}\n", nonce);
+            } else {
+                if (!port_open && std::strcmp(role, "single")) {
+                    link_open(@BAUDRATE@);
+                    port_open = true;
+                }
+                run(nonce, cfg);
+            }
+        }
+        std::fflush(stdout);
+    }
+    @MAIN_RETURN@;
+}

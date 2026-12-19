@@ -18,7 +18,7 @@ window.createCommunicationExperience = function (core) {
     <div id="cmJobProgress" role="status" class="cm-job-progress">Build 后可逐块调试、运行分支或连续多帧。</div><progress id="cmJobBar" max="1" value="0" aria-label="通信实验进度"></progress><p id="cmExperienceStatus" role="status"></p>`;
   byId('cmForm').before(projectPanel);
   const paletteTools=document.createElement('div');paletteTools.className='cm-discovery';
-  paletteTools.innerHTML=`<label>🔎 寻找积木<input id="cmSearch" type="search" placeholder="名称、缩写、算法或用途" maxlength="80"></label><div class="cm-discovery-tabs"><button type="button" data-cm-discover="all" aria-pressed="true">全部</button><button type="button" data-cm-discover="favorites">⭐ 收藏</button><button type="button" data-cm-discover="recent">🕘 最近</button></div><label>🧭 实验入口<select id="cmScenario"><option value="">按目标开始…</option><option value="text">传输文字</option><option value="soft_viterbi">纠错与软译码</option><option value="complex_receiver">载波与符号同步</option><option value="fractional_equalizer">抗多径与均衡</option><option value="ofdm_cfo_tracking">OFDM 与导频跟踪</option><option value="analog_am">模拟调制</option></select></label><label class="cm-inline"><input id="cmInsertAfter" type="checkbox">添加到选中积木后</label>`;
+  paletteTools.innerHTML=`<label>🔎 寻找积木<input id="cmSearch" type="search" placeholder="名称、缩写、算法或用途" maxlength="80"></label><div class="cm-discovery-tabs"><button type="button" data-cm-discover="all" aria-pressed="true">全部</button><button type="button" data-cm-discover="favorites">⭐ 收藏</button><button type="button" data-cm-discover="recent">🕘 最近</button></div><label>🧭 实验入口<select id="cmScenario"><option value="">按目标开始…</option><option value="text">传输文字</option><option value="soft_viterbi">纠错与软译码</option><option value="complex_receiver">载波与符号同步</option><option value="fractional_equalizer">抗多径与均衡</option><option value="ofdm_cfo_tracking">OFDM 与导频跟踪</option><option value="analog_am">模拟调制</option></select></label><label class="cm-inline"><input id="cmBoardOnly" type="checkbox">仅显示板端支持的积木</label><label class="cm-inline"><input id="cmInsertAfter" type="checkbox">添加到选中积木后</label>`;
   byId('cmPalette').before(paletteTools);
   const library=document.createElement('details');library.className='cm-library';library.innerHTML='<summary>🧰 我的组合积木</summary><div id="cmLibrary"></div>';byId('cmPalette').after(library);
   const organize=document.createElement('details');organize.className='cm-organize';
@@ -84,6 +84,7 @@ window.createCommunicationExperience = function (core) {
     return words.toLowerCase();
   }
   function matches(b,category){
+    if (byId('cmBoardOnly').checked && !get().catalog.board_kinds.includes(b.kind)) return false;
     const words=keywords(b),terms=search.toLowerCase().trim().split(/\s+/).filter(Boolean);
     if(terms.length&&!terms.every(term=>words.includes(term)))return false;
     if(filter==='favorites')return meta.favorites.includes(b.kind);
@@ -339,6 +340,7 @@ window.createCommunicationExperience = function (core) {
     const move=e=>{const left=Math.min(start.x,e.clientX),top=Math.min(start.y,e.clientY),right=Math.max(start.x,e.clientX),bottom=Math.max(start.y,e.clientY);Object.assign(box.style,{position:'fixed',left:left+'px',top:top+'px',width:right-left+'px',height:bottom-top+'px',zIndex:9999,pointerEvents:'none'});byId('cmProgram').querySelectorAll('.cm-block:not(.cm-sink)').forEach(card=>{const r=card.getBoundingClientRect(),hit=r.left<right&&r.right>left&&r.top<bottom&&r.bottom>top;card.classList.toggle('cm-marquee-selected',hit);if(hit)selected.add(card.dataset.cmId);else if(!event.shiftKey)selected.delete(card.dataset.cmId)})};
     const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);box.remove();core.renderProgram()};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',up,{once:true});event.preventDefault();
   });
+  byId('cmBoardOnly').onchange=()=>core.palette();
   byId('cmSearch').oninput=event=>{search=event.target.value;core.palette()};byId('cmInsertAfter').onchange=()=>core.palette();
   byId('cmScenario').onchange=event=>{if(event.target.value){byId('cmPreset').value=event.target.value;byId('cmPreset').dispatchEvent(new Event('change',{bubbles:true}))}};
   byId('cmDocumentName').onchange=()=>{meta.name=byId('cmDocumentName').value.trim()||'我的通信工程';persist();core.renderProgram()};

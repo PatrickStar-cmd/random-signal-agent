@@ -1,8 +1,9 @@
-"""Translate a checked linear Scratch program to a standalone RP2040 project."""
+"""Translate a checked linear Scratch program to Pico and ESP32-S3 projects."""
 import hashlib
 import json
 from pathlib import Path
 
+from src import communication_board_online as live
 from src import communications, communication_runtime, communication_studio, communication_board_batch as batch
 from src.communication_workbench_v0412 import build_document, diagnose
 
@@ -11,9 +12,10 @@ TEMPLATES = Path(__file__).with_name('board_templates')
 ESP32 = 'esp32s3'
 BOARDS = ('pico', 'pico_w', ESP32)
 LANGUAGES = ('cpp', 'micropython')
-KINDS = {'bit_pattern', 'text', 'pn_bits', 'repeat_encode', 'hamming_encode', 'mod_bpsk',
+LEGACY_KINDS = {'bit_pattern', 'text', 'pn_bits', 'repeat_encode', 'hamming_encode', 'mod_bpsk',
          'mod_qpsk', 'ideal', 'demod_bpsk', 'demod_qpsk', 'uart_loopback', 'uart_link', 'bit_flip',
          'repeat_decode', 'hamming_decode', 'sink'}
+KINDS = LEGACY_KINDS | live.KINDS
 MAX_SAMPLES = 2048
 
 
@@ -282,17 +284,22 @@ def _source(blocks, plan, formats, board, language, experiment, role=None):
                       (f'// uart_link [{bridge["id"]}]', f'# uart_link [{bridge["id"]}]'))
         source_map[bridge['id']].update(start=marker, end=marker+4)
     files[entry] = '\n'.join(lines) + '\n' + suffix
-    if cpp and esp:
+    if cpp:
+        _cmake(files, board, cfg)
+    return files, source_map, entry
+
+
+def _cmake(files, board, cfg):
+    if board == ESP32:
         files['CMakeLists.txt'] = ('cmake_minimum_required(VERSION 3.16)\nset(IDF_TARGET esp32s3)\n'
                                    'set(COMPONENTS main)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nproject(randomsign_board)\n')
         files['main/CMakeLists.txt'] = 'idf_component_register(SRCS "main.cpp" INCLUDE_DIRS "." REQUIRES esp_driver_uart esp_driver_gpio vfs)\n'
         if cfg:
             files['main/CMakeLists.txt'] = files['main/CMakeLists.txt'].replace('vfs)', 'vfs esp_timer)')
         files['sdkconfig.defaults'] = 'CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y\nCONFIG_ESP_CONSOLE_UART_DEFAULT=y\nCONFIG_ESP_MAIN_TASK_STACK_SIZE=8192\n'
-    elif cpp:
+    else:
         cmake = (TEMPLATES / 'CMakeLists.txt.in').read_text(encoding='utf-8')
         files['CMakeLists.txt'] = cmake.replace('@BOARD@', board)
-    return files, source_map, entry
 
 
 def _checked(document):
@@ -319,7 +326,7 @@ def _checked(document):
         raise BoardCodeError(str(exc), ids) from exc
 
 
-def generate(document, language, board, targets=None):
+def generate(document, language, board, targets=None, online=False, settings=None):
     """Return printable sources and line spans with a reference from the desktop engine."""
     if language not in LANGUAGES or board not in BOARDS:
         raise BoardCodeError('请选择支持的开发板和编程语言。')
@@ -337,6 +344,14 @@ def generate(document, language, board, targets=None):
     if large:
         raise BoardCodeError(f'板端每个积木最多输出 {MAX_SAMPLES} 个数据，请缩短信源或降低重复次数。', large)
     kinds = {b['kind'] for b in blocks}
+    if compiled.get('online') or online or kinds - LEGACY_KINDS:
+        try:
+            return live.generate(built, language, board, targets, {} if settings is None else settings)
+        except ValueError as exc:
+            import re
+            match = re.match(r'第 (\d+) 块', str(exc))
+            ids = [blocks[int(match[1])-1]['id']] if match else []
+            raise BoardCodeError(str(exc), ids) from exc
     experiment = 'uart' if 'uart_loopback' in kinds else 'qpsk' if 'mod_qpsk' in kinds else 'bpsk'
     symbol_format = 'iq' if experiment == 'qpsk' else 'bpsk'
     formats = {b['id']: symbol_format if b['kind'] in ('mod_bpsk', 'mod_qpsk', 'ideal') else 'bits'

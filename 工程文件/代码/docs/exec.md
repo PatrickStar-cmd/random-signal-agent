@@ -1,5 +1,9 @@
 # 代码执行与日志阅读
 
+## 在线实验
+
+载入「FEC 与 ARQ 联合传输」，在开发板里生成源码后打开在线实验，指定第 20 帧，运行电脑参考。执行 `python -m unittest discover -s scripts -p "test_communication_board_online*.py"` 检查双端交互、调参、导出和指标，跨语言用例使用 g++。运行 `node scripts/verify_communications_ui.js` 核对页面交互。[实验步骤](communications-v054.md)
+
 运行 `.venv/Scripts/python -m unittest discover -s scripts -p test_communication_board_batch.py` 可在 Windows 验证百帧传输、丢弃 ACK 和重传耗尽。Linux 使用 `.venv/bin/python`。在开发板面板载入百帧示例后，点击帧号查看事件或导出 CSV。[参数与步骤](communications-v053.md)
 
 以下命令均在包含 `server.py` 的“代码”目录执行，先激活 Python 3.12–3.14 虚拟环境。

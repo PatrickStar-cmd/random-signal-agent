@@ -64,6 +64,16 @@ table {width:100%;border-collapse:collapse} th,td {padding:12px;text-align:left;
       <p><a href="https://github.com/PatrickStar-cmd/random-signal-agent#readme">开始使用</a>   固定实验结果预览</p></div>
       <img src="images/ocean-whale.webp" alt="" width="1536" height="1024" decoding="async"></header>
   <main>
+    <section id="baseband-preview">
+      <h2>🌊 v0.5.4 双板数字基带通信与在线实验增强</h2>
+      <p>用 Scratch 拼出发送板与接收板，选择浮点或定点 I/Q，在线调节信噪比、误码和重传。12 个示例可观察星座、纠错和交付结果，导出 CSV 或用 JSON 回放。</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;max-width:850px;margin:auto">
+        <a href="images/communications-v054-probe.png"><img style="width:100%;height:auto" src="images/communications-v054-probe.png" alt="QPSK 首帧错误位与发送、接收和判决星座" loading="lazy"></a>
+        <a href="images/communications-v054-analysis.png"><img style="width:100%;height:auto" src="images/communications-v054-analysis.png" alt="每组百帧的 11 点信噪比与误码率扫描" loading="lazy"></a>
+      </div>
+      <p>联合纠错的电脑参考中，第 10 帧的 4 位突发错误由交织和 Hamming 码修复。第 20 帧的 17 位错误触发业务校验和重传。全批重传 5 次，交付 100 帧。</p>
+      <p><a href="https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.4">下载 v0.5.4</a> <a href="https://github.com/PatrickStar-cmd/random-signal-agent/blob/main/工程文件/代码/docs/communications-v054.md">在线实验指南</a></p>
+    </section>
     <section id="continuous-uart-preview">
       <h2>🔁 v0.5.3 双板连续传输与自动重传实验</h2>
       <p>用相同的 100 帧 PN 序列比较直发与停等重传。每十帧在首次发送时翻转一位，电脑参考分别交付 90 帧和 100 帧。点击帧号可查看 CRC、确认与重传经过。</p>

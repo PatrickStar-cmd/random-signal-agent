@@ -6,7 +6,7 @@ from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from src import communication_board_codegen as codegen
+from src import communication_board_codegen as codegen, communication_online_ports as ports
 
 
 def local_device_request(request):
@@ -29,7 +29,7 @@ def _export_files(generated):
         setup = '配置 Pico SDK 后执行 cmake -S . -B build -G Ninja 和 cmake --build build。将 build/randomsign_board.uf2 写入 BOOTSEL 盘。'
     pins = 'GPIO17 TX / GPIO18 RX' if esp else 'GP0 TX / GP1 RX'
     role = generated.get('role')
-    if role:
+    if role and role != 'single':
         metadata['role'] = role
         guide = '板间 UART 使用发送端 TX 接接收端 RX 并共地，两端分别使用 USB 部署与回读。接收端先运行，出现 ready 后启动发送端。两个端点使用相同十六进制运行标识，末四位为帧序号。'
     elif generated['experiment'] == 'uart':
@@ -39,9 +39,14 @@ def _export_files(generated):
     if 'batch_config' in generated:
         metadata['batch_config'] = generated['batch_config']
         guide += ' 单次 RUN 连续收发整批 DATA。等待确认模式还需接收端 TX 接发送端 RX，ACK 通过板间 UART 回传。'
+    manual = [f"RUN {generated['artifact_id']} 0001"]
+    if generated.get('online'):
+        metadata.update({k:generated[k] for k in ('online','role','wire_config','program','controls','settings') if k in generated})
+        manual = ports.commands(generated,'000000000001')
+        guide += ' 逐行发送，依次核对 hello、configured 和运行回读。双向自检需交叉连接 TX 与 RX 并共地。'
     files['experiment.json'] = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
     files['README.txt'] = '\n'.join([f"RandomSign  {generated['board']}  {generated['language']}  {role or generated['experiment']}",
-                                    setup, pins, guide, '手动运行命令', f"RUN {generated['artifact_id']} 0001", ''])
+                                    setup, pins, guide, '手动运行命令', *manual, ''])
     return files
 
 
@@ -49,7 +54,7 @@ def source_zip(generated):
     if 'endpoints' in generated:
         files = {role+'/'+name: content for role, ep in generated['endpoints'].items()
                  for name, content in _export_files(ep).items()}
-        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference') if k in generated},
+        files['experiment.json'] = json.dumps({k: generated[k] for k in ('artifact_id','experiment','source_map','steps','frame','expected','bridge','batch_config','batch_reference','online','program','controls','settings','wire_config','memory_bytes') if k in generated},
                                               ensure_ascii=False, indent=2) + '\n'
         files['README.txt'] = '分别打开 tx 和 rx 目录。按两端 README 接线，在工作台点击运行双板实验。\n'
         label = 'dual-uart'
@@ -66,7 +71,7 @@ def source_zip(generated):
 
 
 async def dispatch(action, request, payload):
-    if action not in ('generate', 'export', 'devices', 'build', 'deploy', 'run'):
+    if action not in ('generate', 'export', 'devices', 'build', 'deploy', 'run', 'check'):
         raise ValueError('请选择有效的开发板操作。')
     if action not in ('generate', 'export') and not local_device_request(request):
         return JSONResponse({'error': '请在连接开发板的电脑上通过 localhost 或 127.0.0.1 打开工作台。'}, 403)
@@ -74,11 +79,17 @@ async def dispatch(action, request, payload):
     if action == 'devices':
         return await run_in_threadpool(device.devices)
     try:
-        generated = await run_in_threadpool(codegen.generate, payload.get('document'), payload.get('language', 'cpp'), payload.get('board', 'pico'), payload.get('targets'))
+        generated = await run_in_threadpool(codegen.generate, payload.get('document'), payload.get('language', 'cpp'), payload.get('board', 'pico'), payload.get('targets'),
+                                            payload.get('online',False), payload.get('settings'))
     except codegen.BoardCodeError as exc:
         return JSONResponse({'error': str(exc), 'block_ids': exc.block_ids}, 400)
     if action == 'generate':
         return generated
+    if action in ('run','check') and generated.get('online'):
+        ids = payload.get('device_ids') if 'endpoints' in generated else {'single':payload.get('device_id')}
+        return await run_in_threadpool(ports.measure,generated,ids,action=='check')
+    if action == 'check':
+        raise ValueError('请先生成在线实验固件。')
     if 'endpoints' in generated:
         if action == 'run':
             from src import communication_board_pair

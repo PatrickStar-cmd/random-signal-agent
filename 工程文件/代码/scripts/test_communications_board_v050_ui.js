@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../web/communication-board.js'), 'utf8');
+const source = ['communication-board-lab.js','communication-board.js']
+  .map(file=>fs.readFileSync(path.join(__dirname, '../web',file), 'utf8')).join('\n');
 
 function fixture(hostname = 'localhost') {
   const fields = new Map(), cards = new Map(), events = new Map(), calls = [];
@@ -236,4 +237,89 @@ test('batch timeline selects the logical frame, exports its events and clears on
   assert.match(csv,/电脑参考,1,65535,2,1,1,1,80,80,.+drop_ack/);
   f.state.program.blocks[1].params={arq:0};f.ui.invalidate();
   assert.equal(f.field('Batch').hidden,true);
+});
+
+function onlineFixture() {
+  const f=fixture(), ep={source_map:{},files:{}};
+  f.state.program.blocks.splice(1,0,{id:'link',kind:'uart_link'});
+  f.field('BatchSource').querySelector=()=>({disabled:false});
+  f.field('SweepSource').value='reference';
+  const steps=[{id:'s',kind:'mod_qpsk',label:'QPSK 调制'},{id:'link',kind:'uart_link'},
+    {id:'d',kind:'demod_qpsk'},{id:'z',kind:'conv_decode',label:'卷积码译码'}];
+  f.online=body=>{
+    const settings={snr:6,frames:2,trace_frame:1,...body.settings};
+    const trace={index:settings.trace_frame || 1,attempt:1,errors:[2],timings_us:{z:17},
+      nodes:{s:[[.7,.7]],link:[[.6,.6]],d:[0,1],z:[0,1]},viterbi:{z:[[2,1,3,0]]}};
+    const metrics={expected_frames:settings.frames,received_frames:settings.frames,first_success_rate:1,
+      delivery_rate:1,attempts:settings.frames,retransmissions:0,fer:1,ber:.5,evm_percent:14};
+    const frames=[1,2].map(index=>({index,attempts:1,sequence:index,delivered:true,events:[]}));
+    const controls=['snr','frames','trace_frame'].map(key=>({key,label:key,type:'number',
+      min:key==='frames'?1:-1,max:100,step:1,value:settings[key]}));
+    return {...f.sample('pico','cpp'),artifact_id:'online',online:true,steps,settings,controls,
+      endpoints:{tx:ep,rx:ep},batch_reference:{frames,metrics,trace:settings.trace_frame===-1?null:trace}};
+  };
+  f.setResponse(async(_,body)=>f.online(body));
+  return f;
+}
+
+test('online controls use the captured frame and preserve probe detail and source in an offline record',async()=>{
+  const f=onlineFixture(), el=f.field;
+  await f.generate();
+  el('LiveTab').onclick();
+  el('Controls').oninput({target:{dataset:{runtime:'snr'},value:'4'}});
+  el('TraceAt').value='2';el('TraceAt').oninput();
+  await el('Reference').onclick();
+  assert.equal(f.calls.at(-1).body.settings.snr,4);
+  assert.equal(f.calls.at(-1).body.settings.trace_frame,2);
+  assert.match(el('TraceErrors').textContent,/错误位.*2/);
+  assert.match(el('TraceSteps').innerHTML,/17 μs/);
+  assert.match(el('TracePlots').innerHTML,/发射点.*扰动后.*判决点/);
+  el('TraceSteps').onclick({target:{closest:()=>({dataset:{traceId:'z'}})}});
+  assert.match(el('ReferenceDetail').textContent,/2 \/ 1 \/ 3 \/ 0/);
+  let saved;
+  f.core.download=(_,raw)=>{saved=raw;};
+  el('Pack').onclick();
+  assert.equal(JSON.parse(saved).settings.snr,4);
+  const before=f.calls.length;
+  await el('ReplayFile').onchange({target:{files:[{text:async()=>saved}]}});
+  el('ReplayNode').value='z';el('ReplayNode').onchange();el('LocateTrace').onclick();
+  assert.match(el('ReplayCode').textContent,/output/);
+  assert.equal(f.calls.length,before);
+  el('ExitReplay').onclick();
+  el('TraceMode').value='performance';el('TraceMode').onchange();
+  await el('Reference').onclick();
+  assert.match(el('TraceTitle').textContent,/仅含帧统计/);
+});
+
+test('sweep stops between groups, resumes pending values and retries only failures',async()=>{
+  const f=onlineFixture(), el=f.field, values=[];
+  await f.generate();
+  el('AnalysisTab').onclick();
+  assert.equal(el('SweepKey').value,'snr');
+  assert.equal(el('SweepValues').value.split(',').length,11);
+  el('SweepValues').value='0, 2, 4';
+  f.setResponse(async(_,body)=>{
+    values.push(body.settings.snr);
+    assert.equal(body.settings.frames,100);
+    if(values.length===1)el('Stop').onclick();
+    if(values.length===2)return {error:'测试超时'};
+    return f.online(body);
+  });
+  await el('SweepStart').onclick();
+  assert.match(el('SweepStatus').textContent,/已停止/);
+  assert.equal(el('SweepResume').hidden,false);
+  await el('SweepResume').onclick();
+  assert.match(el('SweepStatus').textContent,/失败 1/);
+  assert.equal(el('SweepRetry').hidden,false);
+  await el('SweepRetry').onclick();
+  assert.deepEqual(values,[0,2,4,2]);
+  assert.match(el('SweepStatus').textContent,/完成 3 \/ 3/);
+  assert.equal((el('Chart').innerHTML.match(/<circle/g)||[]).length,3);
+  let raw;
+  f.core.download=(_,data)=>{raw=data;};
+  el('SweepCsv').onclick();
+  assert.match(raw,/误码率 BER.*平均重传次数.*EVM/);
+  el('SweepJSON').onclick();
+  await el('ReplayFile').onchange({target:{files:[{text:async()=>raw}]}});
+  assert.match(el('SweepStatus').textContent,/离线回放/);
 });
