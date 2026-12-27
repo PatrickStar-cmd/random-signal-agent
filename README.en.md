@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🌊 Random Signal Agent   谛听
+[简体中文](README.md)　**English**
+
+[![Diting  Random Signal Agent  Whale probe and QPSK constellation](docs/images/diting-banner.png)](https://patrickstar-cmd.github.io/random-signal-agent/)
 
 [![Release](https://img.shields.io/github/v/release/PatrickStar-cmd/random-signal-agent?style=flat-square)](https://github.com/PatrickStar-cmd/random-signal-agent/releases/latest)
 [![Python 3.12–3.14](https://img.shields.io/badge/Python-3.12%E2%80%933.14-3776AB?style=flat-square&logo=python&logoColor=white)](RELEASE.md)
@@ -9,200 +11,28 @@
 
 </div>
 
-[简体中文 / English](README.md)
+# Diting  Random Signals and Communications Lab
 
-<div align="left">
+**Describe a noisy signal, snap blocks together to build a receiver, and follow the whale to the first bit error.**
 
-**💬 Analyze random signals through conversation. 🧩 Build communication pipelines with blocks.**
+Diting brings the Random Signals and Communication Principles courses at UESTC into one workspace. Start with a recording or a blank canvas. Save your parameters and random seed so a classmate can repeat the experiment, inspect a decision, or test a different receiver.
 
-Diting brings Random Signals and Communication Principles experiments into one ocean-themed workspace. Generate noisy signals, compare filters and inspect time-frequency features, or connect coding, modulation, channel and receiver blocks to explore an end-to-end transmission.
+[🌊 Preview](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 Download v0.6.2](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-deploy.zip)　[🚀 Quick start](#en-quick-start)　[🧪 Lab examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)　[📖 Lab guide](工程文件/代码/docs/communications-lab.md)　[Changelog](CHANGELOG.md)
 
-🎓 Built for **UESTC Random Signals and Communication Principles coursework**, with local computation, seeded reproduction and optional model-assisted dialogue.
-
-[🌐 Experiment preview](https://patrickstar-cmd.github.io/random-signal-agent/)   [📦 Download v0.6.2](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.6.2)   [📘 Installation guide](RELEASE.md)
-
-## 🧭 Explore
-
-| Get started | Learn more |
-| --- | --- |
-| [✨ Features](#en-features) | [🏗️ How it works](#en-workflow) |
-| [📡 Communication lab](#en-communications) | [📘 Lab guide](工程文件/代码/docs/communications-lab.md) |
-| [🎬 Interface](#en-interface) | [⚙️ Configuration](#en-configuration) |
-| [🚀 Quick start](#en-quick-start) | [📊 Example results](#en-results) |
-| [🧪 First experiment](#en-first-experiment) | [🔧 Troubleshooting](#en-troubleshooting) |
-| [📚 Documentation](#en-documentation) | [🤝 Contributing](#en-contributing) |
-
-<a id="en-features"></a>
-
-## ✨ Features
-
-| Capability | What you can do |
-| --- | --- |
-| 🐳 Ocean UI | Layered ocean/lilac gradients and AI-generated 3D whale art for desktop, tablet and mobile. |
-| 📡 Communication lab (v0.6.2) | 249 addable blocks, 165 presets, 4 experiment tools and 12 courses: Scratch-style assembly, whole-graph experiments, baseline replay and verified bundles. |
-| 🔑 Model API setup | Choose a provider/model, enter a key and test/apply in the UI; optional per-session persistence. |
-| 📄 PDF analysis reports (v0.4.12) | Preview and export Chinese brief/standard reports with vector plots, measured metrics, optional diagnosis and reproduction details. |
-| 🩺 Diagnostic laboratory | Linked STFT and event timeline, six seeded fault types, blind challenge evaluation, and reversible evidence-based processing trials. |
-| 💾 Experiment workbench | Create from templates, save, reopen, duplicate, search, rename or delete snapshots, and resume after a restart. |
-| 📥 Data import wizard | Preview CSV/TXT, select time and signal columns, convert time units and locate invalid rows. |
-| 🔍 Snapshot comparison | Overlay 2–4 saved results, compare parameters and metrics, and download a standalone HTML report. |
-| ⏳ Tasks and storage | Inspect the queue, cancel work at safe checkpoints, unload idle sessions and clean unreferenced sample files after preview. |
-| 📦 Data and reports | Export full-resolution CSV, standalone HTML reports, manifests and portable experiment ZIPs. |
-| 🧮 Explainable comparison | Choose denoising, waveform or transient preservation; inspect score terms, parameters and timings. |
-| 🎲 Reproducible simulation | Set sample rate, duration, frequency, noise, and random seed. |
-| 🧹 Six preprocessing methods | Compare robust moving average, median, exponential smoothing, FFT low-pass, hybrid, and Kalman filtering. |
-| 📈 Time and frequency analysis | Inspect statistics, FFT peaks, correlations, and spectral features. |
-| 🔬 Random-process analysis | Explore AR models, Welch power spectra, and residuals. |
-| 🤖 Agent mode | Compare methods and parameters automatically, inspect tool traces, and review recommendations. |
-| 🎙️ Multiple inputs | Analyze simulated signals, CSV/TXT samples, or browser microphone audio; download processed audio. |
-
-<a id="en-communications"></a>
-
-## 📡 Communication-principles lab   Build a transmitter and receiver with blocks
-
-Drag in blocks, edit their parameters, click **🔨 Build** to check the pipeline, then **▶️ Run** to inspect the transmission. Six block categories provide **249 addable blocks, a fixed sink and 165 presets**.
-
-**🎲 Sources → 🔀 Transmit converters → 📡 Modulators → 🌊 Channels → 🎛️ Demodulators → 🔄 Receive converters → 📺 Sink**
-
-| Module | Included techniques |
-| --- | --- |
-| 🎲 Sources | Random/custom bits, UTF-8 text, sine, square and Gaussian sources; PRBS7/9/15 m-sequences and correlation views. Audio, image, file and probabilistic byte sources. |
-| 🔀 Transmit converters | Uniform/companded PCM, DPCM and delta modulation; repetition, Hamming, convolutional and LDPC coding, CRC, scrambling, interleaving and ten line codes. Huffman, ADPCM, BCH, RS, packetization, DSSS, SIMO training, Alamouti and MIMO spatial multiplexing. |
-| 📡 Modulators | BPSK/QPSK/16QAM, OOK/2ASK, 2FSK, DBPSK/DQPSK, MSK/GMSK; AM/DSB-SC/SSB/VSB/FM/PM, PAM; real/complex pulse shaping, preambles, pilots and OFDM/IFFT/CP. |
-| 🌊 Channels | AWGN, band limits, attenuation, phase shifts, erasures, AC coupling, ISI and clock/timing offsets; carrier offset, phase noise, unknown frame delay, complex multipath, Rayleigh/Rician fading, independent time-varying paths and Markov burst noise. Chip multipath, fixed/block-Rayleigh antenna matrices and independent receiver noise. |
-| 🎛️ Demodulators | Paired demodulation and PSK/QAM LLRs; matched filtering, symbol/carrier/frame recovery, ZF/MMSE/DFE, real/complex LMS/NLMS/RLS, CMA, pilot LS and OFDM/FFT/frequency-domain equalization; AGC, estimated N0, rational resampling, T/2 FSE and OFDM CFO/pilot tracking. |
-| 🔄 Receive converters | Line decoding, deinterleaving, descrambling, CRC checks, repetition/Hamming correction, hard/soft Viterbi, iterative LDPC and PCM/companding/DPCM/delta reconstruction. Huffman/ADPCM/BCH/RS decoding, reassembly, code acquisition, despreading, RAKE, SC/MRC, Alamouti and MIMO ZF/MMSE. |
-| 📺 Sink | Received bits, text and analog waveforms, with source overlays, bit-error markers and full-sequence browsing. Audio playback, image reconstruction/PSNR and downloadable files with SHA256 comparison. |
-
-- 🔎 **v0.6.2 Experiment analysis and bit tracing** Follow a bit through coding, modulation and decoding. Compare paired seeds, isolate impairments, refine a BER threshold and replay the worst frame. Save plots from 14 instruments and edit eight report chapters. [Lab guide](工程文件/代码/docs/communications-v062.md)   [Examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)
-- 🐳 **v0.6.1 Ocean lab and experiment notebook** Snap blocks together and move the whale probe to inspect a signal. Compare repair costs, resume a sweep, bookmark Pareto candidates and verify them with fresh seeds. Compile results in a six-page lab notebook. [Lab guide](工程文件/代码/docs/communications-v061.md)   [Eight examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.1/random-signal-agent-v0.6.1-lab-examples.zip)
-- 🐳 **v0.6.0 Communication lab assistant and multichannel instruments** Describe a link, preview its Scratch blocks, run it and trace bit errors to a receiver stage. Compare three modulation schemes, tune parameters under a BER constraint and verify the candidate with independent seeds. Eight instruments share up to four channels. [Lab guide](工程文件/代码/docs/communications-v060.md)   [Example projects and data](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)
-- 🛠️ **v0.5.6 autonomous boards and experiment workspace** Start on boot, on a timer or at a button press. Explore 43 board examples with linked source, two-board deployment, triggered capture, radio pairing, A/B comparison and HTML reports. [Ten new experiments and wiring guide](工程文件/代码/docs/communications-v056.md)
-- 📡 **v0.5.5 waveform and cross-platform lab** Try 10 new examples. Send I/Q through PWM and ADC, inspect synchronization, carrier recovery and equalization, or test Wi-Fi, BLE and transparent serial radios. Pair an STM32 Nucleo F446RE or Arduino Nano ESP32 over UART. [Lab guide in Chinese](工程文件/代码/docs/communications-v055.md)
-- 🌊 **v0.5.4 digital baseband** Run 12 new experiments with bit, floating-point or fixed-point I/Q transport. Tune parameters on the same firmware, inspect decoding and ACK events, sweep SNR or precision, and replay captured results. [Online experiments](工程文件/代码/docs/communications-v054.md)
-- 🔁 **v0.5.3 continuous UART** Send up to 100 frames, inject payload errors or drop DATA and ACK frames, and compare direct transmission with stop-and-wait ARQ using per-frame events, delivery rate, goodput and CSV export. [Batch experiment guide](工程文件/代码/docs/communications-v053.md)
-- 🔌 **v0.5.2 dual-board UART** Generate separate transmitter and receiver projects for Pico, Pico W and ESP32-S3, mix C++ with MicroPython, and inspect frames and CRC in the text, PRBS and Hamming experiments. [Dual-board lab guide](工程文件/代码/docs/communications-v052.md)
-- 🧪 **v0.5.1 board experiments** Send UTF-8 text or reproducible PRBS through UART, inject a bit error and inspect the Hamming syndrome, or compare QPSK I/Q symbols against desktop results. [Board experiments](工程文件/代码/docs/communications-v051.md)
-- 🔌 **v0.5.0 development boards** Generate standalone C++ or MicroPython for Pico and Pico W, navigate between blocks and source lines, and compare BPSK and wired UART runs against desktop results. [Pico guide](工程文件/代码/docs/communications-v050.md).
-
-- 🧩 **v0.4.12 Scratch-style assembly:** snapping blocks, inline parameters, parallel receiver containers, copy/cut/paste, folded groups and notes preserve the ocean theme and existing algorithms.
-- 🔬 **v0.4.12 whole-project experiments:** probes, reference comparisons, metric summaries and acceptance conditions run with the complete graph across seeded batches, scans, constrained searches and classroom checks.
-- 📚 **v0.4.12 courses and delivery:** 12 complete lessons, named baselines, configuration/result differences and exact-seed replay; verified ZIP bundles contain the project, executable Python, measured CSV/JSON, inputs, charts, PDF and manifest. Report previews display the final PDF with saved material order.
-
-📘 [v0.4.12 complete guide](工程文件/代码/docs/communications-v0412.md)
-
-- 🪸 **v0.4.11 visual wiring:** 2–4 receiver branches, a two-input symbol / LLR merge and one common decoder tail. Editable ports, saved positions and undo share one canonical graph; partial runs reuse the actual frozen channel input.
-- 🎯 **v0.4.11 multi-target sensing:** target lists, two-dimensional CA-CFAR, measured power / threshold / noise grids and detection tables, with complete JSON, Python and PDF exports.
-- 🆕 **v0.4.10 autonomous reception:** MLSE, MUSIC-guided MVDR and 3GPP TDL-A/B/C; protected self-describing headers recover packet lengths, MCS and payload offsets directly from continuous I/Q recordings.
-- 🔁 **v0.4.10 coding and feedback:** Turbo Log-MAP / Max-log BCJR, convolutional IR-HARQ and equal-budget Chase comparisons, with actual extrinsic messages, RV indices, mother-code coverage and resource counts.
-- 🔬 **v0.4.10 experiments and teaching:** actual-run algorithm replay, measurement diagnostics and block timing, constrained two-parameter Pareto design, teacher batch review and frame-level event/recovery scenarios.
-- 🔱 **v0.4.10 merging and sensing:** two receive paths share channel samples and merge symbols or LLRs; single-target OFDM sensing estimates range and velocity alongside communication decoding. Themed analysis pages retain the ocean design and project workflow.
-- 🔍 **v0.4.9 advanced receivers:** LMMSE, Kalman, per-stream soft MIMO, Polar SC/CRC-SCL, angular array channels, MRT/SVD precoding and MVDR beamforming.
-- 🌊 **v0.4.9 waveform and RF:** DFT-s-OFDM/SC-FDMA, memory polynomial PA and measured-loopback DPD, Schmidl–Cox/Zadoff–Chu burst synchronization and sampling-clock recovery.
-- 🧰 **v0.4.9 experiments:** conditional breakpoints, durable batch/grid/search checkpoints, statistical plots and trial replay, staged student submissions, linked spatial views and configurable PDF reports.
-- 🔁 **v0.4.8 closed-loop links:** run ARQ, Chase HARQ and AMC through your current block pipeline, measuring ACK/NACK, retries, soft combining, airtime and goodput.
-- 🛰️ **v0.4.8 spatial communication:** ZF-SIC/MMSE-SIC, dynamic correlated MIMO and pilot tracking, MIMO-OFDM, independent-user OFDMA and FHSS; inspect antenna samples, stream constellations, channel matrices and SIC layers.
-- 🧩 **v0.4.8 projects and teaching:** versioned subprojects with typed ports and public parameters, an assignment editor, multi-project seeded batches and minimum-SNR search; import SigMF/raw I/Q into receiver blocks and export recordings.
-- 🎙️ **v0.4.7 business payloads:** audio, images, files and probabilistic sources; Huffman, IMA ADPCM, BCH, RS and packet assembly; playback, image reconstruction and SHA256 verification.
-- 📡 **v0.4.7 spread spectrum and antennas:** DSSS, code acquisition, despreading, RAKE, SIMO SC/MRC, Alamouti 2×1 and 2×2 MIMO ZF/MMSE with correlation, path and pilot-estimation views.
-- 🎓 **v0.4.7 teaching experiments:** shared formulas, 2D sweeps, algorithm traces, nine challenges, experiment differences and Python/JSON/SVG export; ARQ/HARQ and five-profile AMC feedback experiments.
-- 🧭 **v0.4.6 layout and interaction:** compact controls, searchable experiments, parameter/receiver tabs, unified analysis, enlarged charts and mobile parameter drawers; explicit task, timestamp and parameter provenance.
-- 🆕 **v0.4.5 RF and analysis:** 8PSK/64QAM/256QAM, I/Q/DC correction, Rapp/Saleh PA, ADC, OFDM clipping, tone interference/notch filtering and punctured convolutional coding; Welch/CCDF/ACLR, carrier EVM, resource grids, automatic alignment and seven guided comparisons.
-- 🧰 **Block programming experience:** search/favorites, typed connections and receiver completion, real stepping, linked scopes, named projects and snapshots, reusable composite blocks, shared-channel branches, resumable generic sweeps, stateful frames and Chinese PDF reports.
-- 🧩 **Build and edit:** an ocean-themed palette, compact connected blocks and a parameter inspector; drag/drop, reordering, undo/redo, draft recovery and project JSON import/export.
-- 📈 **Inspect and save:** processing-stage waveforms, preamble correlation, OFDM grids, eyes and recovery traces; seeded BER/SER/FER sweeps, Eb/N₀ calibration, 95% intervals, curve comparisons and full JSON/CSV export.
-
-![🧩 v0.4.12 Scratch-style blocks and ocean workspace](docs/images/communications-v0412.jpg)
-
-![🧩 Communication lab: palette, pipeline, sink and parameter inspector](docs/images/communications-studio.png)
-
-![🌊 v0.4.11 visual wiring and receiver experiments](docs/images/communications-v0411.png)
-
-📘 [v0.4.11 guide](工程文件/代码/docs/communications-v0411.md)
-
-📘 [v0.4.9 advanced transceivers and debugging guide](工程文件/代码/docs/communications-v049.md)   [v0.4.8 closed-loop and spatial communication guide](工程文件/代码/docs/communications-v048.md)
-
-📘 [v0.4.7 business and teaching guide](工程文件/代码/docs/communications-v047.md)
-
-📘 [v0.4.5 RF and measurement guide](工程文件/代码/docs/communications-v045.md)
-
-![🌊 v0.4.5 RF instruments](docs/images/communications-v045-analysis.png)
-
-
-🆕 [v0.4.4 algorithms and experiments](工程文件/代码/docs/communications-v044.md)
-
-![🌊 v0.4.4 ocean block studio](docs/images/communications-v044-studio.png)
-
-📚 [Lab guide](工程文件/代码/docs/communications-lab.md)   [Analog modulation](工程文件/代码/docs/analog-modulation.md)   [Line codes and channels](工程文件/代码/docs/baseband-coding.md)   [Timing and equalization](工程文件/代码/docs/receiver-recovery.md)
+[**249** blocks](#en-communications)　[**165** presets](#en-experiments)　[**14** instruments](#en-instruments)　[**12** courses](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** board presets](#en-boards)
 
 <a id="en-interface"></a>
 
-## 🎬 Interface
+![The whale probe follows bit 5 through a 2 dB QPSK link to the decision sample on the constellation](docs/images/communications-v062-trace.png)
 
-v0.3.4 uses cyan, lavender and coral-pink gradients, 4 px outer borders and 2 px inner borders. Chinese text uses STZhongsong when installed; Latin text and numbers use Times New Roman. A larger, bold clock sits above the local-computing badge. Agent method comparisons separate conclusions, recommended metrics and next steps. Switching between the six views preserves inputs and experiment state.
-
-These captures show v0.3.4, including the visual update shipped in its deployment ZIP. Fonts are loaded from the visitor’s computer, with serif fallbacks when unavailable.
-
-![v0.3.4 ocean workspace: Agent analysis, waveform and spectrum](docs/images/ocean-ui-v034.png)
-
-<details>
-<summary><strong>Explore templates, diagnostics and API setup</strong></summary>
-
-**Templates and experiments**: compare six methods, save named snapshots and import/export full experiment packages.
-
-![v0.3.4 templates and experiments](docs/images/workbench-v034.png)
-
-**Diagnostic laboratory**: inspect linked time-frequency and waveform plots, locate events and verify processing trials.
-
-![v0.3.4 diagnostic laboratory with linked plots](docs/images/diagnostics-v034.png)
-
-**Models and settings**: choose your provider, model and persistence options in the browser.
-
-![v0.3.4 model API setup form](docs/images/model-api-v034.png)
-
-</details>
-
-<details>
-<summary><strong>Watch the ocean walkthrough (v0.3.0)</strong></summary>
-
-Agent acquisition and analysis → save a snapshot → inspect fault diagnostics → open model settings. The walkthrough uses the local signal tools.
-
-![v0.3.0 ocean interface walkthrough](docs/images/ocean-demo-v030.gif)
-
-</details>
-
-## 📄 Export a PDF analysis report
-
-After collecting or restoring an experiment, open **模板与实验 → PDF 分析报告 (Templates & Experiments → PDF report)**. Set the title, author, purpose, units and brief/standard edition. Select **预览摘要与章节** to review the summary, then **下载 PDF** to download.
-
-Reports currently use Chinese. Standard reports include waveform metrics, FFT, Welch PSD, autocorrelation, existing method comparisons/diagnostics and reproduction details; brief reports focus on the overview, key metrics, waveform and FFT. Narrative statements use the measured data and require no model key. True SNR/RMSE need a clean reference, and blind experiments must be revealed first.
-
-![v0.3.1 PDF preview and download](docs/images/pdf-report-v031.png)
-
-[Example PDF](docs/report-example.pdf)   [Report guide (Chinese)](工程文件/代码/docs/pdf-report.md)
-
-**New in v0.3.2:** Select up to 50 recent processing results, optionally include saved snapshots, and arrange them chronologically. Export one PDF with a shared cover, summary, clickable contents and plots for every group. History survives server restarts; older unsaved results cannot be recovered.
+**Start with bit 5.** The transmitter sent a 1. The receiver delivered a 0. [Run the same project](#en-bit) and find the first stage where the bit changed.
 
 <a id="en-quick-start"></a>
-
 ## 🚀 Quick start
 
-Use **Python 3.12–3.14** or **Docker Compose v2**. v0.4.12 uses FastAPI; deployment checks cover Python 3.12–3.14 on Windows and Linux, plus Docker on Linux.
+Extract the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-deploy.zip) or run `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git`. Open a terminal in `工程文件/代码` inside the project directory. Use Python 3.12 through 3.14 or Docker Compose.
 
-### 1. Get the project
-
-Download the v0.6.2 [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-deploy.zip) and extract it, then open a terminal in `工程文件/代码` inside the extracted folder.
-
-Or clone the repository:
-
-```bash
-git clone https://github.com/PatrickStar-cmd/random-signal-agent.git
-cd "random-signal-agent/工程文件/代码"
-```
-
-### 2. Install and start
-
-**Windows PowerShell** — use Python 3.12–3.14:
+**Windows PowerShell**
 
 ```powershell
 python -m venv .venv
@@ -210,196 +40,224 @@ python -m venv .venv
 .\.venv\Scripts\python.exe server.py --host 127.0.0.1 --port 8000
 ```
 
-**Linux / macOS**
+<details><summary><strong>Linux and macOS</strong></summary>
 
 ```bash
-python3.12 -m venv .venv
+python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-repro.txt
 .venv/bin/python server.py --host 127.0.0.1 --port 8000
 ```
 
-<details>
-<summary><strong>Run with Docker instead</strong></summary>
+</details>
 
-From the same `工程文件/代码` directory:
+<details><summary><strong>Docker Compose</strong></summary>
+
+Copy the environment template on first use. In PowerShell, use `Copy-Item .env.example .env` for the first step.
 
 ```bash
 cp .env.example .env
 docker compose up -d --build --wait --wait-timeout 120
 ```
 
-On Windows, replace the first command with `Copy-Item .env.example .env`. Uploads and generated outputs persist in local folders. Use `docker compose logs --tail 100` to inspect the service and `docker compose down` to stop it.
+View logs with `docker compose logs --tail 100` and stop the service with `docker compose down`. See the [deployment guide](工程文件/代码/DEPLOY.md).
 
 </details>
 
-### 3. Open the application
+Open the [signal workspace](http://127.0.0.1:8000/) or [communications lab](http://127.0.0.1:8000/#communicationsPanel). Simulation, analysis and the lab planner run locally. [External model access](#en-configuration) is optional.
 
-Visit **<http://127.0.0.1:8000>**. Simulation, filtering, and analysis are available without configuring an external model.
+<a id="en-features"></a><a id="en-first-experiment"></a>
+## 🌊 01  Analyze random signals
 
-The [online preview](https://patrickstar-cmd.github.io/random-signal-agent/) shows the saved experiment and interface captures. Interactive experiments run with the Python backend.
+In the signal workspace (信号工作区), select command mode (命令式交互). Send these two prompts separately. The first generates eight seconds of an 8 Hz sine wave with Gaussian noise at 200 Hz and seed 42. The second applies a moving average and analyzes the waveform and spectrum. Find the spectral peak, then zoom in to compare the input and filtered waveforms.
 
-<a id="en-first-experiment"></a>
+> 采集一段 8 秒、采样率 200Hz、主频 8Hz 的正弦信号加高斯噪声，随机种子 42
 
-## 🧪 Your first experiment
+> 使用滑动平均预处理并分析时域和频域特征
 
-1. Open **信号工作区 (Workspace)**. Enable **Agent mode** to compare six preprocessing methods automatically, then enter this command. The local command parser supports Chinese:
+![The signal workspace shows the conversation, a noisy sine wave, a robust moving average and the spectrum](docs/images/diting-signal.png)
 
-   > 采集一段 8 秒、采样率 200Hz、主频 8Hz 的正弦信号加高斯噪声，随机种子 42
+- **Bring your own samples.** Select time and signal columns in CSV or TXT files, or record audio. Inspect statistics, FFT peaks, correlations, Welch spectra and autoregressive models.
+- **Compare six filters.** Agent mode evaluates a robust moving average, median filter, exponential smoothing, FFT low-pass filter, hybrid enhancement and Kalman filtering. Change the objective to see how noise suppression, waveform fidelity or transient preservation affects the ranking.
+- **Locate a fault.** In the diagnostic lab, isolate an interval on the STFT plot. Try a blind diagnosis, reveal the injected fault and check the effect of your treatment.
+- **Keep the evidence.** Overlay two to four snapshots. Export an HTML comparison, a [signal analysis PDF](docs/report-example.pdf) or a ZIP you can reopen.
 
-   This creates an 8-second sine signal with Gaussian noise at 200 Hz, with an 8 Hz target frequency and seed 42.
+<a id="en-communications"></a>
+## 🧩 02  Build a link with Scratch-style blocks
 
-2. Inspect the waveform, spectrum and statistics. In command mode, continue with:
+Drag a random bit source onto the canvas. Add a QPSK modulator, an additive white Gaussian noise channel and a QPSK demodulator. Set transmit Es/N₀ to 4 dB. Click **🔨 Build** to check the connections, then **▶ Run**. Select the channel to see its constellation in the whale probe.
 
-   > 使用滑动平均预处理并分析时域和频域特征
+![Drag in a source, connect the QPSK blocks, edit the noise setting and run the link](docs/images/diting-build.gif)
 
-   This applies a moving average and analyzes time/frequency features.
+**Source → Transmit processing → Modulation → Channel → Demodulation → Receive processing → Sink**
 
-3. Open **模板与实验 (Templates)**, enter a name and save a snapshot. Export an experiment ZIP to restore full samples, results and tool records later. Successful operations automatically save the current experiment. After running or restoring, comparisons reuse current data; select another template to generate a new signal.
-4. For your own data, open **导入数据 (Import)** and upload UTF-8 CSV/TXT. Select the time/signal columns and time unit, or enter a sample rate when no time column exists. Confirm the preview, then compare and save results in Templates.
-5. Open **对比与报告 (Comparison)**, select 2–4 snapshots and inspect overlays and metrics or download an HTML report. Scores are directly comparable only when inputs, references, goals and scoring versions match.
+| Category | Count | Examples |
+| --- | ---: | --- |
+| 🎲 Sources | 12 | Random bits, PN sequences, text, audio, grayscale images, files, I/Q recordings |
+| 🔀 Transmit processing | 52 | PCM, Huffman and line coding, error correction, interleaving, packetization, spreading, precoding |
+| 📡 Modulation | 26 | AM, DSB-SC, SSB, VSB, FM, PM, PAM, PSK, QAM, OFDM |
+| 🌊 Channels | 42 | Attenuation, additive noise, intersymbol interference, carrier offset, clock drift, fading, multipath, echoes |
+| 🎛️ Demodulation | 45 | Matched filtering, synchronization, carrier recovery, pilot estimation, equalization, hard and soft decisions |
+| 🔄 Receive processing | 72 | Deinterleaving, decoding, reconstruction, diversity combining, MIMO detection, range and velocity estimation |
 
-For anomaly detection, save your current experiment before loading the fault demo in **诊断实验室 (Diagnostics)**. Inspect evidence, select an interval and verify a processing trial. Adopt a result and save it as a snapshot. Blind mode hides truth and reference error until reveal and restricts full experiment export and comparisons; the diagnostic report remains available.
+The canvas includes a fixed sink. Drag probes 1 through 4 onto different stages for a side-by-side view. Click the flag or press `Ctrl+Enter` to build and run in one step.
 
-External models are optional. Open **模型与设置 → 模型 API 配置 (Settings → Model API)**; see Configuration below.
+<details><summary>Browse all 249 block identifiers</summary>
 
-Keep the same parameters and seed to reproduce simulated samples. The import wizard selects one signal from multicolumn data. Quick upload reads a single value column or the first two columns as time in seconds and values; see the [data guide](docs/README.en.md).
+Search by identifier or abbreviation in the toolbox. Double-click a block to edit its full settings. [Parameter guide](工程文件/代码/docs/communications-lab.md#积木与参数)
+
+**Sources (12)**　`random_bits` `bit_pattern` `text` `sine` `square` `gaussian` `pn_bits` `audio_source` `image_source` `file_source` `discrete_source` `iq_source`
+
+**Transmit processing (52)**　`pcm_encode` `repeat_encode` `hamming_encode` `conv_encode` `interleave` `line_nrz_unipolar_encode` `line_nrz_polar_encode` `line_rz_unipolar_encode` `line_rz_polar_encode` `line_diff_encode` `line_ami_encode` `line_manchester_encode` `line_miller_encode` `line_cmi_encode` `line_hdb3_encode` `crc_append` `scramble` `compand_encode` `dpcm_encode` `delta_encode` `ldpc_encode` `puncture` `board_rrc` `board_button` `huffman_encode` `bch_encode` `rs_encode` `adpcm_encode` `packet_encode` `tx_mimo_tracking` `tx_mimo_ofdm` `tx_ofdma` `tx_fhss` `tx_array` `tx_mrt` `tx_svd` `tx_dft_spread` `tx_scfdma` `tx_pa_probe` `tx_dpd_fit` `tx_dpd` `tx_memory_pa` `tx_burst_preamble` `tx_mlse_frame` `tx_self_frame` `tx_isac_ofdm` `tx_dsss` `tx_simo` `tx_alamouti` `tx_mimo` `polar_encode` `turbo_encode`
+
+**Modulation (26)**　`mod_bpsk` `mod_qpsk` `mod_qam16` `mod_am` `mod_dsb` `mod_ssb` `mod_vsb` `mod_fm` `mod_pm` `mod_baseband` `mod_pam` `mod_ook` `mod_fsk2` `mod_dbpsk` `mod_dqpsk` `mod_msk` `mod_gmsk` `tx_rrc` `tx_frame` `tx_pilots` `tx_ofdm` `mod_psk8` `mod_qam64` `mod_qam256` `tx_pa` `tx_clip_filter`
+
+**Channels (42)**　`ideal` `uart_loopback` `uart_link` `awgn` `analog_awgn` `attenuation` `phase_shift` `dropout` `sample_awgn` `lowpass_channel` `bandlimited_awgn` `bandpass_channel` `ac_coupling` `isi_channel` `timing_offset` `clock_drift` `frequency_offset` `phase_noise` `sample_delay` `complex_awgn` `complex_multipath` `rayleigh` `rician` `time_multipath` `burst_noise` `iq_imbalance` `dc_offset` `adc` `narrowband` `wave_link` `spatial_dynamic` `spatial_multipath` `ofdma_channel` `array_channel` `array_interference` `burst_clock` `tdl_channel` `frame_stream_channel` `isac_echo` `isac_echo_multi` `dsss_multipath` `spatial_channel`
+
+**Demodulation (45)**　`demod_bpsk` `demod_qpsk` `demod_qam16` `demod_am` `demod_dsb` `demod_ssb` `demod_vsb` `demod_fm` `demod_pm` `demod_baseband` `demod_pam` `soft_bpsk` `soft_qpsk` `soft_qam16` `demod_ook` `demod_fsk2` `demod_dbpsk` `demod_dqpsk` `demod_msk` `demod_gmsk` `rx_matched` `rx_timing` `rx_frame` `rx_frequency` `rx_carrier` `rx_equalizer` `rx_cma` `rx_pilots` `rx_ofdm` `rx_complete` `rx_agc` `rx_noise_estimate` `resample` `rx_fse` `rx_ofdm_frequency` `rx_ofdm_tracking` `demod_psk8` `soft_psk8` `demod_qam64` `soft_qam64` `demod_qam256` `soft_qam256` `rx_iq` `rx_dc` `rx_notch`
+
+**Receive processing (72)**　`repeat_decode` `hamming_decode` `bit_flip` `conv_decode` `deinterleave` `pcm_decode` `line_nrz_unipolar_decode` `line_nrz_polar_decode` `line_rz_unipolar_decode` `line_rz_polar_decode` `line_diff_decode` `line_ami_decode` `line_manchester_decode` `line_miller_decode` `line_cmi_decode` `line_hdb3_decode` `crc_check` `descramble` `compand_decode` `dpcm_decode` `delta_decode` `ldpc_decode` `conv_soft_decode` `depuncture` `board_frame` `board_clock` `board_dc` `board_agc` `board_iq` `board_fir` `board_match` `board_sync` `board_carrier` `board_equalizer` `board_led` `board_errors` `huffman_decode` `bch_decode` `rs_decode` `adpcm_decode` `packet_decode` `rx_mimo_zf_sic` `rx_mimo_mmse_sic` `rx_mimo_tracking` `rx_mimo_ofdm` `rx_ofdma` `rx_hop_sync` `rx_dehop` `rx_mimo_lmmse` `rx_mimo_kalman` `rx_mimo_soft` `rx_array_conventional` `rx_array_mvdr` `rx_array_svd` `rx_scfdma` `rx_dft_despread` `rx_burst_sync` `rx_mlse` `rx_music` `rx_music_mvdr` `rx_self_frame` `rx_isac_ofdm` `rx_code_acquire` `rx_despread` `rx_rake` `rx_selection` `rx_mrc` `rx_alamouti` `rx_mimo_zf` `rx_mimo_mmse` `polar_decode` `turbo_decode`
+
+</details>
+
+<a id="en-experiments"></a>
+## 🔬 03  Explore advanced communications
+
+Open the experiment library (实验库) and start with one of 165 presets. Change one parameter at a time and compare the results on the same input.
+
+| Question | Experiment |
+| --- | --- |
+| Why does the eye close? | Vary [baseband bandwidth and ISI](工程文件/代码/docs/baseband-coding.md). Compare pulse shaping, matched filtering and sampling instants. |
+| Which receiver recovers faster? | Share a transmitter and channel between [NLMS and DFE branches](工程文件/代码/docs/communications-v0411.md). Explore Gardner timing recovery, LMS, RLS and MLSE. |
+| What does error correction cost? | Compare Hamming, BCH, convolutional, LDPC, Polar and Turbo codes using BER and throughput together. |
+| How does OFDM handle multipath? | Change the cyclic prefix and pilot spacing. Inspect the [resource grid and per-subcarrier error](工程文件/代码/docs/communications-v045.md). |
+| How do antennas separate streams? | Compare [multiplexing and diversity](工程文件/代码/docs/communications-v048-wireless.md), MIMO-OFDM, MUSIC angle estimates and MVDR nulls. |
+| What happens after a lost frame? | Change loss and feedback conditions in a [closed-loop link](工程文件/代码/docs/communications-v048-closedloop.md). Compare ARQ, HARQ and adaptive modulation and coding. |
+| Can the same waveform sense a target? | Read range and Doppler from the [sensing experiment](工程文件/代码/docs/communications-v0411.md) and locate targets with 2D CA-CFAR. |
+
+[Guides by topic](工程文件/代码/docs/communications-lab.md#按实验主题查找指南)　[Courses and project export](工程文件/代码/docs/communications-v0412.md)　[Breakpoints and debugging](工程文件/代码/docs/communications-v049-experiments.md)
+
+## 🐳 04  Plan an experiment with Diting
+
+Open the lab assistant (实验助手) and select the local planner (本地规划). Paste the request below for Hamming-coded QPSK over AWGN at 2 dB. Check the proposed blocks and settings, then choose Apply and run (应用并运行).
+
+> 搭建一个采用 Hamming 编码和 QPSK 调制的通信系统，经过高斯白噪声信道，信噪比设置为 2 dB。
+
+![The assistant previews seven blocks, runs the approved project and shows BER and the constellation](docs/images/diting-assistant.gif)
+
+Send **追踪误码** to trace a bit or **验证故障原因** to test the effect of noise with a fixed source. Import `projects/05-phase-noise.json` from the [examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip) to test the combined effects of a phase shift and noise. Compare error counts, throughput, frame duration and output array size for each change.
+
+The optimization page lets you choose search ranges, constraints and objectives. Save Pareto candidates, compare two projects on paired seeds and verify the chosen settings on independent seeds.
+
+<a id="en-instruments"></a>
+## 📟 05  Measure up to four channels
+
+Connect the received signal to A and the transmit reference to B. This 16-QAM example uses 1,024 samples at 4,096 Hz. Six views share the same observation window.
+
+![Synchronized 16-QAM waveform, Welch spectrum, constellation, eye diagram, STFT and noise distribution](docs/images/diting-instruments.png)
+
+| Task | Instruments |
+| --- | --- |
+| Generate and capture | Signal generator, digital oscilloscope, logic analyzer |
+| Inspect time and frequency | Spectrum, time-frequency, correlation and filter analyzers |
+| Assess reception | Constellation, eye diagram and modulation analyzers, bit error rate tester |
+| Isolate impairments | Channel, synchronization and noise analyzers |
+
+Trigger on a level crossing, decision error or loss of lock. Use two cursors to measure timing. Freeze the capture to change instruments or save the window in the notebook. [Measurement walkthrough](工程文件/代码/docs/communications-v062.md)
+
+<a id="en-boards"></a>
+## 🔌 06  Generate code for development boards
+
+The 165 presets include **43 board examples**. Code generation covers 49 block types including the sink. Choose a board and language, click a block to locate its source code, then check the desktop reference before deploying and reading back data.
+
+![Pico project with a 32-bit PRBS9 source, BPSK and a PWM to ADC link next to the desktop reference waveforms](docs/images/diting-board.png)
+
+| Board | Languages | Experiments |
+| --- | --- | --- |
+| Raspberry Pi Pico | C++, MicroPython | Single board, UART loopback, dual-board UART, PWM and ADC, external serial radio |
+| Pico W, ESP32-S3 | C++, MicroPython | The same experiments plus Wi-Fi UDP and BLE |
+| STM32 Nucleo F446RE, Arduino Nano ESP32 | C++ | Single board, dual-board UART, external serial radio |
+
+The v0.6.2 checks covered source generation, Build and desktop Run for all 43 examples. Physical flashing, wiring and capture tests are pending.
+
+[Bit readback](工程文件/代码/docs/communications-v051.md)　[Continuous transfer](工程文件/代码/docs/communications-v053.md)　[Waveforms](工程文件/代码/docs/communications-v055.md)　[Standalone operation](工程文件/代码/docs/communications-v056.md)
+
+## 📖 07  Keep a lab notebook
+
+Save a run at **2 dB** and another at **10 dB**. Compare constellations and BER on facing pages. Circle a decision point, draw an arrow or add a note. Double-click the plot to return to the original experiment.
+
+![Facing pages with an annotated constellation and a controlled diagnosis of the same link](docs/images/communications-v062-notebook.png)
+
+- **Replay a frame.** Explore histograms, box plots and cumulative distributions from a paired study. Select the worst frame and rerun its seed.
+- **Follow the evidence.** Select 1 to 12 records and ask Diting about the results. Each figure number leads back to its observation.
+- **Edit the report.** Choose and revise the objective, theory, system, parameters, procedure, results, error analysis and conclusion. Export PDF, Word, Markdown or HTML.
+
+<a id="en-results"></a>
+## 🧪 08  Reproduce three experiments
+
+### How much can a seven-sample window improve SNR?
+
+The [mixed-noise experiment](docs/README.en.md) uses a random process with an 8 Hz component, sampled at 200 Hz for eight seconds with seed 42. The robust moving average raises SNR **from 2.859 dB to 4.781 dB**, a gain of 1.922 dB. To regenerate the data and preview page, run `.\.venv\Scripts\python.exe scripts/build_showcase.py` from the code directory on Windows or `.venv/bin/python scripts/build_showcase.py` on Linux and macOS.
+
+![First second of the mixed-noise observation, clean reference and seven-point robust moving average](docs/images/diting-denoising.svg)
+
+[Samples](docs/data/sample.csv)　[Reference and output](docs/data/reference.csv)　[Analysis](docs/data/result.json)　[Configuration](工程文件/代码/config/showcase.json)
+
+<a id="en-bit"></a>
+### Which of the 512 bits goes wrong first?
+
+Extract the [examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip) and import `projects/02-low-snr.json` from the project menu (工程). Click **Build → Run → 追踪**. The project uses seed 42 and transmit Es/N₀ of 2 dB. The QPSK modulator feeds the AWGN channel directly.
+
+![The whale follows bit 5 through seven stages and returns to the QPSK decision](docs/images/diting-trace.gif)
+
+Hamming (7,4) maps 512 information bits to 896 coded bits, carried by 448 QPSK symbols. The demodulator makes **87 coded-bit errors**. After decoding, **29 information bits** are wrong. The first error is bit 5, carried by the second bit of QPSK symbol 5. See `analysis/03-bit-trace.json` in the examples for the full trace.
+
+### How much energy does coding save at the same BER?
+
+Import `projects/04-uncoded-qpsk.json`, open the adaptive experiment (自适应实验) and select coding gain for project A (工程 A 计算编码增益). Sweep Eb/N₀ from 0 to 10 dB, target a BER of 0.01 and start at seed 42. Reserve 10 of the 120 runs for independent verification. Keep the other defaults. Per-point results are in `analysis/02-adaptive.json`.
+
+| Scheme | Estimated Eb/N₀ threshold | Gain over uncoded |
+| --- | ---: | ---: |
+| Uncoded | 4.75 dB | Baseline |
+| Hamming (7,4) | 4.16 dB | 0.59 dB |
+| Convolutional | 3.63 dB | 1.12 dB |
+
+[Simulation curves](工程文件/代码/docs/v062-adaptive.png)　[Paired trials and verification](工程文件/代码/docs/communications-v062.md)　[Projects and raw measurements](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)
 
 <a id="en-workflow"></a>
-
-## 🏗️ How it works
+## 🏗️ Architecture
 
 ```mermaid
 flowchart TD
-    UI["Web chat / Agent mode"] --> Agent["Dialogue and tool routing"]
-    Model["Optional model API"] -.-> Agent
-    Agent --> Input["Simulation / CSV / microphone"]
-    Input --> Filter["Preprocessing and method comparison"]
-    Filter --> Analysis["Time / frequency / random-process analysis"]
-    Analysis --> Results["Plots, metrics, tool traces, and recommendations"]
+    UI["Diting web workspace"] --> API["FastAPI service"]
+    API --> S["Signal analysis and filtering"]
+    API --> C["Block compiler and link simulator"]
+    C --> I["Probes and instruments"]
+    C --> B["Board code generation and readback"]
+    S --> R["Snapshots and analysis reports"]
+    I --> N["Observations and lab notebook"]
+    B --> N
 ```
 
-| Component | Responsibility |
-| --- | --- |
-| `web/chat.html` + `server.py` | Web interface, uploads, HTTP endpoints, and streamed responses. |
-| `src/dialogue_agent.py` | Interpret tasks and coordinate the signal tools. |
-| `src/acquisition.py` | Acquire simulated signals, uploaded samples, and audio. |
-| `src/preprocessing.py` | Filter signals and compare candidate methods. |
-| `src/analysis.py` + `src/advanced_analysis.py` | Calculate time, frequency, and random-process features. |
-| `src/llm_client.py` | Connect to an optional Chat Completions-compatible service. |
+<a id="en-configuration"></a><a id="en-troubleshooting"></a>
 
-All component paths are relative to `工程文件/代码`.
+<details><summary><strong>Model setup, data import and troubleshooting</strong></summary>
 
-<a id="en-configuration"></a>
-
-## ⚙️ Configuration
-
-The local toolchain is the default. To connect an external model, open **模型与设置 → 模型 API 配置 (Settings → Model API)**:
-
-1. Choose OpenAI, DeepSeek or a custom Chat Completions-compatible provider and enter its key.
-2. Load the model list and select a model, or enter the exact model ID manually.
-3. Choose **测试并应用 (Test and apply)**. The current browser session updates immediately without restarting; you can switch back to local tools or remove the configuration.
-
-Keys stay in server memory by default. Opting into restart persistence stores them in plaintext in `data/model-settings.sqlite3`. Browser storage, experiment ZIPs and task history contain no keys. See the [model setup guide](工程文件/代码/docs/model-api-setup.md) for compatibility, persistence and advanced parameters.
-
-<details>
-<summary><strong>Server defaults and startup scripts</strong></summary>
-
-Administrators can copy `config/server.env.example` to `config/server.env` to set service-wide defaults. Per-session configuration takes precedence.
-
-| Setting | Purpose |
-| --- | --- |
-| `RS_AGENT_HOST` / `RS_AGENT_PORT` | Server bind address and port; use `127.0.0.1` for local access. |
-| `RS_AGENT_LLM_BASE_URL` | Model API base URL, such as `https://your-provider.example.com/v1`. |
-| `RS_AGENT_LLM_MODEL` | Model identifier accepted by your provider. |
-| `RS_AGENT_LLM_API_KEY` | Your provider's API key. |
-| `RS_AGENT_LLM_TIMEOUT` | Model request timeout in seconds; default: `45`. |
-| `RS_AGENT_LOG_FILE` | Startup-script log path; default: `logs/server/server.log`. |
-
-After activating the virtual environment, use `scripts/start_server.ps1` on Windows or `bash scripts/start_server.sh` on Linux/macOS to load this file. Directly running `server.py` does not load `config/server.env`.
-
-Docker Compose reads `.env` in the code directory. See the [deployment guide](工程文件/代码/DEPLOY.md) for Docker settings, HTTPS hosting, and service management.
+- **Models.** In 模型与设置, choose a service and model, then click 测试并应用 to test and apply. Remembering the configuration stores the key in plain text in `data/model-settings.sqlite3`. [Model setup](工程文件/代码/docs/model-api-setup.md)
+- **Data.** Import observations from UTF-8 CSV or TXT. Reference-based SNR uses a clean signal. See the [paired data](docs/data/reference.csv) for an example. Use localhost or HTTPS for microphone access.
+- **Ports.** If 8000 is busy, start the server with `--port 8001` and open [port 8001](http://127.0.0.1:8001/). The online preview shows saved results. Run the local service for interactive experiments.
 
 </details>
-
-<a id="en-results"></a>
-
-## 📊 Reproducible example
-
-The saved showcase uses a random process with mixed noise: **200 Hz**, **8 seconds**, **1,600 samples**, an **8 Hz** target frequency, and **seed 42**. A robust moving average uses a 7-sample window.
-
-| Metric | Result |
-| --- | ---: |
-| Detected dominant frequency | 8.000 Hz |
-| Original SNR | 2.859 dB |
-| Processed SNR | 4.781 dB |
-| SNR improvement | 1.922 dB |
-
-Results depend on the input signal and filter parameters.
-
-[Sample CSV](docs/data/sample.csv)   [Analysis results](docs/data/result.json)   [Experiment configuration](工程文件/代码/config/showcase.json)   [Reproduction guide](docs/README.en.md)
-
-<details>
-<summary><strong>Check your deployment</strong></summary>
-
-With the application running, open another terminal in `工程文件/代码` and use the same Python environment:
-
-```powershell
-# Windows
-.\.venv\Scripts\python.exe scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
-```
-
-```bash
-# Linux / macOS
-.venv/bin/python scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
-```
-
-The check covers the application version, ocean assets, model settings API, Agent mode, streaming, import/export, diagnostics and PDF download. Its result is written to `logs/deployment/latest.log`. Release assets also include `SHA256SUMS.txt` and `verification.json`.
-
-</details>
-
-<a id="en-troubleshooting"></a>
-
-## 🔧 Troubleshooting
-
-| Question | Answer |
-| --- | --- |
-| Why does the online preview not run new experiments? | GitHub Pages serves the saved showcase. Start the backend locally or deploy it with Docker for interactive use. |
-| Do I need an API key? | The local signal tools do not require one. Model-assisted dialogue is optional. |
-| Which Python versions work? | v0.4.12 supports Python 3.12, 3.13 and 3.14. |
-| Why can I not activate the virtual environment on Windows? | The quick-start commands call `.venv\Scripts\python.exe` directly and do not require activation. |
-| Why is the microphone unavailable? | Open the app on localhost or HTTPS and allow microphone access in the browser. |
-| Why does my uploaded signal have no SNR value? | Reference-based SNR requires a clean signal. Uploaded samples and microphone audio do not provide that reference. |
-| What if port 8000 is occupied? | Start with `--port 8001`, then open `http://127.0.0.1:8001`; update the smoke-check URL too. |
 
 <a id="en-documentation"></a>
+## 📚 Documentation and project history
 
-## 📚 Documentation
+[Developer guide](工程文件/代码/README.md)　[Settings and logs](工程文件/代码/docs/exec.md)　[Algorithms](工程文件/代码/docs/principle.md)　[Verification](工程文件/代码/docs/review.md)　[Installation](RELEASE.md)
 
-| Guide | Contents |
-| --- | --- |
-| [PDF report guide](工程文件/代码/docs/pdf-report.md) | Report options, preview, sections and measured evidence (Chinese). |
-| [Model API setup](工程文件/代码/docs/model-api-setup.md) | Browser configuration, key persistence and compatibility. |
-| [UI guide](工程文件/代码/docs/ui-design.md) | Six-view navigation, responsive layout and controls. |
-| [Installation & release](RELEASE.md) | Deployment ZIP, platform commands, and checksums. |
-| [Experiment guide](docs/README.en.md) | Saved data, parameters, file formats, and reproduction. |
-| [Code overview](工程文件/代码/README.md) | Modules and model configuration. |
-| [Communication lab](工程文件/代码/docs/communications-lab.md) | Block pipelines, Build/Run, metrics, exports and baseband model (Chinese). |
-| [Running & configuration](工程文件/代码/docs/exec.md) | Commands, settings, and logs. |
-| [Features & validation](工程文件/代码/docs/review.md) | Implemented capabilities, checks, and current limits. |
-| [Algorithm principles](工程文件/代码/docs/principle.md) | Signal-processing methods and analysis. |
-| [Deployment](工程文件/代码/DEPLOY.md) | Docker, HTTPS, systemd, and health checks. |
-| [Changelog](CHANGELOG.md) | Release history. |
-
-The code and algorithm guides are in Chinese.
+Diting grew from [block programming in v0.4](工程文件/代码/docs/communications-v0412.md) to [board experiments in v0.5](工程文件/代码/docs/communications-v056.md) and [assisted analysis in v0.6](工程文件/代码/docs/communications-v062.md). See the [changelog](CHANGELOG.md) for individual releases and upgrade notes.
 
 <a id="en-contributing"></a>
+## 🤝 Contribute
 
-## 🤝 Contributing
+[Open an issue](https://github.com/PatrickStar-cmd/random-signal-agent/issues) with your project, seed, steps and expected result, or [submit a pull request](https://github.com/PatrickStar-cmd/random-signal-agent/pulls). For a new algorithm, include a comparison on the same input.
 
-Issues and pull requests are welcome for bug fixes, signal-processing methods, experiment examples, and documentation. For a bug report, include your Python version, input parameters, steps to reproduce, and relevant logs. For an algorithm change, include a reproducible signal and a before/after comparison.
-
-[Open an issue](https://github.com/PatrickStar-cmd/random-signal-agent/issues)   [View pull requests](https://github.com/PatrickStar-cmd/random-signal-agent/pulls)
-
-## 📄 License
-
-Licensed under the [MIT License](LICENSE). Retain the license and copyright notice when using, modifying, or distributing the project. Third-party dependencies and assets retain their respective licenses.
+Released under the [MIT License](LICENSE).

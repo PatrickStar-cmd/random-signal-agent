@@ -4,7 +4,7 @@
 
 Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-deploy.zip) for the complete application. The [lab examples ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip) includes five Scratch projects, three reproducible studies, four analysis records, two CSV files, a Word report and a quick start guide. Use Python 3.12–3.14. [Previous release and board examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.6)
 
-Pico, Pico W and ESP32-S3 support C++ and MicroPython for waveform experiments. Wi-Fi UDP and BLE use MicroPython on Pico W or ESP32-S3. For STM32 Nucleo F446RE and Arduino Nano ESP32, install PlatformIO Core and make the `platformio` command available to the application.
+Pico, Pico W and ESP32-S3 support C++ and MicroPython for waveform experiments. Pico W and ESP32-S3 support Wi-Fi UDP and BLE in both languages. For STM32 Nucleo F446RE and Arduino Nano ESP32, install PlatformIO Core and make the `platformio` command available to the application.
 
 When upgrading to v0.6.2, reinstall the pinned runtime packages or rebuild the Docker image. The pinned python-docx and lxml packages support Word export.
 
@@ -83,7 +83,7 @@ Keys are held in server memory by default. Opting into **记住配置** stores t
 
 The package includes the seven-view ocean interface, transparent AI-generated whale artwork, responsive charts and all local styles/scripts. GitHub Pages is a static preview; API configuration and interactive experiments require the Python backend.
 
-打开“模型与设置 → 模型 API 配置”，选择服务、输入自己的 Key、读取模型列表并“测试并应用”，无需重启。默认只在服务内存保存；勾选“记住配置”后会将 Key 明文写入 `data/model-settings.sqlite3`，需保护该文件及数据备份。可随时切回本地模式或清除配置。v0.4.12 部署包已包含海洋界面及所有图片资源；GitHub Pages 仍为静态预览。
+打开「模型与设置 → 模型 API 配置」，选择服务、输入自己的 Key、读取模型列表并点击「测试并应用」。配置立即生效，默认保存在服务内存中。勾选「记住配置」后，Key 将以明文写入 `data/model-settings.sqlite3`，请妥善保管文件及数据备份。可随时切回本地模式或清除配置。部署包包含海洋界面和图片资源，GitHub Pages 提供静态预览。
 
 ## PDF analysis reports (v0.4.9)
 
@@ -161,6 +161,6 @@ From v0.4.0, stop the service, retain the existing data/ and needed uploads/outp
 
 保留 `data/`、`uploads/`、`outputs/` 和现有工程库，替换源码后重启服务或重建 Docker，再刷新浏览器。新模块继续使用既有工程、观察点、任务和报告流程，界面按主题子页组织。
 
-推荐从“可视接线与分支实验”载入 NLMS / DFE，体验端口接线、布局撤销、真实共享前段和局部重跑，再载入多目标 CFAR 实验，保存并导出完整工程。详细操作见 [v0.4.12 指南](工程文件/代码/docs/communications-v0411.md)。
+按 [v0.4.12 指南](工程文件/代码/docs/communications-v0412.md)拼接积木，运行并导出完整工程。推荐从「可视接线与分支实验」载入 NLMS / DFE，对照两个接收分支，再载入多目标 CFAR 实验。共享前段与局部重跑的操作见 [v0.4.11 分支实验指南](工程文件/代码/docs/communications-v0411.md)。
 
 验收覆盖新预设 Build/Run、自动配对、数值与真实输入对照、连续录波恢复、算法轨迹、共享采样汇合、后台任务、工程生命周期、报告及部署包。专项日志位于 `logs/communications-v0411/`，发布检查日志位于 `logs/release/`。执行 `scripts/build_release.py` 构建，随后运行 `scripts/verify_release.py` 核查打包结果；附件包括部署 ZIP、`SHA256SUMS.txt` 与 `verification.json`。
