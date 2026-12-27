@@ -51,6 +51,25 @@ window.createCommunicationNotebook=function(core,ctx){
     g.fillRect(0,0,target.width,target.height);g.drawImage(canvas,0,0,target.width,target.height);
     return target.toDataURL();
   }
+  async function boardImage(){
+    const plot=[...byId('cmBoardObservePane').querySelectorAll('svg')].find(s=>s.childElementCount&&s.getClientRects().length);
+    if(!plot)return '';
+    const svg=plot.cloneNode(true),box=plot.viewBox.baseVal;
+    if(!box.width||!box.height)return '';
+    const scale=Math.min(1050/box.width,540/box.height);
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.round(scale*box.width);canvas.height=Math.round(scale*box.height)+38;
+    svg.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    svg.setAttribute('width',canvas.width);svg.setAttribute('height',canvas.height-38);
+    const img=new Image();
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.outerHTML);
+    await img.decode();
+    const g=canvas.getContext('2d');
+    g.fillStyle='#fffdf3';g.fillRect(0,0,canvas.width,canvas.height);
+    g.drawImage(img,0,38);g.font='18px sans-serif';g.fillStyle='#164968';
+    g.fillText(plot.getAttribute('aria-label')||'开发板观测',14,26);
+    return canvas.toDataURL();
+  }
   async function add(item,quiet=false){
     const saved=await api('add',{item});
     if(!quiet){
@@ -74,8 +93,7 @@ window.createCommunicationNotebook=function(core,ctx){
       if(!board)throw Error('请先在开发板工作台选择记录。');
       const source=board.source==='device'?'板端回读':'电脑参考';
       return {kind,title:title+'  '+source,summary:source+'  '+(board.project?.board||'')+'  '+(board.project?.language||''),
-        document:board.document?.document_schema===2?board.document:null,details:board,metrics:board.result?.metrics||board.reference?.metrics||{},
-        image:png(byId('cmBoardObservePane').querySelector('canvas:not([hidden])'))};
+        document:board.document?.document_schema===2?board.document:null,details:board,metrics:board.result?.metrics||board.reference?.metrics||{}};
     }
     if(!result)throw Error('请先运行实验并选择观测位置。');
     if(result.seed!=null&&document.program.seed!==result.seed){
@@ -337,14 +355,16 @@ window.createCommunicationNotebook=function(core,ctx){
     }
   }};
   const pin=(id,kind)=>button(id,'📌 记入手册',async()=>{
-    const r=await add(capture(kind));$(id).textContent='✓ 已记入';
+    const item=capture(kind);
+    if(kind==='board')item.image=await boardImage();
+    const r=await add(item);$(id).textContent='✓ 已记入';
     setTimeout(()=>$(id).textContent='📌 记入手册',1800);return r;
   });
   byId('cmManualReport').before(button('Open','📖 观测档案',()=>open()),pin('Run','run'));
   byId('cmManualOpen').after(button('Timeline','观测档案',()=>open()));
   byId('cmScopeHost').append(pin('Probe','probe'));
   byId('cmProbeWindow').after(pin('Window','window'));
-  byId('cmSweepCSV').after(pin('Sweep','sweep'));
+  byId('cmSweepRun').after(pin('Sweep','sweep'));
   byId('cmBoardObserveHint').before(pin('Board','board'));
   byId('cmReportRefresh').before(button('All','多次实验报告',()=>{byId('cmReportDialog').close();return window.communicationNotebook.write()}));
   return {onResult};
