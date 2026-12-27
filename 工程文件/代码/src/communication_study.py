@@ -376,13 +376,22 @@ def _candidate(base,cfg,params,scheme):
     return wb.build_document(doc)['document']
 
 
+def _seeded(doc,seed):
+    sample=deepcopy(doc)
+    (sample['graph']['globals'] if sample.get('graph') else sample['program'])['seed']=seed
+    return sample
+
+
 def _trial(doc,seed,cancel):
     if cancel is not None and cancel.is_set():
         raise Cancelled('实验已取消。')
-    sample=deepcopy(doc)
-    (sample['graph']['globals'] if sample.get('graph') else sample['program'])['seed']=seed
+    sample=_seeded(doc,seed)
     contexts=[]
     observed=wb.run_document(sample,cancel=cancel,contexts=contexts)
+    return observation_sample(sample,observed,contexts,seed)
+
+
+def observation_sample(sample,observed,contexts,seed):
     m=observed['metrics']
     # Sum logical observation buffers, including branch outputs. This is a data volume,
     # independent of host timing, storage reuse, or a particular MCU memory layout.
@@ -498,19 +507,44 @@ def _rank(rows,cfg):
     return max(rows,key=lambda r:r['score'])
 
 
-def run(document, settings, progress=None, cancel=None):
-    """Measure every proposed design; optimize only on training seeds."""
+def _saved_trial(row,doc,seed):
+    metrics=row.get('metrics') if isinstance(row,dict) else None
+    measured={'resources','symbol_count','symbol_errors','evm_percent','rmse','bit_count','bit_errors',
+              'frame_count','frame_errors','seconds'}
+    if (not isinstance(metrics,dict) or 'resources' not in metrics or
+            set(metrics)-measured or not metrics.get('seconds',1) or
+            ('bit_count' in metrics and 'bit_errors' not in metrics) or
+            ('seconds' in metrics and not metrics.get('frame_count',1)) or
+            any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in metrics.values()) or
+            type(row.get('checks')) is not bool or not isinstance(row.get('input_hash'),str) or
+            row.get('seed')!=seed or row.get('token')!=wb.build_document(_seeded(doc,seed))['token']):
+        raise ValueError('测量记录与工程、参数或种子不匹配。')
+    return row
+
+
+def run(document, settings, progress=None, cancel=None, resume=None, restore_count=None):
+    """Reuse local checkpoints. For imports, remeasure the requested prefix and verify each sample."""
     spec=plan(document,settings=settings)
     base,cfg,axes=spec['document'],spec['settings'],spec['axes']
     mode=cfg['mode']
     grid=list(product(*(range(len(a['values'])) for a in axes)))
     seed=base['program']['seed']
     trials=cfg['trials']
+    saved=resume['samples'] if resume else []
+    selection=resume.get('selection') if resume else None
+    if resume and (resume.get('settings')!=cfg or not isinstance(saved,list) or
+                   len(saved)!=resume.get('completed') or len(saved)>spec['estimated_runs']):
+        raise ValueError('检查点与本次实验计划不一致。')
+    if selection is not None and (mode!='optimize' or type(selection) is not int or
+                                  not 0<=selection<len(saved)//trials):
+        raise ValueError('请选择已测量的候选方案。')
+    ledger=[]
     rows=[]
     objectives=_objectives(cfg)
     scales='，'.join(GOALS[k][0]+' '+str(GOALS[k][1]) for k in objectives)
     state=dict(title=spec['title'],completed=0,total=spec['estimated_runs'],complete=False,
                rows=rows,best=None,verification=None,settings=cfg,summary=spec['summary'],
+               samples=ledger,selection=selection,
                scoring='评分越高越优。吞吐率用 x/(x+s)，其余用 s/(x+s)，各项等权平均乘 100。'
                        '违反 BER 约束按超限幅度扣分。尺度 s 为 '+scales+'。',
                measurement='吞吐率按正确比特数除以传输时间，时延为每帧平均传输时长。资源表示各级观测数组的逻辑字节总数。BER 区间采用 95% Wilson 法。')
@@ -525,17 +559,25 @@ def run(document, settings, progress=None, cancel=None):
         order=product(schemes,range(len(grid)))
 
     def tick(phase):
-        if progress:
-            snapshot={k:state[k] for k in ('title','completed','total','complete')}
-            snapshot['phase']=phase
-            snapshot['rows']=[{k:r[k] for k in ('index','x','label','params','metrics','score','feasible','pareto')} for r in rows]
-            progress(deepcopy(snapshot))
+        if progress and (state['completed']>len(saved) or state['complete']):
+            progress(deepcopy(dict(state,phase=phase)))
 
     def evaluate(doc,params,scheme,held_out=False):
         samples=[]
         first=(seed+(1000003 if held_out else 0))%4294967295
         for i in range(trials):
-            samples.append(_trial(doc,(first+i)%4294967295,cancel))
+            pos=len(ledger)
+            if pos==restore_count:
+                raise Cancelled('已恢复全部测量记录。')
+            sample_seed=(first+i)%4294967295
+            if pos<len(saved) and restore_count is None:
+                trial=_saved_trial(saved[pos],doc,sample_seed)
+            else:
+                trial=_trial(doc,sample_seed,cancel)
+                if pos<len(saved) and trial!=saved[pos]:
+                    raise ValueError(f'第 {pos+1} 次测量记录与工程复测结果不一致。')
+            samples.append(trial)
+            ledger.append(trial)
             state['completed']+=1
             if mode=='monte_carlo':
                 rows.append(_row(i,params,desc,samples,cfg,doc,scheme))
@@ -543,7 +585,7 @@ def run(document, settings, progress=None, cancel=None):
                 tick('独立复验' if held_out else '实验测量')
         if mode=='monte_carlo':
             return rows[-1]
-        return _row(state['best']['index'] if held_out else len(rows),params,desc,samples,cfg,doc,scheme)
+        return _row(chosen['index'] if held_out else len(rows),params,desc,samples,cfg,doc,scheme)
 
     stale=0
     winner=None
@@ -565,23 +607,29 @@ def run(document, settings, progress=None, cancel=None):
                     stale=0
                 else:
                     stale+=1
-            tick('实验测量')
+            if state['completed']<state['total']:
+                tick('实验测量')
             if mode=='optimize' and cfg['patience'] and stale>=cfg['patience'] and len(rows)<budget:
                 state['stop_reason']='early_stop'
                 state['planned']=state['total']
                 state['total']=state['completed']+trials
                 break
-        best=state['best']
+        chosen=state['best']
         if mode=='optimize':
-            state['verification']=evaluate(winner,best['params'],None,True)
-            state['verified']=best['feasible'] and state['verification']['feasible']
+            if selection is not None:
+                if selection>=len(rows):
+                    raise ValueError('请选择已测量的候选方案。')
+                chosen=rows[selection]
+                winner=_candidate(base,cfg,chosen['params'],None)
+            state['verification']=evaluate(winner,chosen['params'],None,True)
+            state['verified']=chosen['feasible'] and state['verification']['feasible']
     except Cancelled:
         state['stop_reason']='cancelled'
         return state
     state['complete']=True
     state['document']=winner
     key=cfg['objective']
-    report=f"{state['completed']} 次运行  {best['label']}  {GOALS[key][0]} {best['metrics'][key]:.6g}。"
+    report=f"{state['completed']} 次运行  {chosen['label']}  {GOALS[key][0]} {chosen['metrics'][key]:.6g}。"
     if mode=='optimize':
         check=state['verification']
         report+='  独立复验 '+f"{check['metrics'][key]:.6g}  "+('约束通过。' if state['verified'] else '请核对约束。')

@@ -1,5 +1,13 @@
 /* View navigation keeps the existing controls and experiment state mounted. */
 (() => {
+  const theme=document.getElementById('oceanTheme');
+  function lighting(dark){
+    document.body.dataset.theme=dark?'dark':'light';
+    theme.setAttribute('aria-pressed',String(dark));
+    theme.textContent=dark?'☀ 日航':'☾ 夜航';
+  }
+  lighting(localStorage.getItem('diting-theme')==='dark');
+  theme.onclick=()=>{lighting(document.body.dataset.theme!=='dark');localStorage.setItem('diting-theme',document.body.dataset.theme)};
   const views = Array.from(document.querySelectorAll('[data-view]'));
   const links = Array.from(document.querySelectorAll('[data-view-link]'));
   const targets = {workspace: 'layoutRoot', templates: 'workbenchPanel', data: 'dataPanel', comparison: 'comparisonPanel', diagnostics: 'diagnosticPanel', communications: 'communicationsPanel', settings: 'modelPanel'};

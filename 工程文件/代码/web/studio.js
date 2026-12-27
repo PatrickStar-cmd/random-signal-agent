@@ -16,7 +16,15 @@
     return value;
   }
   function invalidate(){preview=null;$('diImport').disabled=true;tell('diStatus','设置已改变，请重新预览并校验。')}
-  function timeMode(){$('diRate').disabled=haveColumns&&$('diTime').value!=='';$('diUnit').disabled=haveColumns&&$('diTime').value===''}
+  function markColumns(){
+    for(const cell of $('diTable').querySelectorAll('th,td')){
+      const index=String(cell.cellIndex-1);
+      cell.classList.toggle('di-clock',index===$('diTime').value);
+      cell.classList.toggle('di-trace',index===$('diSignal').value);
+    }
+  }
+  new MutationObserver(markColumns).observe($('diTable'),{childList:true});
+  function timeMode(){markColumns();$('diRate').disabled=haveColumns&&$('diTime').value!=='';$('diUnit').disabled=haveColumns&&$('diTime').value===''}
   $('diFile').onchange=()=>{haveColumns=false;$('diDelimiter').value='auto';$('diHeader').value='auto';$('diTable').innerHTML='';$('diIssues').innerHTML='';invalidate();timeMode();if($('diFile').files.length)previewFile()};
   ['diDelimiter','diHeader','diTime','diSignal','diUnit','diRate'].forEach(id=>$(id).addEventListener('change',()=>{if(id==='diDelimiter'||id==='diHeader')haveColumns=false;invalidate();timeMode()}));
   function form(token){
@@ -81,6 +89,8 @@
     $('storageClean').disabled=true;
     try{const result=await api('/api/storage/cleanup',{token:storage.token,confirm:true});storage=null;$('storageFiles').innerHTML='';tell('storageInfo',`已清理 ${result.removed_files} 个文件，释放 ${bytes(result.freed_bytes)}。`)}catch(error){storage=null;tell('storageInfo',error.message,true)}
   };
+  const readings=document.createElement('div');
+  readings.id='compareMeasurements';
   function choices(experiments){
     const selected=new Set(Array.from(document.querySelectorAll('[data-compare-id]:checked'),e=>e.value));
     $('compareChoices').innerHTML=experiments.map(e=>`<label><input type="checkbox" data-compare-id value="${esc(e.id)}" ${selected.has(e.id)?'checked':''}>${esc(e.name)}</label>`).join('')||'<p class="studio-hint">先在工作台保存至少两个实验快照</p>';
@@ -95,10 +105,20 @@
     $('compareRun').disabled=true;$('compareExport').disabled=true;
     try{
       const data=await api('/api/experiments/compare',{session_id:sessionId,ids});comparedIds=ids;tell('compareStatus',data.note);
-      const fields=[['name','实验'],['method','方法'],['goal','目标'],['sample_count','点数'],['sample_rate','采样率 / Hz'],['rms','RMS'],['peak','峰值'],['dominant_frequency_hz','主频 / Hz'],['rmse','RMSE'],['snr_db','SNR / dB'],['duration_ms','搜索 / ms']];
+      const fields=[['method','方法'],['goal','目标'],['sample_count','点数'],['sample_rate','采样率 / Hz'],['rms','RMS'],['peak','峰值'],['dominant_frequency_hz','主频 / Hz'],['rmse','RMSE'],['snr_db','SNR / dB'],['duration_ms','搜索 / ms']];
       if(data.score_comparable)fields.push(['score','评分']);
       const legend=data.experiments.map((e,i)=>`<span style="color:${colors[i]}">● ${esc(e.name)}</span>`).join('');
-      $('compareResult').innerHTML='<p class="studio-hint">无干净参考时，RMSE 和真实 SNR 显示为 —。</p><div class="studio-scroll"><table><thead><tr>'+fields.map(([,label])=>`<th>${label}</th>`).join('')+'</tr></thead><tbody>'+data.experiments.map(e=>'<tr>'+fields.map(([key])=>`<td>${key==='goal'?esc(goals[e.goal]||e.goal):format(e[key])}</td>`).join('')+'</tr>').join('')+'</tbody></table></div>'+`<p class="compare-legend">${legend}</p><div class="compare-plots"><div><h3>波形</h3>${data.waveform_svg}</div><div><h3>频谱</h3>${data.spectrum_svg}</div></div><p class="studio-hint">${esc(data.plot_note)}</p>`+data.experiments.map(e=>`<details><summary>${esc(e.name)}   参数</summary><pre>${esc(JSON.stringify({signal:e.signal_config,processing:e.parameters,input_sha256:e.input_sha256},null,2))}</pre></details>`).join('');
+      const header=data.experiments.map(e=>`<th scope="col">${esc(e.name)}</th>`).join('');
+      const rows=fields.map(([key,label])=>{
+        const values=data.experiments.map(e=>`<td>${key==='goal'?esc(goals[e.goal]||e.goal):format(e[key])}</td>`).join('');
+        return `<tr><th scope="row">${label}</th>${values}</tr>`;
+      }).join('');
+      readings.innerHTML=`<div class="studio-scroll"><table><thead><tr><th scope="col">实验</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="studio-hint">RMSE 和真实 SNR 以干净参考为基准，缺项显示为 —。</p>`;
+      $('compareStatus').after(readings);
+      $('compareResult').innerHTML=`<p class="compare-legend">${legend}</p>
+        <div class="compare-plots"><div><h3>波形</h3>${data.waveform_svg}</div><div><h3>频谱</h3>${data.spectrum_svg}</div></div>
+        <p class="studio-hint">${esc(data.plot_note)}</p>`+data.experiments.map(e=>`<details><summary>${esc(e.name)}   参数</summary><pre>${esc(JSON.stringify({signal:e.signal_config,processing:e.parameters,input_sha256:e.input_sha256},null,2))}</pre></details>`).join('');
       $('compareExport').disabled=false;
     }catch(error){comparedIds=null;tell('compareStatus',error.message,true)}finally{$('compareRun').disabled=false}
   };

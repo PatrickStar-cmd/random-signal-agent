@@ -1,0 +1,76 @@
+/* Keep the probe outside the Scratch stacks so it never changes their drop targets. */
+#cmWhaleProbe {
+  position:absolute;display:block;top:0;left:0;width:96px;height:65px;min-height:0;
+  padding:0;margin:0;background:none;border:none;box-shadow:none;z-index:15;
+  touch-action:none;user-select:none;cursor:grab;transform-origin:top left;transition:transform .23s ease;
+}
+#cmWhaleProbe[hidden],#cmWhaleScope [hidden] {display:none!important}
+#cmWhaleProbe img {width:100%;height:auto;display:block;pointer-events:none;filter:drop-shadow(0 6px 6px #153a781f)}
+#cmWhaleProbe.cw-drag {transition:none;cursor:grabbing}
+#cmWhaleProbe::before {
+  content:"";position:absolute;top:46%;left:-6px;width:11px;height:11px;border-radius:50%;
+  background:#fff7a3;border:2px solid #99601b;box-shadow:0 0 0 3px #fffb;
+}
+#cmWhaleProbe::after {content:"";position:absolute;top:calc(46% + 5px);left:5px;width:15%;height:2px;background:white}
+#cmWhaleProbe span {
+  position:absolute;bottom:-13px;left:0;right:0;color:#12395d;text-shadow:0 1px 3px #e1f7ff;
+  font-size:11px;font-weight:600;text-align:center;letter-spacing:.08em;
+}
+.cm-editor .cw-target {outline:3px solid #ffda77;outline-offset:2px}
+#cmScopeHost {align-self:stretch}
+#cmWhaleScope {
+  width:min(91%,295px);margin:14px auto 8px;isolation:isolate;display:flex;align-items:center;
+  flex-direction:column;container-type:inline-size;
+}
+#cmWhaleScope .cw-dial {
+  position:relative;display:block;flex:none;cursor:pointer;padding:9%;width:100%;height:auto;aspect-ratio:1;
+  border-radius:50%;border:0;background:linear-gradient(146deg,#fcfffb 5%,#c6e6ef 65%,#8ebfd9);
+  box-shadow:inset 1px 3px 1px #fff,0 0 0 2px #427eaa,0 6px 0 2px #41699b,0 14px 30px #142e612e;
+}
+#cmWhaleScope .cw-dial::before {
+  position:absolute;content:"";inset:7.5%;border-radius:50%;box-shadow:0 2px 1px #fff;background:linear-gradient(#376a92,#71b0c8);
+}
+#cmWhaleScope .cw-dial i {
+  position:absolute;width:3.7%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#9ec3d5,#487999);
+  box-shadow:0 1px 1px white,inset 0 1px 2px #436292;transform:translate(-50%,-50%) rotate(37deg);
+}
+#cmWhaleScope .cw-dial i::after {
+  content:"";background:#3e6382;box-shadow:0 1px 0 #c1ddec;position:absolute;top:42%;left:15%;right:15%;height:14%;
+}
+#cmWhaleScope .cw-glass {
+  position:relative;aspect-ratio:1;display:block;overflow:hidden;border-radius:50%;
+  background:radial-gradient(circle,#113e59,#06223e);box-shadow:inset 0 3px 12px #081c3f;
+}
+#cmWhaleScope .cw-glass::after {
+  content:"";position:absolute;inset:1%;border-radius:50%;background:linear-gradient(140deg,#d5f4ff38 4%,transparent 44%);pointer-events:none;
+}
+#cmWhaleScope canvas {position:absolute;inset:0;width:100%;height:100%;border:0;background:none;padding:0;display:block}
+#cmWhaleScope .cw-title,#cmWhaleScope .cw-meter {
+  position:absolute;left:21%;right:21%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:600 clamp(11px,5cqw,14px)/1.2 var(--ui-font);text-shadow:1px 1px 3px #061e3c,-1px -1px 2px #061e3c;
+}
+#cmWhaleScope .cw-title {top:8%;color:#d1f5ff}
+#cmWhaleScope .cw-meter {bottom:8%;font-family:Consolas,monospace;color:#99fde4}
+#cmWhaleScope .cw-switch {
+  width:80%;z-index:-1;margin-top:-16%;background:linear-gradient(110deg,#b6dbea,#e2f5fa 49%,#bddfea);
+  border:2px solid #4f80a4;border-radius:0 0 26px 26px;box-shadow:inset 0 -3px 1px #ecfdff,0 4px 0 #3e6d9a;
+  display:flex;padding:21% 5% 5%;justify-content:center;flex-wrap:wrap;gap:6px 8px;
+}
+#cmWhaleScope output {
+  flex-basis:100%;margin:0 0 2px;color:#14466a;line-height:1.5;font-size:clamp(11px,4.7cqw,13px);font-weight:500;text-align:center;
+}
+#cmWhaleScope output strong {display:block;font-size:clamp(12px,5.5cqw,15px)}
+#cmWhaleScope .cw-switch button {
+  background:#f6fcff;color:#16456d;flex:1;text-align:center;height:32px;padding:0 3px;cursor:pointer;
+  border:1px solid #77a6c6;box-shadow:0 2px 0 #5986a6;border-radius:7px;font-weight:600;font-size:13px;
+}
+#cmWhaleScope .cw-switch button[aria-pressed=true] {background:#245d87;color:#fff;box-shadow:inset 0 2px 4px #123c70}
+#cmWhaleScope .cw-open {
+  background:none;border:none;box-shadow:none;font:600 13px/1.5 var(--ui-font);color:#16456d;
+  cursor:pointer;margin:12px 0 0;padding:4px;
+}
+#cmWhaleScope .cw-open:hover {text-decoration:underline;text-underline-offset:3px}
+body[data-theme=dark] :is(#cmWhaleProbe span,#cmWhaleScope .cw-open) {color:#ecfaff;text-shadow:0 1px 3px #081624}
+@media(max-width:740px){#cmScopeHost{flex:none}body[data-theme=dark] #cmWhaleScope .cw-open{color:#143b60;text-shadow:none}}
+@media(max-width:599px){#cmWhaleProbe{width:66px;height:45px}#cmWhaleProbe span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#cmWhaleProbe{transition:none}}

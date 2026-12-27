@@ -7,12 +7,16 @@ import numpy as np
 
 from src import communications as c, communication_studio as studio
 from src import communication_workbench_v0412 as wb
+from src.communication_study import observation_sample, _aggregate
 
 
-def _summary(run):
+def _summary(doc, run, contexts):
     names = ('bit_count','bit_errors','ber','coded_bit_errors','symbol_errors','fer','evm_percent',
              'clipped_samples','sync_score','hamming_syndromes','effective_rate','net_bit_rate','rmse','ser')
-    return {key:run['metrics'][key] for key in names if run['metrics'].get(key) is not None}
+    values={key:run['metrics'][key] for key in names if run['metrics'].get(key) is not None}
+    costs=_aggregate([observation_sample(doc,run,contexts,run['seed'])])
+    values.update((name,costs[name]) for name in ('throughput','latency_ms','resources') if name in costs)
+    return values
 
 
 def _finding(node, title, detail, action, severity='info'):
@@ -223,8 +227,7 @@ def _trials(program,metrics):
                 break
 
 
-def _verify(doc, run):
-    before=_summary(run)
+def _verify(doc, run, before):
     def quality(m):
         return (m.get('fer',0),m.get('ber',0),m.get('clipped_samples',0),m.get('evm_percent',0))
     best=quality(before)
@@ -233,11 +236,12 @@ def _verify(doc, run):
         candidate={**doc,'program':program}
         try:
             checked=wb.build_document(candidate)['document']
-            result=wb.run_document(checked)
+            trial=[]
+            result=wb.run_document(checked,contexts=trial)
         except ValueError:
             continue
         if result['input_hash']!=run['input_hash']:continue
-        after=_summary(result)
+        after=_summary(checked,result,trial)
         if quality(after)<best:
             best=quality(after)
             repair=dict(title=label,document=checked,metrics=after,input_hash=result['input_hash'])
@@ -288,7 +292,9 @@ def diagnose(document,record=None):
                 try:
                     candidate={**document,'program':fix(document['program'])}
                     checked=wb.build_document(candidate)['document']
-                    report['repair']=dict(title='补全并配对接收端',document=checked,metrics=_summary(wb.run_document(checked)))
+                    trial=[]
+                    result=wb.run_document(checked,contexts=trial)
+                    report['repair']=dict(title='补全并配对接收端',document=checked,metrics=_summary(checked,result,trial))
                     break
                 except ValueError:continue
         return report
@@ -296,7 +302,7 @@ def diagnose(document,record=None):
     blocks=doc['program']['blocks']
     ctx=[]
     run=wb.run_document(doc,contexts=ctx)
-    metrics=_summary(run)
+    metrics=_summary(doc,run,ctx)
     stages,findings=[],[]
     if built['kind']=='linear':
         stages,findings=_trace(blocks,ctx[0].values,'linear/')
@@ -330,7 +336,7 @@ def diagnose(document,record=None):
                 '板端波形回读',f'相关度 {float(wave["score"]):.3f}，削顶 {int(wave["clipped"])} 次。',
                 '对照本帧 ADC 波形与参考。','watch' if wave['clipped'] or not wave['locked'] else 'info'))
     if built['kind']=='linear' and (metrics.get('bit_errors') or metrics.get('clipped_samples') or metrics.get('fer')):
-        answer['repair']=_verify(doc,run)
+        answer['repair']=_verify(doc,run,metrics)
     if not findings:findings.append(_finding(None,'链路运行完成',run['result']['summary'],'选择逐级输出查看信号。'))
     findings.sort(key=lambda f:('error','watch','info').index(f['severity']))
     return answer

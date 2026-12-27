@@ -23,12 +23,17 @@
   <link rel="stylesheet" href="communication-experiments.css">
   <link rel="stylesheet" href="communication-report.css">
   <link rel="stylesheet" href="communication-experiment-v0410.css">
+  <link rel="stylesheet" href="ocean-lab.css">
+  <link rel="stylesheet" href="communication-sea.css">
+  <link rel="stylesheet" href="communication-study.css">
+  <link rel="stylesheet" href="communication-whale.css">
+  <link rel="stylesheet" href="communication-manual.css">
 </head>
 <body>
   <a class="skip-link" href="#layoutRoot">跳到工作区</a>
   <header class="app-header">
-    <a class="brand" href="#layoutRoot" data-view-link="workspace"><span class="brand-icon" aria-hidden="true">🐳</span><div><h1>谛听<span class="title-suffix">随机信号智能体</span></h1><div class="sub">SIGNAL EXPLORER   By YangCheng</div></div></a>
-    <div class="header-meta"><span class="local-badge">信号工具   本地计算</span><div class="session" id="sessionLabel">时间初始化中</div></div>
+    <a class="brand" href="#layoutRoot" data-view-link="workspace"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 48 34" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13Q11 18 16 14L20 9L24 26L29 4L33 16Q38 20 45 13" stroke="#148dba"/><path d="M4 25Q12 31 18 26M31 26Q38 31 45 25"/></svg></span><div><h1>谛听<span class="title-suffix">随机信号智能体</span></h1><div class="sub">SIGNAL EXPLORER   By YangCheng</div></div></a>
+    <div class="header-meta"><button type="button" id="oceanTheme" aria-pressed="false">☾ 夜航</button><div class="session" id="sessionLabel">时间初始化中</div></div>
   </header>
   <nav class="workflow-nav" aria-label="工作区导航">
     <a href="#layoutRoot" data-view-link="workspace"><span class="nav-emoji" aria-hidden="true">🌊</span><span>信号工作区</span></a>
@@ -42,7 +47,7 @@
   </nav>
 <section data-view="workspace" aria-label="信号工作区">
   <section class="ocean-hero" aria-label="开始探索信号">
-    <div><span class="eyebrow">YOUR LITTLE SIGNAL LAB</span><h2>让每一段信号，讲出自己的故事。<span class="hero-spark" aria-hidden="true">✨</span></h2><p>从一条波形开始，探索噪声、规律与藏在细节里的异常。</p><div class="hero-actions"><a class="ocean-primary" href="#workbenchPanel" data-view-link="templates">开始一个实验 <span aria-hidden="true">→</span></a><a href="#dataPanel" data-view-link="data">带上我的数据</a><span class="hero-note"><span aria-hidden="true">🐚</span> 无需 API Key 即可体验</span></div></div>
+    <div><span class="eyebrow">YOUR LITTLE SIGNAL LAB</span><h2>听一听这段信号<span class="hero-spark" aria-hidden="true">✨</span></h2><p>采集声音，查看波形、频谱与随机特征。</p><div class="hero-actions"><a class="ocean-primary" href="#workbenchPanel" data-view-link="templates">开始一个实验 <span aria-hidden="true">→</span></a><a href="#dataPanel" data-view-link="data">带上我的数据</a></div></div>
     <img src="ocean-whale.webp" class="ocean-mascot" alt="" width="1536" height="1024" decoding="async">
   </section>
   <div class="workspace-caption"><div><span class="eyebrow">WORKSPACE</span><h2>信号工作区</h2></div><span id="dataSummary">还没有信号   试试模板或导入数据</span></div>
@@ -146,9 +151,9 @@
     </aside>
   </main>
 </section>
-<section data-view="templates" class="tool-view" aria-label="实验从这里开始"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / TEMPLATES</span><h2>实验从这里开始</h2><p>用可复现的模板探索信号，保存你值得回看的发现。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
+<section data-view="templates" class="tool-view" aria-label="信号模板与实验"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / TEMPLATES</span><h2>信号模板与实验</h2><p>选取信号，设定参数，比较处理方法。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
   <section id="workbenchPanel" class="workbench" aria-label="实验工作台">
-    <div class="wb-heading"><strong>2   处理与保存 <small>v0.4.4</small></strong><span id="wbStatus" role="status">每次操作后自动保存</span><button id="wbRecover" type="button">恢复未完成请求</button></div>
+    <div class="wb-heading"><strong>实验记录</strong><span id="wbStatus" role="status">每次操作后自动保存</span><button id="wbRecover" type="button">恢复未完成请求</button></div>
     <details id="wbPanel" open><summary>模板与实验管理</summary>
       <form id="wbForm" class="wb-fields">
         <label>信号模板<select id="wbTemplate"><option value="sine">正弦 + 高斯噪声</option><option value="impulse">正弦 + 脉冲干扰</option><option value="ar">AR(1) 随机过程</option><option value="current">当前信号</option></select></label>
@@ -193,9 +198,9 @@
   </section>
 
 </section>
-<section data-view="data" class="tool-view" aria-label="带上你的信号"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / DATA</span><h2>带上你的信号</h2><p>选择数据列、核对采样信息，让真实数据加入实验。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
+<section data-view="data" class="tool-view" aria-label="导入信号数据"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / DATA</span><h2>导入信号数据</h2><p>核对时间列、信号列和采样率。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
   <section class="studio" aria-label="导入数据">
-    <details id="dataPanel" open><summary>1   数据导入向导</summary>
+    <details id="dataPanel" open><summary>数据导入向导</summary>
       <p class="studio-hint">预览前 20 行，选择时间列与信号列。</p>
       <label class="file-choice">CSV / TXT 文件<input id="diFile" type="file" accept=".csv,.txt"></label>
       <div class="studio-fields">
@@ -212,16 +217,16 @@
   </section>
 
 </section>
-<section data-view="comparison" class="tool-view" aria-label="把不同尝试放在一起"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / COMPARISON</span><h2>把不同尝试放在一起</h2><p>并排观察实验结果，找到适合当前信号的方法。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
-  <section class="studio"><details id="comparisonPanel" open><summary>3   跨实验对比与报告</summary>
+<section data-view="comparison" class="tool-view" aria-label="对比与报告"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / COMPARISON</span><h2>对比与报告</h2><p>并排观察实验结果，找到适合当前信号的方法。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
+  <section class="studio"><details id="comparisonPanel" open><summary>跨实验对比与报告</summary>
     <p class="studio-hint">选择 2–4 个实验快照，叠加波形与频谱，查看指标和参数。</p>
     <div id="compareChoices" class="compare-choices"></div><div class="studio-actions"><button id="compareRun">对比所选实验</button><button id="compareExport" disabled>下载对比 HTML 报告</button></div>
     <p id="compareStatus" role="status"></p><div id="compareResult"></div>
   </details></section>
 
 </section>
-<section data-view="diagnostics" class="tool-view" aria-label="找一找，信号里的小异常"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / DIAGNOSTICS</span><h2>找一找，信号里的小异常</h2><p>从时频线索出发，定位事件，再用试验验证判断。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
-  <section class="studio diagnostic-lab" id="diagnosticPanel"><details open><summary>4   信号诊断实验室</summary>
+<section data-view="diagnostics" class="tool-view" aria-label="异常信号诊断"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / DIAGNOSTICS</span><h2>异常信号诊断</h2><p>从时频线索出发，定位事件，再用试验验证判断。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
+  <section class="studio diagnostic-lab" id="diagnosticPanel"><details open><summary>信号诊断实验室</summary>
     <p class="studio-hint">定位异常 → 查看证据 → 验证处理。时间从首个采样点起计。</p>
     <div class="studio-fields">
       <label>诊断来源<select id="dgSource"><option value="observed">原始观测</option><option value="processed">处理结果</option></select></label>
@@ -263,7 +268,7 @@
     </section>
     <div class="cm-lab" id="communicationsPanel">
       <aside class="cm-panel cm-palette" aria-label="积木工坊"><header class="cm-panel-heading"><div class="cm-project-title"><span class="cm-heading-icon" aria-hidden="true">🧩</span><div><h3>积木工坊</h3><span class="cm-kicker">按通信环节寻找模块</span></div></div></header><div id="cmCategories" class="cm-categories" role="group" aria-label="积木分类"></div><div class="cm-palette-title"><strong id="cmCategoryName">🎲 信源</strong><span id="cmCategoryCount"></span></div><div id="cmPalette"></div><p class="cm-palette-hint">拖入链路，或点 ＋ 添加。</p></aside>
-      <section class="cm-panel cm-editor" aria-label="通信链路编程区"><header class="cm-panel-heading"><h3>🧬 通信链路</h3><span id="cmBlockCount" class="cm-kicker">1 块积木</span></header><div class="cm-code-area"><div class="cm-chain-title"><span>信源 → 转换 → 调制 → 信道 → 解调 → 还原</span></div><div id="cmProgram" class="cm-program" aria-label="按顺序连接的积木链路"></div><div class="cm-canvas-tools"><span>点击积木编辑参数</span><button type="button" id="cmLocate">⌖ 定位选中积木</button></div></div><footer class="cm-canvas-status"><span id="cmStatus" role="status">先添加信源，再搭建收发链路。</span><span id="cmClockSummary"></span></footer></section>
+      <section class="cm-panel cm-editor" aria-label="通信链路编程区"><header class="cm-panel-heading"><h3>🧬 通信链路</h3><span id="cmBlockCount" class="cm-kicker">1 块积木</span></header><div class="cm-code-area"><div class="cm-chain-title"><span>信源 → 转换 → 调制 → 信道 → 解调 → 还原</span></div><div id="cmProgram" class="cm-program" aria-label="按顺序连接的积木链路"></div><div class="cm-canvas-tools"><span>双击编辑参数</span><button type="button" id="cmLocate">⌖ 定位选中积木</button></div></div><footer class="cm-canvas-status"><span id="cmStatus" role="status">先添加信源，再搭建收发链路。</span><span id="cmClockSummary"></span></footer></section>
       <div class="cm-right">
     <section class="cm-panel cm-viewer" aria-label="信宿信号可视化区">
       <header class="cm-panel-heading"><div class="cm-project-title"><span class="cm-heading-icon" aria-hidden="true">📺</span><div><h3>信宿观察</h3><span class="cm-kicker">接收序列与链路观察</span></div></div><span class="cm-reception"><i id="cmSignalLed"></i><span id="cmSignalStatus">无信号</span></span></header>
@@ -502,7 +507,7 @@
   </fieldset></form>
   <dialog id="cmReplaceDialog" class="cm-replace-dialog" aria-labelledby="cmReplaceTitle" aria-describedby="cmReplaceMessage"><form method="dialog"><h3 id="cmReplaceTitle">更新通信链路</h3><p id="cmReplaceMessage"></p><div><button value="cancel" autofocus>取消</button><button value="replace">确认替换</button></div></form></dialog>
 </section>
-<section data-view="settings" class="tool-view" aria-label="按你的方式使用谛听"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / SETTINGS</span><h2>按你的方式使用谛听</h2><p>连接对话模型，也可以一直使用本地信号工具。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
+<section data-view="settings" class="tool-view" aria-label="模型与设置"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / SETTINGS</span><h2>模型与设置</h2><p>管理本地工具和对话模型。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
   <section class="studio studio-grid" aria-label="数据和任务管理">
     <details id="modelPanel" class="model-panel" open><summary>模型 API 配置 <span id="modelBadge">本地工具链</span></summary>
       <p class="studio-hint">连接对话模型，用于知识问答与实验交流。</p>
@@ -563,9 +568,12 @@
   <script src="communication-board-experiments.js"></script>
   <script src="communication-board.js"></script>
   <script src="communication-instruments.js"></script>
+  <script src="communication-whale.js"></script>
   <script src="communication-study.js"></script>
   <script src="communication-assistant.js"></script>
   <script src="communication-delivery-v0412.js"></script>
+  <script src="communication-manual.js"></script>
+  <script src="communication-sea.js"></script>
   <script src="communication-experience.js"></script>
   <script src="communications.js"></script>
 </body>

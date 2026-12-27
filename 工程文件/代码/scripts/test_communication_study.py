@@ -5,10 +5,13 @@ from pathlib import Path
 from copy import deepcopy
 import sys
 import threading
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from src import communications as c, communication_study as study, communication_workbench_v0412 as wb
+from src.communication_jobs import Jobs
 
 
 class CommunicationStudyTests(unittest.TestCase):
@@ -99,6 +102,93 @@ class CommunicationStudyTests(unittest.TestCase):
                         {'axes':[{'path':'linear/block-4/esn0_db','values':[999]}]}):
             with self.assertRaises(ValueError):
                 study.run(self.raw,options)
+
+    def test_resume_replays_decisions_and_only_measures_remaining_trials(self):
+        for mode,method in [('single','bayes'),('monte_carlo','bayes'),('compare','bayes'),
+                            *(('optimize',name) for name in study.METHODS)]:
+            with self.subTest(mode=mode,method=method):
+                cfg=dict(mode=mode,method=method,trials=3,budget=6,patience=0)
+                updates=[]
+                full=study.run(self.raw,cfg,updates.append)
+                self.assertEqual([step['completed'] for step in updates],list(range(1,full['completed']+1)))
+                self.assertTrue(updates[-1]['complete'])
+                checkpoints=[updates[1],updates[-2]]
+                if mode=='optimize': checkpoints.append(updates[12])
+                for checkpoint in checkpoints:
+                    saved=json.loads(json.dumps(checkpoint))
+                    with patch.object(study,'_trial',wraps=study._trial) as measure:
+                        resumed=study.run(self.raw,cfg,resume=saved)
+                    self.assertEqual(full,resumed)
+                    self.assertEqual(measure.call_count,full['completed']-checkpoint['completed'])
+        with self.assertRaisesRegex(ValueError,'检查点'):
+            study.run(self.raw,dict(cfg,budget=7),resume=saved)
+
+    def test_archive_restart_favorites_and_candidate_recheck(self):
+        def finish(jobs,task):
+            job=jobs.get('lab',task['id'])
+            with job.condition:
+                job.condition.wait_for(lambda:job.status in ('completed','cancelled','failed'),timeout=20)
+            self.assertEqual(job.status,'completed',job.error)
+            return jobs.study_history('lab',job.id)
+
+        cfg=dict(mode='optimize',method='pareto',trials=3,budget=6,patience=0)
+        partial=[]
+        full=study.run(self.raw,cfg,partial.append)
+        with TemporaryDirectory() as root:
+            slots=threading.BoundedSemaphore(1)
+            jobs=Jobs(root,slots)
+            try:
+                with patch.object(study,'_trial',wraps=study._trial) as measure:
+                    saved=jobs.study_import('lab',dict(source=self.raw,result=partial[9]))
+                self.assertEqual(measure.call_count,10)
+                key=saved['id']
+                self.assertFalse(saved['result']['complete'])
+                self.assertEqual(jobs.study_history('other')['items'],[])
+                with self.assertRaises(KeyError):
+                    jobs.study_history('other',key)
+            finally:
+                jobs.close()
+            jobs=Jobs(root,slots)
+            try:
+                self.assertEqual(jobs.status('lab',key)['status'],'interrupted')
+                persist=jobs.persist
+                def cancel_after_last_measurement(job,value):
+                    persist(job,value)
+                    if value['complete']:
+                        jobs.control('lab',job.id,'cancel')
+                with patch.object(jobs,'persist',cancel_after_last_measurement), \
+                     patch.object(study,'_trial',wraps=study._trial) as measure:
+                    current=finish(jobs,jobs.control('lab',key,'resume'))
+                self.assertEqual(measure.call_count,full['completed']-10)
+                self.assertEqual(current['result'],full)
+                index=(full['best']['index']+1)%len(full['rows'])
+                jobs.study_favorites('lab',current['id'],[index])
+                with patch.object(study,'_trial',wraps=study._trial) as measure:
+                    job=jobs.start('lab','workbench-study',dict(verify_id=current['id'],candidate=index))
+                    record=finish(jobs,job)
+                self.assertEqual(measure.call_count,cfg['trials'])
+                self.assertEqual(record['favorites'],[index])
+                result=record['result']
+                self.assertEqual(result['rows'],full['rows'])
+                self.assertEqual(result['verification']['index'],index)
+                self.assertTrue(set(result['verification']['seeds']).isdisjoint(result['rows'][index]['seeds']))
+                self.assertEqual(wb.build_document(result['document'])['token'],result['rows'][index]['token'])
+                with patch.object(study,'_trial',wraps=study._trial) as measure:
+                    restored=jobs.study_import('lab',record)
+                self.assertEqual(measure.call_count,result['completed'])
+                self.assertEqual(restored['result'],result)
+                self.assertEqual(restored['favorites'],[index])
+                before=jobs.study_history('lab')['items']
+                sample=result['samples'][1]
+                for change in [dict(seed=sample['seed']+1),dict(input_hash='changed'),dict(checks=not sample['checks']),
+                               dict(metrics=dict(sample['metrics'],bit_errors=sample['metrics']['bit_errors']+1))]:
+                    forged=deepcopy(record)
+                    forged['result']['samples'][1].update(change)
+                    with self.assertRaisesRegex(ValueError,'第 2 次测量记录'):
+                        jobs.study_import('lab',forged)
+                self.assertEqual(jobs.study_history('lab')['items'],before)
+            finally:
+                jobs.close()
 
 
 if __name__=='__main__':

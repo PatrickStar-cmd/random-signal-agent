@@ -192,6 +192,7 @@ class NumericalTests(unittest.TestCase):
         from pypdf import PdfReader
         p=c.PRESETS['text']['program'];d={**doc(p),'result':execute(p)};pdf=report.render(d);reader=PdfReader(io.BytesIO(pdf));text=''.join(page.extract_text() for page in reader.pages)
         self.assertIn('海洋通信实验',text);self.assertIn('复现信息',text);self.assertIn('BER',text)
+        self.assertTrue(all('实验手册' in page.extract_text() for page in reader.pages))
         d['program']=copy.deepcopy(p);d['program']['seed']+=1
         with self.assertRaises(ValueError):report.render(d)
 

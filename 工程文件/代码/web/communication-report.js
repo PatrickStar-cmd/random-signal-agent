@@ -4,7 +4,23 @@ window.createCommunicationReport = function (core, ctx) {
   const {root, byId, esc} = core;
   const dialog = document.createElement('dialog');
   dialog.id = 'cmReportDialog'; dialog.className = 'cm-replace-dialog cm-report-editor';
-  dialog.innerHTML = `<h3>📄 编排通信实验报告</h3><p class="cm-learn-hint">选择已运行的实验素材，填写图注和结论，再预览与导出。</p><div id="cmReportMaterials" class="cm-report-materials"></div><label class="cm-report-conclusion">📝 实验结论<textarea id="cmReportConclusion" rows="4" maxlength="8000" placeholder="记录现象、比较结果和参数选择"></textarea></label><div class="cm-experience-row"><button id="cmReportRefresh" type="button">🔎 更新预览</button><button id="cmReportDownload" type="button">📥 下载 PDF</button><button id="cmReportClose" type="button">关闭</button></div><p id="cmReportStatus" role="status"></p><div id="cmReportPreview"></div>`;
+  dialog.ariaLabel = '通信实验报告';
+  dialog.innerHTML = `<div class="dt-report-tools">
+    <h3 id="cmReportTitle">通信实验报告</h3>
+    <div class="cm-experience-row"><button id="cmReportRefresh" type="button">更新预览</button><button id="cmReportDownload" type="button">下载 PDF</button><button id="cmReportClose" type="button">关闭</button></div>
+    <p id="cmReportStatus" role="status"></p>
+  </div>
+  <div class="dt-book">
+    <section class="dt-leaf dt-notes">
+      <div class="dt-title"><span class="dt-stamp" aria-hidden="true">谛听</span><h3>图表与结论</h3></div>
+      <div id="cmReportMaterials" class="cm-report-materials"></div>
+      <label class="cm-report-conclusion">实验结论<textarea id="cmReportConclusion" rows="4" maxlength="8000" placeholder="记录现象、比较结果和参数选择"></textarea></label>
+    </section>
+    <section class="dt-leaf dt-record">
+      <div class="dt-heading"><h3>成稿预览</h3><a id="cmReportPrint" target="_blank" rel="noopener" hidden>打开 PDF 打印 ↗</a></div>
+      <div id="cmReportPreview"></div>
+    </section>
+  </div>`;
   root.append(dialog);
   let available = [], busy = false, pdfUrl = null;
   const state = () => ctx.meta().report || (ctx.meta().report = {captions: {}, conclusion: ''});
@@ -40,16 +56,22 @@ window.createCommunicationReport = function (core, ctx) {
     byId('cmReportMaterials').innerHTML=available.length?available.map(item=>`<article><label class="cm-inline"><input type="checkbox" id="cmReportPick-${esc(item.id)}" ${picked.includes(item.id)?'checked':''}>${esc(item.title)}</label><div><button type="button" data-report-up="${esc(item.id)}" aria-label="上移 ${esc(item.title)}">↑ 上移</button><button type="button" data-report-down="${esc(item.id)}" aria-label="下移 ${esc(item.title)}">↓ 下移</button></div><label>图注<textarea rows="2" id="cmReportCaption-${esc(item.id)}" maxlength="1200">${esc(s.captions?.[item.id]||'')}</textarea></label></article>`).join(''):'<p>运行实验后可选择实测素材。</p>';
   }
   async function preview() {
+    byId('cmReportStatus').textContent='正在排版…';
     const response=await fetch('/api/communications/report-pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:ctx.session(),document:ctx.documentValue()})});
     if(!response.ok)throw Error((await response.json()).error||'报告生成失败。');
     if(pdfUrl)URL.revokeObjectURL(pdfUrl);
     pdfUrl=URL.createObjectURL(await response.blob());
-    byId('cmReportPreview').innerHTML=`<iframe title="最终 PDF 报告预览" src="${pdfUrl}" style="width:100%;height:65vh;border:2px solid #7899b2;border-radius:12px"></iframe>`;
+    byId('cmReportPreview').innerHTML=`<iframe title="最终 PDF 报告预览" src="${pdfUrl}#toolbar=0&view=FitH"></iframe>`;
+    byId('cmReportPrint').href = pdfUrl;
+    byId('cmReportPrint').hidden = false;
     byId('cmReportStatus').textContent='当前预览为最终 PDF，图注和素材顺序已保存。';
   }
   async function action(fn) {
     if (busy) return; busy = true; buttons(true);
-    try { await fn(); } catch (error) { byId('cmReportStatus').textContent = error.message; }
+    try { await fn(); } catch (error) {
+      if (dialog.open) byId('cmReportStatus').textContent = error.message;
+      else core.status(error.message, true);
+    }
     finally { busy = false; buttons(false); }
   }
   async function open() {
@@ -60,12 +82,23 @@ window.createCommunicationReport = function (core, ctx) {
       materialCards();byId('cmReportConclusion').value=s.conclusion||'';dialog.showModal();await preview();
     });
   }
+  function changed() {
+    byId('cmReportPrint').hidden = true;
+    byId('cmReportStatus').textContent='编排已更改，更新预览可查看成稿。';
+  }
+  dialog.addEventListener('input', changed);
+  dialog.addEventListener('close', () => {
+    byId('cmReportPrint').hidden = true;
+    byId('cmReportPreview').replaceChildren();
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    pdfUrl = null;
+  });
   byId('cmReportRefresh').onclick = () => action(async () => { capture(); await preview(); });
   byId('cmReportDownload').onclick=()=>action(async()=>{
     capture();await preview();const link=document.createElement('a');link.href=pdfUrl;link.download='communication-experiment.pdf';link.click();
     byId('cmReportStatus').textContent='已下载预览中的最终 PDF。';
   });
-  byId('cmReportMaterials').onclick=e=>{const button=e.target.closest('[data-report-up],[data-report-down]');if(!button||busy)return;capture();const id=button.dataset.reportUp||button.dataset.reportDown,index=available.findIndex(v=>v.id===id),next=index+(button.dataset.reportUp?-1:1);if(next<0||next>=available.length)return;[available[index],available[next]]=[available[next],available[index]];materialCards();capture();};
+  byId('cmReportMaterials').onclick=e=>{const button=e.target.closest('[data-report-up],[data-report-down]');if(!button||busy)return;capture();const id=button.dataset.reportUp||button.dataset.reportDown,index=available.findIndex(v=>v.id===id),next=index+(button.dataset.reportUp?-1:1);if(next<0||next>=available.length)return;[available[index],available[next]]=[available[next],available[index]];materialCards();capture();changed();};
   byId('cmReportClose').onclick = () => { capture(); dialog.close(); };
   dialog.addEventListener('cancel', capture);
   function buttons(value) { dialog.querySelectorAll('button,input,textarea').forEach(element => element.disabled = value); }

@@ -241,7 +241,7 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
             if job.ctx is None or bid not in job.ctx.values: raise ValueError('选择本次运行中已记录的复采样观察点。')
             observation=next(o for o in job.ctx.observations if o['id']==bid)
             return await run_in_threadpool(iq.export_recording,job.ctx.values[bid],observation['sample_rate'],job.ctx.compiled['program'],bid,observation['domain'])
-        studio_actions={'workbench-build','workbench-diagnose','workbench-restore','delivery-courses','delivery-course','delivery-diff','delivery-record','delivery-restore','delivery-export','delivery-import','graph-build','graph-create','graph-export','v0410-inspect','v0410-classroom','describe','receiver','pair','document-check','project-list','project-save','project-load','job-start','job-status','job-control','window','report-preview','report-pdf'}
+        studio_actions={'study-history','study-import','study-favorites','workbench-build','workbench-diagnose','workbench-restore','delivery-courses','delivery-course','delivery-diff','delivery-record','delivery-restore','delivery-export','delivery-import','graph-build','graph-create','graph-export','v0410-inspect','v0410-classroom','describe','receiver','pair','document-check','project-list','project-save','project-load','job-start','job-status','job-control','window','report-preview','report-pdf'}
         if action in studio_actions:
             if request.headers.get('content-type','').split(';')[0]!='application/json': raise ValueError('通信实验请求须使用 JSON。')
             payload=await body(request);session=session_key(payload.get('session_id'))
@@ -281,6 +281,12 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
             if action=='project-list': return {'projects':await run_in_threadpool(communication_projects.listing,session)}
             if action=='project-load': return await run_in_threadpool(communication_projects.load,session,payload.get('id'),payload.get('version'))
             if action=='project-save': return await run_in_threadpool(communication_projects.save,session,payload.get('document'),payload.get('id'),payload.get('version'))
+            if action=='study-history':
+                return await run_in_threadpool(communication_jobs.study_history,session,payload.get('id'))
+            if action=='study-favorites':
+                return await run_in_threadpool(communication_jobs.study_favorites,session,payload.get('id'),payload.get('favorites'))
+            if action=='study-import':
+                return await run_in_threadpool(communication_jobs.study_import,session,payload.get('bundle'))
             if action=='job-start': return communication_jobs.start(session,payload.get('kind'),payload.get('payload'))
             if action=='job-status': return communication_jobs.status(session,payload.get('id'))
             if action=='job-control': return communication_jobs.control(session,payload.get('id'),payload.get('control'))

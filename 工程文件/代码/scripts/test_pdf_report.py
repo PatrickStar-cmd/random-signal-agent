@@ -46,6 +46,7 @@ class ReportTests(unittest.TestCase):
     def test_chinese_font_embedded_and_searchable(self):
         _,reader,text=self.pdf(signal_state(),{'title':'随机信号课程实验','author':'派大星'})
         self.assertIn('随机信号课程实验',text);self.assertIn('派大星',text)
+        self.assertTrue(all('实验手册' in page.extract_text() for page in reader.pages))
         embedded=False
         for page in reader.pages:
             for ref in page['/Resources']['/Font'].values():

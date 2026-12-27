@@ -1,0 +1,54 @@
+/* Lab notebook index, paired measurements and the Pareto chart */
+#caResearch {
+  --front: #007f73;
+  --outside: #b4592a;
+  color: var(--o-ink);
+  font-variant-numeric: tabular-nums;
+}
+body[data-theme=dark] #caResearch { --front: #4ddcc6; --outside: #ffad76; }
+#caResearch .ca-archive {
+  border-bottom: 1px solid var(--o-line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+#caResearch select { width: 100%; text-overflow: ellipsis; }
+#caResearch .ca-row button { font-size: 12px; padding: 6px 9px; }
+#caHistory { margin: 2px 0 5px; }
+#caResumeStudy, #caVerify { color: var(--o-surface); background: var(--o-blue); border-color: var(--o-blue); }
+#caFavorites:empty { display: none; }
+#caFavorites button { border-color: var(--o-line); background: var(--o-paper); }
+#caResearch .ca-plot { background: var(--o-surface); border-color: var(--o-line); }
+#caResearch .ca-plot text { fill: var(--o-muted); }
+#caResearch .ca-plot path { stroke: var(--o-line); }
+#caResearch .ca-pareto polyline { stroke: var(--front); stroke-width: 2; }
+#caResearch .ca-pareto circle {
+  fill: var(--o-muted);
+  cursor: pointer;
+  stroke: var(--o-surface);
+  stroke-width: 1.6;
+}
+#caResearch .ca-pareto .front { fill: var(--front); }
+#caResearch .ca-pareto .outside { fill: var(--outside); }
+#caResearch .ca-pareto .reference { stroke: var(--o-ink); stroke-dasharray: 3 2; }
+#caResearch .ca-pareto :is(.chosen,circle:focus-visible,circle:hover) {
+  stroke: var(--o-blue);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+.ca-scatter-key { display: flex; justify-content: center; gap: 16px; color: var(--o-muted); }
+.ca-scatter-key span:first-child { color: var(--front); }
+.ca-scatter-key span:last-child { color: var(--outside); }
+.ca-scatter-key span::before {
+  display: inline-block;
+  content: "";
+  background: currentColor;
+  margin-inline-end: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+#caComparison .ca-table { max-height: none; }
+#caComparison :is(th,td):not(:first-child) { text-align: right; }
+#caComparison td:last-child { color: var(--o-blue); }
+#caRows [aria-pressed=true] { border-color: var(--o-blue); color: var(--o-blue); }
+#caRows small { display: block; }

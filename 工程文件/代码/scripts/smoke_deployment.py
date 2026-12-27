@@ -148,6 +148,7 @@ def check(base_url):
     diagnosis=lab('link-diagnose',document=draft['document'])
     assert diagnosis['valid'] and diagnosis['token']==draft['token']
     assert len(diagnosis['stages'])==len(blocks) and diagnosis['metrics']['bit_count']>0
+    assert all(diagnosis['metrics'][k]>0 for k in ('resources','throughput','latency_ms'))
     instruments=lab('instruments',channels=[{'source':'generator'},{'source':'generator','reference':True}],
                     generator={'kind':'qpsk','snr':120,'sps':8},scheme='qpsk',sps=8,count=256)
     assert instruments['count']==256 and instruments['correlation']['lag']==0
@@ -160,6 +161,12 @@ def check(base_url):
     experiment=run_job('workbench-study',document=study['document'],token=built['token'],settings=study['settings'])['result']
     assert experiment['complete'] and experiment['completed']==len(experiment['rows'])==6
     assert all(0<=r['metrics']['ber']<=1 and 0<=r['metrics']['theory_ber']<=1 for r in experiment['rows'])
+
+    key=lab('study-history')['items'][0]['id']
+    saved=lab('study-history',id=key)
+    assert saved['result']['samples']==experiment['samples']
+    restored=lab('study-import',bundle=saved)
+    assert restored['id']!=key and restored['result']['rows']==experiment['rows']
 
     for key in ('agc_soft','resample_receiver','fractional_equalizer','ofdm_cfo_tracking','burst_interleave'):
         compiled=json.loads(request('/api/communications/build',{'program':communication_catalog['presets'][key]['program']}))
@@ -251,8 +258,9 @@ def check(base_url):
     assert request(f'/api/experiments/export?session_id={diagnostic_session}&format=zip').startswith(b'PK')
     return {'status': 'passed', 'session_id':session, 'saved_experiment':saved['id'], 'csv_sha256':hashlib.sha256(data).hexdigest(),
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
+            'study_id':restored['id'],
             'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab',
-                       'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study',
+                       'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study', 'diagnostic_costs', 'study_history', 'study_import',
                        'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
 
 
@@ -281,6 +289,13 @@ def check_persistence(base_url, previous):
     req=urllib.request.Request(base_url+'/api/communications/project-load',data=json.dumps({'session_id':session,'id':previous['communication_project_id']}).encode(),headers={'Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=15) as response:assert json.load(response)['document']['result']['metrics']['ber']<.02
     previous['checks'].append('communication_project_restart_persistence')
+    req=urllib.request.Request(base_url+'/api/communications/study-history',
+        data=json.dumps({'session_id':session,'id':previous['study_id']}).encode(),
+        headers={'Content-Type':'application/json'})
+    with urllib.request.urlopen(req,timeout=15) as response:
+        study=json.load(response)
+        assert study['imported'] and study['result']['complete'] and len(study['result']['samples'])==6
+    previous['checks'].append('study_restart_persistence')
     return previous
 
 

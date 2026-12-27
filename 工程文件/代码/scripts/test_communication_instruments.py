@@ -84,11 +84,25 @@ class InstrumentTests(unittest.TestCase):
             self.assertEqual((session,key,block,branch),('user','job','rx1/test',1))
             offsets.append(start)
             return dict(i=x[start:start+size].tolist(),q=[0.]*size,count=len(x),sample_rate=1024,label='接收')
-        inputs.append(dict(source='job',id='job',block_id='rx1/test',branch=1))
+        inputs.append(dict(source='job',id='job',block_id='rx1/test',branch=1,label='分支一 接收'))
         capture=measure(dict(channels=inputs,count=1400,offset=100),state,SimpleNamespace(window=window),'user')
         self.assertEqual(offsets,[100,1124])
+        self.assertEqual(capture['channels'][-1]['label'],'分支一 接收')
         for channel in capture['channels']:
             self.assertEqual(channel['i'],x[100:1500].tolist())
+
+    def test_probe_uses_all_symbols(self):
+        # The error is outside both the initial 256 points and the 1024-point dial.
+        tx = np.ones(2048,dtype=complex)
+        rx = tx.copy()
+        rx[1024:] += 1j
+        def window(session,key,block,start,size,branch):
+            x = (rx if block=='channel' else tx)[start:start+size]
+            return dict(i=x.real.tolist(),q=x.imag.tolist(),count=len(tx),label=block)
+        channels = [dict(source='job',id='run',block_id=key) for key in ('channel','mod')]
+        data = measure(dict(mode='probe',count=len(tx),channels=channels),jobs=SimpleNamespace(window=window))
+        self.assertAlmostEqual(data['evm'],100/np.sqrt(2))
+        self.assertEqual(len(data['channels'][0]['i']),1024)
 
     def test_limits_and_short_records(self):
         for size in (1,2,4,8):

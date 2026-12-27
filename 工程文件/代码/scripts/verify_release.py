@@ -88,7 +88,9 @@ def main():
         assert (code / 'docs/communications-v055.md').is_file()
         assert (code / 'docs/communications-v056.md').is_file()
         assert (code / 'docs/communications-v060.md').is_file()
-        for name in ('assistant.js','study.js','assistant.css','instruments.js','instruments.css'):
+        assert (code / 'docs/communications-v061.md').is_file()
+        assert (code / 'web/ocean-lab.css').is_file()
+        for name in ('sea.js','sea.css','reef.svg','whale.js','whale.css','manual.js','manual.css','study.css','assistant.js','study.js','assistant.css','instruments.js','instruments.css'):
             assert (code / 'web' / ('communication-'+name)).is_file()
         for name in ('copilot','copilot_local','link_diagnosis','study','study_search','instruments'):
             assert (code / 'src' / ('communication_'+name+'.py')).is_file()

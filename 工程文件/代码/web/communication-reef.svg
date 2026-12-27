@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+   <linearGradient id="dtwater" x2=".18" y2="1"><stop stop-color="#85f2f0"/><stop offset=".5" stop-color="#6bbde5"/><stop offset="1" stop-color="#5772cc"/></linearGradient>
+   <linearGradient id="dtlight" x2=".3" y2="1"><stop stop-color="#ffffff" stop-opacity=".65"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+   <linearGradient id="dtsky"><stop stop-color="#e0fbff"/><stop offset=".67" stop-color="#fcfceb"/><stop offset="1" stop-color="#e4f2ff"/></linearGradient>
+   <g id="dtfish"><path d="M0 0Q14-12 29-1L38-7L36 0L38 7L29 2Q12 13 0 0" fill="currentColor"/><circle cx="7" r="1.3" fill="#335c91"/></g>
+   <g id="dtfoam" fill="none" stroke="#f0ffff"><circle r="10" fill="#e7ffff" fill-opacity=".1" stroke-opacity=".46"/><path d="M-6 -2Q-5-6-1-7" stroke-linecap="round" stroke-width="2.5"/></g>
+  </defs>
+  <rect width="1000" height="600" fill="url(#dtwater)" opacity=".94"/>
+  <g fill="url(#dtlight)" opacity=".45"><path d="M215 77L0 450V344L185 75Z"/><path d="M245 80L50 510L210 502L310 79Z"/><path d="M316 80L245 454L304 470L336 80Z"/><path d="M725 84L574 533L817 440L780 80Z"/><path d="M798 88L851 436L882 432L813 86Z"/></g>
+  <path d="M0 105Q81 63 193 99T433 98T668 96T856 100T1000 90V0H0Z" fill="#c0f8ff" fill-opacity=".52"/>
+  <path d="M0 88Q84 63 212 88T432 91T686 89T890 86T1000 82V0H0Z" fill="url(#dtsky)" />
+  <path d="M0 88Q84 63 212 88T432 91T686 89T890 86T1000 82" stroke="#fff" opacity=".91" stroke-width="3" fill="none"/>
+  <g fill="none" stroke="#f6ffff" stroke-linecap="round" stroke-width="3" opacity=".68"><path d="M49 94Q80 87 100 90 M106 92h8M399 106l33-4M473 93l37-5M526 88l8 1M896 101l29-5M937 94l16-2"/></g>
+  <g color="#238ba9" opacity=".47"><use href="#dtfish" transform="translate(500 165) scale(.88)"/><use href="#dtfish" transform="translate(548 141) scale(.63)"/><use href="#dtfish" transform="translate(561 177) scale(.5)"/><use href="#dtfish" transform="translate(605 155) scale(.4)"/></g>
+  <g opacity=".64"><use href="#dtfoam" transform="translate(905 122) scale(.58)"/><use href="#dtfoam" transform="translate(931 154) scale(1.2)"/><use href="#dtfoam" transform="translate(161 327) scale(.7)"/><use href="#dtfoam" transform="translate(157 295) scale(.38)"/><use href="#dtfoam" transform="translate(575 485) scale(1.04)"/><use href="#dtfoam" transform="translate(553 450) scale(.59)"/><use href="#dtfoam" transform="translate(527 499) scale(.42)"/></g>
+
+  <path d="M0 467Q117 445 231 526T493 535T782 540Q918 570 1000 422V600H0Z" fill="#2265a3" opacity=".33"/>
+  <path d="M0 489Q47 462 130 512T320 550T575 563T790 552Q918 538 1000 484V600H0Z" fill="#425ba7" opacity=".47"/>
+  <g color="#a4e9f0" opacity=".56"><use href="#dtfish" transform="translate(672 506) scale(-.66 .66)"/><use href="#dtfish" transform="translate(636 521) scale(-.46 .46)"/><use href="#dtfish" transform="translate(689 539) scale(-.47 .47)"/></g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M54 600Q72 565 52 536T55 479M70 598Q61 569 98 540T111 489M31 594Q42 567 18 534T14 483" stroke="#237eae" stroke-width="17"/>
+    <path d="M46 596Q17 551 34 525T28 462M72 600C52 546 88 556 83 503M110 597Q94 576 120 554T145 514" stroke="#45cbbd" stroke-width="11"/>
+    <path d="M952 599C903 515 958 540 925 479M971 610Q1004 571 980 504T1015 413" stroke="#1d81a9" stroke-width="20"/>
+    <path d="M970 588Q933 541 960 509T953 428M1004 531Q971 509 990 480" stroke="#53cfc8" stroke-width="12"/>
+    <g stroke="#ffa795" stroke-width="10"><path d="M900 587L897 550Q899 533 878 527L870 501M896 546Q930 535 924 509M882 528L861 524L853 513M903 541L906 518M899 565L874 557L865 542"/></g>
+    <path d="M900 587L897 550Q899 533 878 527L870 501M896 546Q930 535 924 509" stroke="#ffd6b9" stroke-width="2"/>
+    <g stroke="#f8c97c" stroke-width="8"><path d="M168 587L162 548L143 537M163 554L184 539L184 522M169 546L165 529"/></g>
+  </g>
+  <path d="M0 559Q81 532 186 568T423 584Q588 564 731 578T1000 550V600H0Z" fill="#609bbc"/>
+  <path d="M0 580Q116 552 202 578T449 590T668 586Q789 564 848 579T1000 559V600H0Z" fill="#97c8d0"/>
+  <g transform="translate(796 572) rotate(17)"><path d="M0-17Q3-20 8-5Q32-7 12 5Q20 25 1 10Q-15 23-10 5Q-31-5-6-5Z" stroke="#db696c" stroke-width="1.3" fill="#fe9a84"/><circle r="2.4" fill="#ffe1af"/></g>
+  <g fill="#a5efef" opacity=".65"><circle cx="87" cy="582" r="3"/><circle cx="95" cy="576" r="2"/><circle cx="897" cy="587" r="4"/><circle cx="883" cy="581" r="2"/></g>
+ </svg>

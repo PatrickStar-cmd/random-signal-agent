@@ -40,7 +40,7 @@ window.createCommunicationExperience = function (core) {
   const learning=window.createCommunicationLearning(core,{meta:()=>meta,persist,runJob,documentValue,request,layout});
   const experiments=window.createCommunicationExperiments(core,{meta:()=>meta,persist,runJob,documentValue,request,layout});
   const spatial=window.createCommunicationSpatial(core,{meta:()=>meta,persist,request,layout,selected:()=>[...selected],insertionIndex,selectMembers:ids=>{selected=new Set(ids);render()},jobId:()=>get().result?.experience?.job_id});
-  const nextContext={meta:()=>meta,persist,runJob,documentValue,request,layout,syncBranches,
+  const nextContext={watchJob:watch,meta:()=>meta,persist,runJob,documentValue,request,layout,syncBranches,
     createBranch:(program,label)=>core.setProgram(program,'已载入诊断对照：'+label),
     locateObservation:id=>{const index=observations.findIndex(o=>o.id===id);if(index>=0){byId('cmProbeA').value=String(index);loadWindows();layout.showAnalysis('signals');}}};
   const graphEditor=window.createCommunicationGraphV0411?.(core,nextContext);
@@ -50,11 +50,13 @@ window.createCommunicationExperience = function (core) {
   const delivery=window.createCommunicationDeliveryV0412?.(core,nextContext);
   const board=window.createCommunicationBoard?.(core,nextContext);
   const record=()=>board?.currentRecord?.();
-  const instruments=window.createCommunicationInstruments?.(core,{request,observations:()=>observations,record});
+  const instruments=window.createCommunicationInstruments?.(core,{...nextContext,observations:()=>observations,record});
   const copilot=window.createCommunicationAssistant?.(core,{...nextContext,record,instruments,
     cancelStudy:()=>activeJob?.kind==='workbench-study' && request('job-control',{id:activeJob.id,control:'cancel'})});
   const enhancements=[copilot,window.createCommunicationReceiverV0410(core,nextContext),window.createCommunicationFramingV0410(core,nextContext),window.createCommunicationExperimentV0410(core,nextContext),window.createCommunicationFlowV0410(core,nextContext),window.createCommunicationViewsV0410(core,nextContext),graphEditor,workbench,delivery,board].filter(Boolean);
   const report=window.createCommunicationReport(core,{meta:()=>meta,persist,documentValue,request,session});
+  window.createCommunicationManual?.(core,{meta:()=>meta,layout,report});
+  window.createCommunicationSea?.(core,{...nextContext,copilot,instruments});
   const savedFormIds=/^cm(?:Scan|Protocol|Packet|Retries|Feedback|HARQBudget|AMC|Breakpoint(?:Metric|Operator|Value)|ContinuousFrames|Sweep(?:Start|Stop|Step|Frames|Errors|Values|Name))/;
   function rememberForm(event){const e=event.target;if(e.id&&savedFormIds.test(e.id)&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName)&&e.type!=='file'){(meta.formValues||(meta.formValues={}))[e.id]=e.value;persist();}}
   root.addEventListener('input',rememberForm,true);root.addEventListener('change',rememberForm,true);
@@ -69,7 +71,7 @@ window.createCommunicationExperience = function (core) {
     clearTimeout(saveTimer);
     if(meta.projectId&&!get().busy)saveTimer=setTimeout(()=>save(false).catch(e=>message(e.message)),1800);
   }
-  function invalidate(){if(!restoring){rf.invalidate();learning.invalidate();experiments.invalidate();spatial.invalidate();waveform.invalidate();enhancements.forEach(x=>x.invalidate());meta.result=null;meta.comparisons=null;observations=[];windowA=windowB=null;byId('cmProbeA').innerHTML='';byId('cmProbeB').innerHTML='';byId('cmExecutionSummary').textContent='链路已更新，运行后选择积木输出';byId('cmBranchResults').innerHTML='';drawScopes()}scheduleDescribe()}
+  function invalidate(){if(!restoring){rf.invalidate();learning.invalidate();experiments.invalidate();spatial.invalidate();waveform.invalidate();enhancements.forEach(x=>x.invalidate());meta.result=null;meta.comparisons=null;observations=[];instruments?.observe?.();windowA=windowB=null;byId('cmProbeA').innerHTML='';byId('cmProbeB').innerHTML='';byId('cmExecutionSummary').textContent='链路已更新，运行后选择积木输出';byId('cmBranchResults').innerHTML='';drawScopes()}scheduleDescribe()}
   function editSnapshot(){return clone(meta)}
   function restoreEdit(value,preserve=false){meta={...defaults(),...clone(value)};graphEditor?.restoreEdit(preserve)}
   function loadState(doc){meta={...defaults(),...clone(doc)};delete meta.program;delete meta.sweeps;delete meta.document_schema;graphEditor?.loadState();restoring=true}
@@ -243,7 +245,7 @@ window.createCommunicationExperience = function (core) {
   function renderExecution(){const previous=byId('cmBreakpointBlock').value,blocks=meta.graph?window.CommunicationGraphModel.nodes(meta.graph).map(n=>({...n,id:n.key})):get().program.blocks;byId('cmBreakpointBlock').innerHTML=blocks.map(b=>`<option value="${esc(b.id)}">${esc(get().definitions[b.kind]?.label||({branch_merge:'双输入汇合',analysis_cfar2d:'CFAR分析'})[b.kind]||b.kind)}</option>`).join('');byId('cmBreakpointBlock').value=blocks.some(b=>b.id===previous)?previous:get().selectedId;const rules=(meta.breakpoints||[]).filter(r=>blocks.some(b=>b.id===r.block_id));meta.breakpoints=rules;byId('cmBreakpointList').innerHTML=rules.map((r,i)=>`<div class="cm-experiment-queue"><span>${esc(get().definitions[blocks.find(b=>b.id===r.block_id)?.kind]?.label||r.block_id)}   ${r.metric==='always'?'执行到此处':esc(r.metric+' '+r.operator+' '+r.value)}</span><button type="button" data-remove-breakpoint="${i}">移除</button></div>`).join('');const old=byId('cmResumeJobs').value,items=(meta.jobReceipts||[]).filter(r=>r.status!=='completed'),names={sweep:'一维扫描',sweep2d:'二维扫描',batch:'批量实验','target-search':'目标搜索','workbench-task':'完整工程实验'};byId('cmResumeJobs').innerHTML='<option value="">选择任务…</option>'+items.map(r=>`<option value="${r.id}">${names[r.kind]}   ${r.completed}/${r.total}   ${new Date(r.time).toLocaleString()}</option>`).join('');if(items.some(r=>r.id===old))byId('cmResumeJobs').value=old;byId('cmJobResume').disabled=get().busy||!byId('cmResumeJobs').value;}
   function onResult(result){rf.onResult(result);learning.onResult(result);experiments.onResult(result);spatial.onResult(result);waveform.onResult(result);enhancements.forEach(x=>x.onResult?.(result));if(result){meta.result=clone(result);if(result.experience)setObservations(result.experience.observations.map(v=>result.experience.branch===undefined?v:{...v,branch:result.experience.branch}),result.experience.job_id||result.job_id);persist()}}
   function setObservations(values,jobId){
-    observations=values.map(v=>({...v,job_id:jobId}));const a=byId('cmProbeA').value,b=byId('cmProbeB').value;
+    observations=values.map(v=>({...v,job_id:jobId}));instruments?.observe?.();const a=byId('cmProbeA').value,b=byId('cmProbeB').value;
     const options=observations.map((v,i)=>`<option value="${i}">${meta.probes.includes(v.id)?'📌 ':''}${esc(v.label)}   ${esc(v.domain)}   ${v.count}</option>`).join('');byId('cmProbeA').innerHTML=options;byId('cmProbeB').innerHTML=options;
     const first=observations.findIndex(v=>meta.probes.includes(v.id));byId('cmProbeA').value=Number(a)<values.length&&a!==''?a:String(Math.max(0,first));byId('cmProbeB').value=Number(b)<values.length&&b!==''?b:String(Math.max(0,values.length-1));
     windowA=observations[Number(byId('cmProbeA').value)];windowB=observations[Number(byId('cmProbeB').value)];byId('cmExecutionSummary').textContent=`${values.length} 个已执行积木   ${values.reduce((n,v)=>n+v.elapsed_ms,0).toFixed(1)} ms`;

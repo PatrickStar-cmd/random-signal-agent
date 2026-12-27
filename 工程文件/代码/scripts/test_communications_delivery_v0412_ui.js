@@ -47,6 +47,7 @@ async function main(){let failed=0;async function test(name,fn){try{await fn();c
     const f=fixture('report');f.setMeta({report:{materials:['b','a'],captions:{b:'真实图注'},conclusion:'实际结论'}});f.setRequest(async()=>({materials:[{id:'a',title:'A'},{id:'b',title:'B'}]}));await f.ui.open();
     assert(f.byId('cmReportMaterials').innerHTML.indexOf('cmReportPick-b')<f.byId('cmReportMaterials').innerHTML.indexOf('cmReportPick-a'));
     assert.match(f.byId('cmReportPreview').innerHTML,/<iframe/);assert.equal(f.requests[0].url,'/api/communications/report-pdf');assert.equal(f.requests[0].payload.session_id,'test-session');
+    assert.equal(f.byId('cmReportPrint').href,'blob:pdf-1');
     f.byId('cmReportMaterials').onclick({target:{closest:()=>({dataset:{reportDown:'b'}})}});assert.deepEqual(clone(f.meta().report.materials),['a','b']);assert.equal(f.meta().report.captions.b,'真实图注');
     await f.byId('cmReportDownload').onclick();assert.deepEqual(f.requests.at(-1).payload.document.report.materials,['a','b']);assert.equal(f.downloads[0].href,'blob:pdf-2');assert.equal(f.revoked[0],'blob:pdf-1');
   });

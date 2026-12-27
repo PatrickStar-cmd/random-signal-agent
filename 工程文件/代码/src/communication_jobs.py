@@ -9,6 +9,8 @@ import uuid
 import numpy as np
 from src import communication_runtime as runtime, communication_studio as studio
 
+DURABLE={'sweep','sweep2d','batch','target-search','workbench-task','workbench-study'}
+
 
 class Job:
     def __init__(self,session,kind,payload):
@@ -59,11 +61,13 @@ class Jobs:
         from src import communications as c
         self.root=Path(root)/'communication-jobs';self.slots=slots;self.lock=threading.RLock();self.jobs={};self.graph_caches={}
         self.executor=ThreadPoolExecutor(max_workers=c.CONFIG['max_studio_jobs'],thread_name_prefix='communication')
-    def receipt(self,session,key):
+    def receipt(self,session,key,study=False):
         import re
         if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{32}',key): raise ValueError('任务标识无效。')
         if not isinstance(session,str) or not 1<=len(session)<=256: raise ValueError('会话标识无效。')
-        return self.root/hashlib.sha256(session.encode()).hexdigest()/(key+'.json')
+        directory=self.root/hashlib.sha256(session.encode()).hexdigest()
+        archive=directory/'studies'/(key+'.json')
+        return archive if study or archive.exists() else directory/(key+'.json')
     def get(self,session,key):
         with self.lock:
             job=self.jobs.get(key)
@@ -76,17 +80,113 @@ class Jobs:
             if not p.exists(): raise
             value=json.loads(p.read_text(encoding='utf-8'))
             return {'id':key,'kind':value.get('kind','sweep'),'status':'completed' if value['checkpoint'].get('complete') else 'interrupted','revision':0,'progress':value['checkpoint'],'result':value['checkpoint'],'error':None,'observations':[]}
+    def _write_receipt(self,p,receipt):
+        temporary=p.with_suffix('.tmp')
+        temporary.write_text(json.dumps(receipt,ensure_ascii=False,allow_nan=False),encoding='utf-8')
+        with self.lock: temporary.replace(p)
+    def _read_receipt(self,p):
+        with self.lock: text=p.read_text(encoding='utf-8')
+        return json.loads(text)
     def persist(self,job,value):
-        p=self.receipt(job.session,job.id);p.parent.mkdir(parents=True,exist_ok=True)
-        payload=copy.deepcopy(job.payload);payload.pop('resume',None)
-        receipt={'kind':job.kind,'payload':payload,'checkpoint':value};temporary=p.with_suffix('.tmp')
-        temporary.write_text(json.dumps(receipt,ensure_ascii=False,allow_nan=False),encoding='utf-8');temporary.replace(p)
-        # Bounded receipt retention per browser session.
+        study=job.kind=='workbench-study'
+        p=self.receipt(job.session,job.id,study);p.parent.mkdir(parents=True,exist_ok=True)
+        payload={k:v for k,v in job.payload.items() if k!='resume'}
+        self._write_receipt(p,dict(kind=job.kind,payload=payload,checkpoint=value))
+        # The lab notebook is independent of transient sweep receipt retention.
+        if study: return
         for old in sorted(p.parent.glob('*.json'),key=lambda q:q.stat().st_mtime,reverse=True)[30:]: old.unlink()
-    def start(self,session,kind,payload):
+    def study_history(self,session,key=None):
+        from src.communication_study import MODES, METHODS
+        if key is not None:
+            path=self.receipt(session,key,True)
+            if not path.exists(): raise KeyError('当前会话中找不到实验记录。')
+            record=self._read_receipt(path)
+            payload=record['payload']
+            return dict(id=key,source=payload.get('source',payload['document']),
+                        favorites=payload.get('favorites',[]),imported=payload.get('imported',False),
+                        settings=payload['settings'],result=record['checkpoint'])
+        directory=self.receipt(session,'0'*32,True).parent
+        items=[]
+        for path in sorted(directory.glob('*.json'),key=lambda f:f.stat().st_mtime,reverse=True):
+            record=self._read_receipt(path)
+            payload,checkpoint=record['payload'],record['checkpoint']
+            cfg=payload['settings']
+            mode=cfg['mode']
+            items.append(dict(id=path.stem,mode=mode,time=path.stat().st_mtime,
+                              title=METHODS[cfg['method']] if mode=='optimize' else MODES[mode],
+                              name=payload.get('source',payload['document']).get('name',''),
+                              favorites=payload.get('favorites',[]),
+                              completed=checkpoint.get('completed',0),total=checkpoint.get('total'),
+                              complete=checkpoint['complete']))
+        return {'items':items}
+    @staticmethod
+    def _favorites(result,indices):
+        if not indices: return []
+        if (not isinstance(indices,list) or result['settings']['mode']!='optimize' or
+                any(type(n) is not int or not 0<=n<len(result['rows']) for n in indices)):
+            raise ValueError('请选择已完成优化中的候选方案。')
+        return list(dict.fromkeys(indices))
+    def study_favorites(self,session,key,indices):
+        path=self.receipt(session,key,True)
+        with self.lock:
+            if not path.exists(): raise KeyError('当前会话中找不到实验记录。')
+            record=self._read_receipt(path)
+            if not record['checkpoint']['complete']: raise ValueError('请等待优化完成。')
+            favorites=self._favorites(record['checkpoint'],indices)
+            record['payload']['favorites']=favorites
+            self._write_receipt(path,record)
+        return {'favorites':favorites}
+    def study_import(self,session,bundle):
+        from src import communication_study as study, communication_workbench_v0412 as wb
+        if (not isinstance(bundle,dict) or not isinstance(bundle.get('source'),dict) or
+                not isinstance(bundle.get('result'),dict) or not isinstance(bundle['result'].get('settings'),dict)):
+            raise ValueError('请导入从实验或优化页导出的 JSON。')
+        source,record=bundle['source'],bundle['result']
+        spec=study.plan(source,settings=record['settings'])
+        count=record.get('completed')
+        if type(count) is not int or not 0<=count<=spec['estimated_runs']:
+            raise ValueError('实验测量次数超出计划。')
+        # External samples are checked against the engine. v0.6.0 has aggregate rows only.
+        with self.slots:
+            result=study.run(spec['document'],spec['settings'],resume=record if 'samples' in record else None,
+                             restore_count=count)
+        if result['completed']!=count or result['complete']!=record.get('complete'):
+            raise ValueError('测量记录与实验进度不匹配。')
+        payload=dict(source=source,document=spec['document'],token=wb.build_document(spec['document'])['token'],
+                     settings=spec['settings'],imported=True,favorites=self._favorites(result,bundle.get('favorites')))
+        job=Job(session,'workbench-study',payload)
+        self.persist(job,result)
+        return self.study_history(session,job.id)
+    def start(self,session,kind,payload,*,checkpoint=None):
         from src import communications as c
         if kind not in ('debug','run','sweep','continuous','branches','experiments','rf-task','sweep2d','protocol','amc','classroom','classroom-stage','batch','batch-replay','target-search','pareto','scenario','classroom-recheck','branch-merge','protocol-compare','graph','workbench-run','workbench-debug','workbench-task','workbench-study'): raise ValueError('未知通信任务类型。')
         if not isinstance(payload,dict): raise ValueError('任务参数无效。')
+        if kind=='workbench-study':
+            from src import communication_study as study
+            if 'verify_id' in payload:
+                record=self.study_history(session,payload['verify_id'])
+                cfg,checkpoint=record['settings'],record['result']
+                index=payload.get('candidate')
+                if (cfg['mode']!='optimize' or not checkpoint['complete'] or type(index) is not int or
+                        not 0<=index<len(checkpoint['rows'])):
+                    raise ValueError('请选择已完成优化中的一个候选方案。')
+                # Keep training data, discard the old held-out trials and verify only the new choice.
+                checkpoint=dict(settings=cfg,selection=index,complete=False,rows=checkpoint['rows'],
+                                samples=checkpoint['samples'][:-cfg['trials']],total=checkpoint['total'],
+                                completed=checkpoint['completed']-cfg['trials'])
+                from src import communication_workbench_v0412 as wb
+                built=wb.build_document(record['source'])
+                payload=dict(document=built['document'],source=record['source'],settings=cfg,token=built['token'],
+                             favorites=record['favorites'])
+            else:
+                spec=study.plan(payload.get('document'),settings=payload.get('settings'))
+                if not isinstance(payload.get('source',payload.get('document')),dict):
+                    raise ValueError('实验需要保存来源工程。')
+                payload=dict(payload,settings=spec['settings'])
+                if checkpoint is None:
+                    payload.pop('favorites',None)
+                    payload.pop('imported',None)
+            payload['resume']=checkpoint
         if kind.startswith('workbench-'):
             from src import communication_workbench_v0412 as workbench
             built=workbench.build_document(payload.get('document'))
@@ -129,8 +229,8 @@ class Jobs:
             for j in completed[12:]: self.jobs.pop(j.id,None)
             job=Job(session,kind,payload);self.jobs[job.id]=job
             if kind=='workbench-debug': job.debug_total=len(built['nodes'])
-            if kind in ('sweep','sweep2d','batch','target-search','workbench-task'):
-                self.persist(job,{'complete':False,'not_started':True})
+            if kind in DURABLE:
+                self.persist(job,checkpoint or {'complete':False,'not_started':True})
             self.executor.submit(self.execute,job)
         return job.public(False)
     def control(self,session,key,action):
@@ -141,7 +241,7 @@ class Jobs:
             p=self.receipt(session,key)
             if not p.exists(): raise KeyError('没有可续跑的扫描检查点。')
             value=json.loads(p.read_text(encoding='utf-8'));payload=value['payload'];payload['resume']=None if value['checkpoint'].get('not_started') else value['checkpoint']
-            return self.start(session,value.get('kind','sweep'),payload)
+            return self.start(session,value.get('kind','sweep'),payload,checkpoint=payload['resume'])
         job=self.get(session,key)
         with job.condition:
             if action=='cancel': job.cancel.set()
@@ -184,15 +284,18 @@ class Jobs:
             if not acquired: raise runtime.Cancelled('任务已取消。')
             job.update(status='running')
             p=job.payload
-            durable=job.kind in ('sweep','sweep2d','batch','target-search','workbench-task')
+            durable=job.kind in DURABLE
             def progress(value):
+                if durable and not (job.kind=='workbench-study' and value['complete']):
+                    self.persist(job,value)
+                if job.kind=='workbench-study':
+                    value={k:value[k] for k in ('title','completed','total','complete','phase','rows')}
                 job.update(progress=value)
-                if durable: self.persist(job,value)
             if job.kind.startswith('workbench-'):
                 from src import communication_workbench_v0412 as workbench
                 if job.kind=='workbench-study':
                     from src import communication_study
-                    result=communication_study.run(p['document'],p.get('settings',{}),progress,job.cancel)
+                    result=communication_study.run(p['document'],p['settings'],progress,job.cancel,p.get('resume'))
                 elif job.kind=='workbench-task':
                     result=workbench.run_task(p['document'],p.get('settings',{}),progress,job.cancel,p.get('resume'))
                 else:
@@ -278,9 +381,12 @@ class Jobs:
                 with runtime.execution(ctx): result=c.run(compiled['program'],compiled['token'])
                 result['experience']={'observations':ctx.observations,'contract':1,'job_id':job.id}
             if p.get('source_scope'): result['source_scope']=p['source_scope']
-            job.update(result=result,status='cancelled' if job.cancel.is_set() else 'completed')
             if durable: self.persist(job,result)
-        except runtime.Cancelled as exc: job.update(status='cancelled',error=str(exc))
+            cancelled=job.cancel.is_set() and not (job.kind=='workbench-study' and result['complete'])
+            job.update(result=result,status='cancelled' if cancelled else 'completed')
+        except runtime.Cancelled as exc:
+            saved=self.study_history(job.session,job.id)['result'] if job.kind=='workbench-study' else None
+            job.update(status='cancelled',result=saved,error=str(exc))
         except Exception as exc: job.update(status='failed',error=str(exc))
         finally:
             if acquired: self.slots.release()

@@ -31,14 +31,16 @@ window.createCommunicationLayout = function(core) {
   function mobilePane(name){root.dataset.mobilePane=name;mobile.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mobile===name)));redraw()}
   mobilePane('chain');
   const right=find('.cm-right'),inspector=find('.cm-inspector'),viewer=find('.cm-viewer');
-  const sideTabs=make('div','cm-side-tabs','<button type="button" data-side="params">🎛️ 积木参数</button><button type="button" data-side="sink">📺 信宿观察</button>');right.prepend(sideTabs);sideTabs.after(inspector);
-  function side(name){sideTabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===name)));inspector.hidden=name!=='params';viewer.hidden=name!=='sink';redraw()}
-  sideTabs.addEventListener('click',e=>{if(e.target.dataset.side)side(e.target.dataset.side)});side('params');
+  const sideTabs=make('div','cm-side-tabs','<button type="button" data-side="probe">🐳 探针</button><button type="button" data-side="params">🎛️ 参数</button><button type="button" data-side="sink">📺 信宿</button>');right.prepend(sideTabs);sideTabs.after(inspector);
+  const scope=make('div','cm-scope-host');scope.id='cmScopeHost';right.append(scope);
+  function side(name){scope.hidden=name!=='probe';sideTabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===name)));inspector.hidden=name!=='params';viewer.hidden=name!=='sink';redraw()}
+  sideTabs.addEventListener('click',e=>{if(e.target.dataset.side)side(e.target.dataset.side)});side('probe');
   const drawer=make('dialog','cm-parameter-drawer','<header><strong>🎛️ 积木参数</strong><button type="button">完成</button></header><fieldset></fieldset>');drawer.setAttribute('aria-label','选中积木参数');root.append(drawer);
   drawer.querySelector('button').onclick=()=>drawer.close();
-  drawer.addEventListener('close',()=>{sideTabs.after(inspector);side('params')});
+  drawer.addEventListener('close',()=>{sideTabs.after(inspector);side('probe')});
   function edit(force=false){side('params');if(force===true||small.matches){drawer.querySelector('fieldset').append(inspector);if(!drawer.open)drawer.showModal();}}
-  root.addEventListener('cm-select',()=>{if(!root.classList.contains('cm-board-open'))edit()});
+  root.addEventListener('dblclick',e=>{if(e.target.closest('.cm-block-select,.cm-scratch-block')&&!get().busy)edit()});
+  root.addEventListener('click',e=>{if(e.target.closest('[data-side="params"]')&&small.matches)edit()});
   mobile.addEventListener('click',e=>{const name=e.target.dataset.mobile;if(!name)return;if(name==='params')edit();else{mobilePane(name);if(name==='results')openAnalysis()}});
   small.addEventListener('change',()=>{if(!small.matches&&drawer.open)drawer.close();redraw()});
 
@@ -91,5 +93,5 @@ window.createCommunicationLayout = function(core) {
   root.addEventListener('keydown',e=>{if(e.key==='Escape')tools.querySelectorAll('.cm-command-menu[open]').forEach(d=>{d.open=false;d.querySelector('summary').focus()})});
   document.addEventListener('click',e=>{if(!tools.contains(e.target))tools.querySelectorAll('.cm-command-menu').forEach(d=>d.open=false)});
   new MutationObserver(()=>{if(!root.hidden)redraw();else{if(drawer.open)drawer.close();if(enlarged.open)enlarged.close()}}).observe(root,{attributes:true,attributeFilter:['hidden']});
-  return {analysis,edit,showAnalysis:id=>{analysis(id);if(small.matches)mobilePane('results');openAnalysis()}};
+  return {analysis,edit,mobilePane,showProbe:()=>{side('probe');if(small.matches)mobilePane('chain')},showAnalysis:id=>{analysis(id);if(small.matches)mobilePane('results');openAnalysis()}};
 };

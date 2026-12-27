@@ -1,5 +1,18 @@
 # 代码执行与日志阅读
 
+## v0.6.1 海洋实验室视觉重构与实验体验完善
+
+启动命令沿用下节。按[海洋实验室指南](communications-v061.md)复现 512 比特同输入对照。运行以下检查覆盖诊断、仪器、历史、续跑与浏览器脚本。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/test_communication_link_diagnosis.py
+.\.venv\Scripts\python.exe scripts/test_communication_instruments.py
+.\.venv\Scripts\python.exe scripts/test_communication_study.py
+node scripts/verify_communications_ui.js
+```
+
+前端回归摘要见 `logs/communications-v0412/verification-ui.json`，部署与重启检查见 `logs/deployment/latest.log`。
+
 ## v0.6.0 通信实验智能体与多通道虚拟仪器
 
 运行下列命令启动本地工作区。在「通信实验室」点击「实验助手」或「虚拟仪器」，按[实验指南](communications-v060.md)操作。本地规划沿用当前工程参数，模型规划读取「模型与设置」中的连接。

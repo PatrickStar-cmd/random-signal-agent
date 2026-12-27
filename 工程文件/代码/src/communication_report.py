@@ -59,16 +59,26 @@ def facts(raw):
 
 
 class Diagram(Flowable):
-    def __init__(self,labels):
-        super().__init__();self.labels=labels;self.width=490;self.height=math.ceil(len(labels)/4)*48+8
+    def __init__(self,blocks):
+        super().__init__();self.blocks=blocks;self.width=490;self.height=math.ceil(len(blocks)/4)*48+8
     def draw(self):
         canvas=self.canv;canvas.setFont(pdf_report.FONT,8)
-        for i,label in enumerate(self.labels):
+        inks = {'source':'#2a799e', 'tx_converter':'#645b9e', 'modulator':'#207869',
+                'channel':'#b6512c', 'demodulator':'#207869', 'rx_converter':'#645b9e', 'sink':'#2a799e'}
+        for i,block in enumerate(self.blocks):
+            definition = c.BLOCKS[block['kind']]
+            label = printable(definition['label']).strip()
+            ink = colors.HexColor(inks[definition['category']])
             col=i%4;row=i//4;x=col*122;y=self.height-42-row*48
-            canvas.setFillColor(colors.HexColor('#e6f1fb'));canvas.setStrokeColor(colors.HexColor('#7489b9'));canvas.roundRect(x,y,110,32,6,fill=1)
-            canvas.setFillColor(colors.HexColor('#263858'))
-            for j,part in enumerate([label[:11],label[11:22]]): canvas.drawCentredString(x+55,y+19-j*11,part)
-            if col<3 and i<len(self.labels)-1: canvas.line(x+111,y+16,x+121,y+16)
+            canvas.setFillColor(colors.HexColor('#f7faf7'));canvas.setStrokeColor(ink);canvas.roundRect(x,y,110,32,3,fill=1)
+            canvas.setFillColor(ink)
+            canvas.roundRect(x+4,y+4,14,24,2,fill=1,stroke=0)
+            canvas.setFillColor(colors.white)
+            canvas.drawCentredString(x+11,y+13,f'{i+1:02}')
+            canvas.setFillColor(colors.HexColor('#143f61'))
+            lines = [label] if canvas.stringWidth(label,pdf_report.FONT,8)<=84 else [label[:10],label[10:20]]
+            for j,part in enumerate(lines): canvas.drawCentredString(x+64,y+13+6*(len(lines)-1)-j*11,part)
+            if col<3 and i<len(self.blocks)-1: canvas.line(x+111,y+16,x+121,y+16)
 
 
 class GraphDiagram(Flowable):
@@ -131,12 +141,12 @@ def render(raw):
         raise TaskBusy('报告生成繁忙，请稍后重试。')
     try:
         pdf_report._font();font=pdf_report.FONT;output=io.BytesIO();styles={}
-        for name,size,color in [('title',23,'#344a83'),('heading',13,'#5967b9'),('body',9,'#263858')]:
+        for name,size,color in [('title',23,'#143f61'),('heading',13,'#216b71'),('body',9,'#263858')]:
             styles[name]=ParagraphStyle(name,fontName=font,fontSize=size,leading=size*1.6,textColor=colors.HexColor(color),wordWrap='CJK',spaceAfter=10)
         styles['heading'].keepWithNext=True
         paragraph=lambda text,style='body':Paragraph(escape(printable(text)),styles[style])
         doc=f['document'];story=[paragraph(doc['name'],'title'),paragraph(f"通信原理实验报告   v{VERSION}"),paragraph('实验链路与参数','heading')]
-        blocks=doc['program']['blocks'];story.append(Diagram([printable(c.BLOCKS[b['kind']]['label']).strip() for b in blocks]))
+        blocks=doc['program']['blocks'];story.append(Diagram(blocks))
         if doc.get('graph'):
             g=doc['graph'];value=doc.get('graphResult')
             story.append(paragraph('可视接线拓扑与公共输入','heading'))
@@ -173,7 +183,10 @@ def render(raw):
                 entries.append(f"{c.BLOCKS[b['kind']]['params'][k]['label']}={v}")
             params='；'.join(entries)
             rows.append([paragraph((lane+'   ' if lane else '')+c.BLOCKS[b['kind']]['label']),paragraph(params or '默认配置')])
-        table=Table(rows,colWidths=[135,355],repeatRows=1);table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e3eafa')),('GRID',(0,0),(-1,-1),.3,colors.HexColor('#c7d4e8')),('VALIGN',(0,0),(-1,-1),'TOP')]))
+        ruled = TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e1f0ed')),
+                            ('LINEBELOW',(0,0),(-1,-1),.45,colors.HexColor('#aec9cd')),
+                            ('VALIGN',(0,0),(-1,-1),'TOP')])
+        table=Table(rows,colWidths=[135,355],repeatRows=1);table.setStyle(ruled)
         story.extend([table,Spacer(1,14),paragraph('接收结果与结论','heading')]);story.extend(paragraph(s) for s in f['summary'])
         delivery=doc.get('delivery') or {}
         if delivery.get('lesson'):
@@ -212,7 +225,7 @@ def render(raw):
                 headers=item['headers'];width=490/len(headers)
                 rows=[[paragraph(value) for value in headers]]+[[paragraph('—' if value is None else f'{value:.5g}' if isinstance(value,float) else value) for value in row] for row in item['rows']]
                 table=Table(rows,colWidths=[width]*len(headers),repeatRows=1)
-                table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e3eafa')),('GRID',(0,0),(-1,-1),.3,colors.HexColor('#c7d4e8')),('VALIGN',(0,0),(-1,-1),'TOP')]))
+                table.setStyle(ruled)
                 story.append(table)
             for text in (item['note'],item['caption']):
                 if text: story.append(paragraph(text))
@@ -220,7 +233,7 @@ def render(raw):
         story.extend([paragraph('复现信息','heading'),paragraph(f"随机种子 {doc['program']['seed']}；构建令牌 {f['build']['token']}。"),paragraph('误码统计保留实际试验帧数与置信区间；零错误点使用置信上界绘图。')])
         text=json.dumps({k:doc['program'][k] for k in ('sample_rate','sample_count','symbol_rate')},ensure_ascii=False);story.append(paragraph(text))
         def footer(canvas,document):
-            canvas.setFont(font,8);canvas.setFillColor(colors.HexColor('#60718a'));canvas.drawString(52,25,'谛听   通信实验室');canvas.drawRightString(A4[0]-52,25,str(document.page))
+            pdf_report.manual_page(canvas, document.page, '通信原理', '通信实验室   ' + f['build']['token'][:12])
         SimpleDocTemplate(output,pagesize=A4,leftMargin=52,rightMargin=52,topMargin=42,bottomMargin=43,title=doc['name'],author='通信实验室').build(story,onFirstPage=footer,onLaterPages=footer)
         return output.getvalue()
     finally: pdf_report.RENDER_LIMIT.release()

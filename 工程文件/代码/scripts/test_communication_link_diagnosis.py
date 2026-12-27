@@ -24,6 +24,10 @@ class LinkDiagnosisTests(unittest.TestCase):
         repair=result['repair']
         self.assertEqual(repair['input_hash'],result['input_hash'])
         self.assertLess(repair['metrics']['ber'],result['metrics']['ber'])
+        for m in (result['metrics'],repair['metrics']):
+            self.assertGreater(m['resources'],0)
+            self.assertGreater(m['latency_ms'],0)
+            self.assertAlmostEqual(m['throughput'],m['net_bit_rate']*(1-m['ber']))
         self.assertEqual(diagnose(repair['document'])['metrics'],repair['metrics'])
         self.assertEqual(self.blocks[2]['kind'],'mod_qpsk')
 

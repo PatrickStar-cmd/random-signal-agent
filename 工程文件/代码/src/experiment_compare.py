@@ -109,7 +109,22 @@ def comparison_html(data):
     legend = ''.join(f'<span style="color:{color}">● {escape(row["name"])}</span>　' for row,color in zip(data['experiments'],COLORS))
     params = [{k:v for k,v in row.items() if k not in ('waveform','spectrum')} for row in data['experiments']]
     return ('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        '<title>实验对比报告</title><style>body{font:15px/1.65 system-ui;max-width:1200px;margin:30px auto;padding:20px;color:#182238}table{border-collapse:collapse;white-space:nowrap}td,th{padding:10px;text-align:left;border-bottom:1px solid #ddd}.scroll{overflow:auto}svg{width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5fa;padding:18px}</style>'
+        """<title>实验对比报告</title><style>
+        html{background:#346c7b}
+        body{font:15px/1.65 system-ui;max-width:1100px;margin:20px auto;background:#fffdf3;
+             padding:clamp(12px,4vw,48px);color:#143f61;border-radius:5px;box-shadow:0 4px #dfd8bf}
+        h1,h2{font-family:SimSun,serif;border-bottom:2px solid #215467;padding-bottom:8px;break-after:avoid}
+        h1:before{content:"谛听";display:inline-block;font:bold 20px KaiTi,serif;margin-right:18px;padding:6px;
+                  transform:rotate(-7deg);border:4px double #be4729;color:#be4729}
+        table{width:100%;border-collapse:collapse;white-space:nowrap}
+        td,th{padding:9px;text-align:left;border-bottom:1px solid #b4cbd1}
+        th{background:#e1f0ed}.scroll{overflow:auto}
+        svg{width:100%;break-inside:avoid;background:linear-gradient(#568ca922 1px,transparent 1px) 0 0/18px 18px,
+            linear-gradient(90deg,#568ca922 1px,transparent 1px) 0 0/18px 18px,#eef6f4}
+        pre{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #b4cbd1;padding:12px}
+        @media print{html,body{background:white;margin:0;padding:0;box-shadow:none}
+        table{white-space:normal;font-size:8pt;overflow-wrap:anywhere}td,th{padding:4px}.scroll{overflow:visible}}
+        </style>"""
         f'<h1>实验对比报告</h1><p>{escape(data["note"])}</p><p>无干净参考时，RMSE 和真实 SNR 显示为 —。</p><div class="scroll">{table}</div>'
         f'<h2>波形</h2><p>{legend}</p>{comparison_svg(data,"waveform")}<h2>频谱</h2>{comparison_svg(data,"spectrum")}'
         f'<p>{escape(data["plot_note"])}</p><h2>参数与输入摘要</h2><pre>{escape(json.dumps(params,ensure_ascii=False,indent=2))}</pre></html>').encode()

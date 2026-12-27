@@ -34,11 +34,35 @@
     return selected;
   }
   $("wbSearch").addEventListener("input", renderList);
+  const directory=document.createElement('nav');
+  directory.id='wbDirectory';
+  directory.setAttribute('aria-label','信号模板目录');
+  const templates=$("wbTemplate");
+  for(const opt of templates.options){
+    const entry=document.createElement('button');
+    entry.type='button';
+    entry.dataset.template=opt.value;
+    entry.textContent=opt.label;
+    entry.onclick=()=>{templates.value=opt.value;updateMode()};
+    directory.append(entry);
+  }
+  const description=document.createElement('output');
+  description.id='wbSamples';
+  directory.append(description);
+  $("wbForm").before(directory);
+  function updateCount(){
+    const n=Math.round(+$("wbRate").value * +$("wbDuration").value);
+    description.textContent=templates.value==='current'?'沿用工作区信号':n.toLocaleString()+' 个采样点';
+  }
+  $("wbForm").addEventListener('input',updateCount);
   function updateMode() {
+    directory.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.template===templates.value)));
+    updateCount();
     const current = $("wbTemplate").value === 'current';
     document.querySelectorAll('#wbForm input').forEach(input => input.disabled = current);
   }
   $("wbTemplate").addEventListener("change", updateMode);
+  updateMode();
   async function action(fn) {
     if (busy) return;
     busy = true;

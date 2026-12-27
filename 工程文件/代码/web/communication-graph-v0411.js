@@ -161,7 +161,7 @@ window.createCommunicationGraphV0411=function(core,ctx){
     if(observeOnly){draw();locateSelected(key);return;}
     if(n.kind==='branch_merge'&&compiled&&meta().graphResult){const r=meta().graphResult,index=compiled.builds.findIndex(b=>b.token===r.merged_result.token);if(index>=0){branchSelect(graph().branches[index].id);core.restoreResult(compiled.builds[index],r.merged_result);ctx.locateObservation('merge-output');}}
     if(graph().branches.some(b=>b.id===n.lane)&&active()!==n.lane)branchSelect(n.lane);
-    if(n.id&&n.lane!=='analysis'){core.selectBlock(n.id);ctx.layout.edit();}
+    if(n.id&&n.lane!=='analysis'){core.selectBlock(n.id);ctx.layout.showProbe();}
     if(n.lane==='analysis'){detail.open=true;byId('cmGraphCfar').open=true;byId('cmGraphCfarNode').value=key;renderCfar();ctx.layout.showAnalysis('spatial');}
     draw();locateSelected(key);
   }

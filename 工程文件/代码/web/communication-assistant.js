@@ -142,15 +142,35 @@ window.createCommunicationAssistant=function(core,ctx) {
     return '<dl class="ca-metrics">'+items.filter(([k])=>Number.isFinite(m[k])).map(([k,l])=>
       '<div><dt>'+l+'</dt><dd>'+fmt(m[k])+'</dd></div>').join('')+'</dl>';
   }
+  const fingerprint=doc=>JSON.stringify([doc.program,doc.graph||null,doc.tools||[]]);
+  function diagnosisState(){
+    if(!lastDiagnosis)return;
+    const doc=fingerprint(active());
+    const source=doc===fingerprint(lastDiagnosis.document);
+    const applied=lastDiagnosis.repair && doc===fingerprint(lastDiagnosis.repair.document);
+    el('EvidenceLabel').textContent=source?(draft?'预览工程':'当前工程'):
+      applied?(draft?'修复预览':'修复后工程'):'上次诊断记录';
+    if(el('Fix'))el('Fix').hidden=!source;
+    el('Evidence').querySelectorAll('[data-node],[data-scope]').forEach(b=>b.hidden=!source||!!draft);
+    el('RepairUndo').hidden=!(applied&&!draft);
+  }
+  function difference(before,after){
+    const labels=[['bit_errors','误码数'],['ber','BER'],['evm_percent','EVM / %'],['fer','FER'],['net_bit_rate','净速率 / bit/s'],
+      ['throughput','有效吞吐 / bit/s'],['latency_ms','帧时长 / ms'],['resources','输出数组 / B'],['clipped_samples','削顶次数'],['rmse','均方根误差']];
+    return '<table class="ca-difference"><thead><tr><th>同输入复跑</th><th>修复前</th><th>修复后</th></tr></thead><tbody>'+
+      labels.filter(([k])=>Number.isFinite(before[k])||Number.isFinite(after[k])).map(([k,label])=>
+      '<tr><th>'+label+'</th><td>'+fmt(before[k])+'</td><td>'+fmt(after[k])+'</td></tr>').join('')+'</tbody></table>';
+  }
+  const measure=node=>'<button data-scope="'+esc(node)+'">接入仪器</button>';
   function clearProposal(){
     draft=null;el('Draft').replaceChildren();el('Result').replaceChildren();
-    el('Evidence').replaceChildren();lastDiagnosis=null;study.reset();
+    diagnosisState();study.reset();
     context();
   }
   function preview(value){
     const newProject=value.new_project || draft?.new_project;
     draft={...clone(value),new_project:newProject};original=identity();
-    el('Evidence').replaceChildren();lastDiagnosis=null;study.reset();
+    diagnosisState();study.reset();
     switchPage('Chat');
     const chain=draft.document.program.blocks;
     el('Draft').innerHTML=`<article class="ca-card"><h4>🧩 待应用工程  ${chain.length} 块</h4>
@@ -190,11 +210,12 @@ window.createCommunicationAssistant=function(core,ctx) {
         const keep=pending.new_project?{}:{groups:meta.groups.filter(retained),branches:meta.branches,
           activeBranch:meta.activeBranch,probes:meta.probes.filter(id=>blocks.some(b=>b.id===id)),
           projectId:meta.projectId,projectVersion:meta.projectVersion};
-        await ctx.restoreDocument({...keep,library:meta.library,favorites:meta.favorites,recent:meta.recent,...doc});
+        await ctx.restoreDocument({...keep,library:meta.library,favorites:meta.favorites,recent:meta.recent,...doc},!!pending.new_project);
         clearProposal();
         if(pending.selected_id)core.selectBlock(pending.selected_id);
         byId('cmPreset').value='';
       }
+      if(pending?.repair){switchPage('Diagnose');diagnosisState();}
       if(!execute){state('工程已应用。');return;}
       state('正在构建并运行桌面实验…');
       const value=await ctx.runDocument(documentNow());
@@ -206,33 +227,43 @@ window.createCommunicationAssistant=function(core,ctx) {
       state('画布与结果已同步。');
     }finally{core.setBusy(false);applying=false;}
   }
-  const stages=rows=>'<div class="ca-steps">'+rows.map(r=>'<button data-node="'+esc(r.node)+'"><span>'+esc(r.label)+'</span><small>'+
+  const stages=(rows,desktop=false)=>'<div class="ca-steps">'+rows.map(r=>'<button data-node="'+esc(r.node)+'"><span>'+esc(r.label)+'</span><small>'+
     [r.count+' 点',r.errors!=null?'差错 '+r.errors:'',r.evm_percent!=null?'EVM '+fmt(r.evm_percent)+'%':'',
       r.phase_deg!=null?'相位 '+fmt(r.phase_deg)+'°':'',r.gain!=null?'增益 '+fmt(r.gain):'',
-      r.observed_snr_db!=null?'样本 SNR '+fmt(r.observed_snr_db)+' dB':'',r.rmse!=null?'RMSE '+fmt(r.rmse):''].filter(Boolean).join('  ')+'</small></button>').join('')+'</div>';
+      r.observed_snr_db!=null?'样本 SNR '+fmt(r.observed_snr_db)+' dB':'',r.rmse!=null?'RMSE '+fmt(r.rmse):''].filter(Boolean).join('  ')+'</small></button>'+(desktop?measure(r.node):'')).join('')+'</div>';
   async function diagnose(device){
     const key=identity();
     switchPage('Diagnose');state('正在对照逐级输出与修复试验…');
     const reading=device?ctx.record():null;
     const record=reading && {source:reading.source,document:reading.document,reference:reading.reference,result:reading.result};
-    const data=await ctx.request('link-diagnose',{document:active(),record});
+    const document=active();
+    const data=await ctx.request('link-diagnose',{document,record});
     guard(key);
-    lastDiagnosis=data;
+    lastDiagnosis={...data,document};
     const fix=data.repair;
-    el('Evidence').innerHTML='<h4>'+(draft?'预览工程':'当前工程')+(data.valid?'  桌面诊断':'  连接诊断')+'</h4>'+
-      metrics(data.metrics)+(fix?'<article class="ca-card ca-repair"><h4>🛠️ '+esc(fix.title)+'</h4><p>'+
-      (fix.input_hash?'同一输入复跑  '+esc(fix.input_hash.slice(0,10)):'修复方案已运行')+'</p>'+metrics(fix.metrics)+
+    el('Evidence').innerHTML='<h4><span id="caEvidenceLabel"></span>'+(data.valid?'  桌面诊断':'  连接诊断')+'</h4>'+
+      (fix?.input_hash?'':metrics(data.metrics))+(fix?'<article class="ca-card ca-repair"><h4>🛠️ '+esc(fix.title)+'</h4><p>'+
+      (fix.input_hash?'同一输入复跑  '+esc(fix.input_hash.slice(0,10)):'修复方案已运行')+'</p>'+(fix.input_hash?difference(data.metrics,fix.metrics):metrics(fix.metrics))+
       '<button id="caFix" class="ca-primary">预览修复方案</button></article>':'')+
-      data.findings.map(f=>'<article class="ca-card ca-'+f.severity+'"><h4>'+esc(f.title)+'</h4><p>'+esc(f.detail)+'</p><p>'+esc(f.action)+
-        '</p>'+(f.node&&!draft?'<button data-node="'+esc(f.node)+'">定位积木 →</button>':'')+'</article>').join('')+
+      '<button id="caRepairUndo" hidden>撤销修复</button>'+data.findings.map(f=>'<article class="ca-card ca-'+f.severity+'"><h4>'+esc(f.title)+'</h4><p>'+esc(f.detail)+'</p><p>'+esc(f.action)+
+        '</p>'+(f.node?'<button data-node="'+esc(f.node)+'">定位积木 →</button>'+(data.valid?measure(f.node):''):'')+'</article>').join('')+
       (data.board?'<details open><summary>实测与电脑参考差异</summary>'+stages(data.board)+'</details>':'')+
-      (data.stages.length?'<details><summary>逐级信号  '+data.stages.length+'</summary>'+stages(data.stages)+'</details>':'')+
+      (data.stages.length?'<details><summary>逐级信号  '+data.stages.length+'</summary>'+stages(data.stages,true)+'</details>':'')+
       '<button id="caExportDiagnosis">导出诊断 JSON</button>';
-    if(fix)el('Fix').onclick=()=>preview({document:fix.document,changes:[fix.title]});
+    diagnosisState();
+    el('RepairUndo').onclick=()=>byId('cmUndo').click();
+    if(fix)el('Fix').onclick=()=>preview({document:fix.document,changes:[fix.title],repair:true});
     el('ExportDiagnosis').onclick=()=>core.download('链路诊断.json',JSON.stringify(lastDiagnosis,null,2),'application/json');
     state(data.valid?'诊断完成  '+data.findings.length+' 条观测':'请检查定位到的积木。');
   }
   el('Evidence').onclick=e=>{
+    const node=e.target.closest('[data-scope]')?.dataset.scope;
+    if(node)return task(async()=>{
+      const key=identity();
+      await ctx.runDocument(documentNow());guard(key);
+      await ctx.instruments.open(node);
+      state('已接入诊断信号。');
+    });
     const id=e.target.closest('[data-node]')?.dataset.node;
     if(id){if(draft)state('应用预览后即可在画布定位。');else focus(id);}
   };
@@ -265,15 +296,23 @@ window.createCommunicationAssistant=function(core,ctx) {
   el('Device').onclick=()=>task(()=>diagnose(true));
   el('Undo').onclick=()=>byId('cmUndo').click();
   el('Redo').onclick=()=>byId('cmRedo').click();
-  el('Clear').onclick=()=>{clearProposal();el('Messages').replaceChildren();el('Hero').hidden=false;el('Text').value='';state();buttons();};
+  el('Clear').onclick=()=>{lastDiagnosis=null;el('Evidence').replaceChildren();clearProposal();el('Messages').replaceChildren();el('Hero').hidden=false;el('Text').value='';state();buttons();};
   function invalidate(){
     if(!applying && draft && original!==identity()){clearProposal();state('画布已编辑，预览已收起。');return;}
-    el('Evidence').replaceChildren();lastDiagnosis=null;
+    diagnosisState();
     el('Result').replaceChildren();
     study.reset();
   }
   root.addEventListener('cm-select',context);
   switchPage('Chat');
-  return {render(){if(!panel.hidden){context();if(draft&&original!==identity())invalidate();}},buttons,invalidate,
+  function quick(action){
+    open(true);
+    if(action==='diagnose')return task(()=>diagnose(false));
+    switchPage('Chat');
+    if(action==='explain')el('Explain').click();
+    if(action==='example')return task(async()=>{await submit(queries[0]);if(draft){await run();core.status('Run 完成  点击积木查看本级信号。');open(false);ctx.layout.showProbe();}});
+    if(action==='tune'){el('Text').value='调整选中积木的';el('Text').focus();}
+  }
+  return {quick,render(){if(!panel.hidden){context();diagnosisState();if(draft&&original!==identity())invalidate();}},buttons,invalidate,
     onResult:context,progress:study.progress};
 };

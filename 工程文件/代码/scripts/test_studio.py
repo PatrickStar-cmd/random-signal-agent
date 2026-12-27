@@ -120,6 +120,7 @@ class StudioHTTPTests(unittest.TestCase):
         report=self.client.post('/api/experiments/compare',json={'session_id':'a','ids':[a,b],'format':'html'})
         self.assertEqual(report.status_code,200);self.assertNotIn('<script>',report.text);self.assertIn('&lt;script&gt;',report.text)
         self.assertIn('<svg',report.text)
+        self.assertIn('@media print',report.text)
         self.assertEqual(self.client.post('/api/experiments/compare',json={'session_id':'other','ids':[a,b]}).status_code,404)
         self.assertEqual(self.client.post('/api/experiments/compare',json={'session_id':'a','ids':[a,a]}).status_code,400)
 

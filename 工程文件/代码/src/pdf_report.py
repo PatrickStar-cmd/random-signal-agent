@@ -288,6 +288,33 @@ class Heatmap(Flowable):
         c.setFont(FONT,8);c.setFillColor(colors.HexColor(MUTED));c.drawString(left,15,fmt(grid['time'][0],'s'));c.drawCentredString(left+w/2,4,'相对时间 / s');c.drawRightString(left+w,15,fmt(grid['time'][-1],'s'));c.drawString(0,bottom+h,fmt(grid['frequency'][-1],'Hz'));c.drawString(0,bottom,'0 Hz')
 
 
+def manual_page(canvas, page, section, reference):
+    """Shared print layout for single, multi-result and communications reports."""
+    width, height = A4
+    canvas.saveState()
+    canvas.setFillColor(colors.HexColor('#346c7b'))
+    canvas.rect(0, 0, 6, height, fill=1, stroke=0)
+    canvas.setLineWidth(.6)
+    canvas.setStrokeColor(colors.HexColor('#c2d4d5'))
+    for y in range(50, int(height) - 40, 40):
+        canvas.circle(21, y, 3)
+    canvas.line(52, height - 38, width - 52, height - 38)
+    canvas.line(52, 39, width - 52, 39)
+    canvas.setFont(FONT, 9)
+    canvas.setStrokeColor(colors.HexColor('#be4729'))
+    canvas.setFillColor(colors.HexColor('#be4729'))
+    canvas.rect(52, height - 32, 26, 16)
+    canvas.rect(53.5, height - 30.5, 23, 13)
+    canvas.drawString(56, height - 27, '谛听')
+    canvas.setFillColor(colors.HexColor('#16475e'))
+    canvas.drawString(86, height - 27, '实验手册   ' + section)
+    canvas.setFont(FONT, 8)
+    canvas.drawRightString(width - 52, height - 27, 'v' + VERSION)
+    canvas.drawString(52, 26, reference)
+    canvas.drawRightString(width - 52, 26, f'第 {page} 页')
+    canvas.restoreState()
+
+
 def render(facts):
     """Produce a selectable-text PDF; shared facts match its preview token."""
     if not RENDER_LIMIT.acquire(blocking=False):
@@ -300,7 +327,7 @@ def render(facts):
 
 
 def _render(f, story_only=False, group_heading=None):
-    _font(); opts=f['options']; output=io.BytesIO(); W,H=A4
+    _font(); opts=f['options']; output=io.BytesIO()
     styles={key:ParagraphStyle(key,fontName=FONT,fontSize=size,leading=leading,textColor=colors.HexColor(color),spaceAfter=space,alignment=TA_LEFT,wordWrap='CJK')
             for key,size,leading,color,space in [('title',23,32,INK,16),('h1',16,24,INK,14),('h2',12,19,PURPLE,9),('body',10.2,17,INK,9),('small',8,12,MUTED,7)]}
     for key in ('h1','h2'): styles[key].keepWithNext=True
@@ -320,10 +347,7 @@ def _render(f, story_only=False, group_heading=None):
     stamp=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     def decoration(c,doc):
         if doc.page>CONFIG['max_pages']:raise ValueError('报告超过页数上限，请缩短说明或参数。')
-        c.saveState();c.setStrokeColor(colors.HexColor('#d9e5f0'));c.line(52,H-38,W-52,H-38);c.line(52,39,W-52,39)
-        c.setFont(FONT,8);c.setFillColor(colors.HexColor(MUTED));c.drawString(52,H-29,'谛听 / SIGNAL ANALYSIS');c.drawRightString(W-52,H-29,'v'+VERSION)
-        c.drawString(52,26,'实验 '+f['input_result_sha256'][:12]);c.drawRightString(W-52,26,'第 '+str(doc.page)+' 页')
-        c.restoreState()
+        manual_page(c, doc.page, '信号处理与分析', '实验 ' + f['input_result_sha256'][:12])
     if group_heading:
         heading=para(group_heading,'h1');story.append(heading)
     else:
@@ -406,7 +430,7 @@ def _render_collection(facts):
     """One font subset and continuous page numbers across all selected results."""
     from reportlab.platypus.tableofcontents import TableOfContents
     _font()
-    opts = facts['options']; groups = facts['groups']; output = io.BytesIO(); W,H = A4
+    opts = facts['options']; groups = facts['groups']; output = io.BytesIO()
     body = ParagraphStyle('collection-body', fontName=FONT, fontSize=10.2, leading=17,
                           textColor=colors.HexColor(INK), wordWrap='CJK', spaceAfter=10)
     title = ParagraphStyle('collection-title', parent=body, fontSize=23, leading=32, spaceAfter=18)
@@ -454,12 +478,7 @@ def _render_collection(facts):
     def decoration(canvas,doc):
         if doc.page>CONFIG['collection_max_pages']:
             raise ValueError('多组报告超过页数上限，请缩短说明或减少组数。')
-        canvas.saveState();canvas.setStrokeColor(colors.HexColor('#d9e5f0'))
-        canvas.line(52,H-38,W-52,H-38);canvas.line(52,39,W-52,39)
-        canvas.setFont(FONT,8);canvas.setFillColor(colors.HexColor(MUTED))
-        canvas.drawString(52,H-29,'谛听 / MULTI-RESULT ANALYSIS');canvas.drawRightString(W-52,H-29,'v'+VERSION)
-        canvas.drawString(52,26,f"{len(groups)} 组结果   "+facts['token'][:12]);canvas.drawRightString(W-52,26,f'第 {doc.page} 页')
-        canvas.restoreState()
+        manual_page(canvas, doc.page, '多组实验分析', f"{len(groups)} 组结果   " + facts['token'][:12])
     doc=CollectionDocument(output,pagesize=A4,leftMargin=52,rightMargin=52,topMargin=58,bottomMargin=52,
                            title=_text(opts['title']),author=_text(opts['author']),pageCompression=1)
     doc.multiBuild(story,onFirstPage=decoration,onLaterPages=decoration)

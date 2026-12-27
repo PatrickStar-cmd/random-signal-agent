@@ -79,7 +79,7 @@ def _job_window(jobs, session, spec, offset, count):
         count -= len(part)
         if offset>=window['count'] or not len(part):
             break
-    return np.concatenate(parts), window.get('sample_rate'), window['label']
+    return np.concatenate(parts), window.get('sample_rate'), str(spec.get('label',window['label']))[:100]
 
 
 def _channel(spec, start, count, generated, state, jobs, session):
@@ -266,6 +266,17 @@ def measure(payload,state=None,jobs=None,session=None):
     channels = payload.get('channels')
     if not isinstance(channels,list) or not 1<=len(channels)<=4 or not all(isinstance(c,dict) for c in channels):
         raise ValueError('请选择 1 到 4 路仪器输入。')
+    if payload.get('mode')=='probe':
+        if len(channels)!=2 or any(c.get('source')!='job' for c in channels):
+            raise ValueError('请接入观测积木和发送参考。')
+        # EVM covers the complete node output even when the dial shows only a preview.
+        count = numeric(payload.get('count'),'符号数',1,262144,True)
+        a,b = (_job_window(jobs,session,c,0,count)[0] for c in channels)
+        if len(a)!=count or len(b)!=count:
+            raise ValueError('请对齐两路积木的符号数。')
+        power = np.sum(abs(b)**2)
+        evm = float(100*np.sqrt(np.sum(abs(a-b)**2)/power)) if power else None
+        return dict(evm=evm,channels=[dict(i=x.real[:1024].tolist(),q=x.imag[:1024].tolist()) for x in (a,b)])
     start = numeric(payload.get('offset',0),'窗口起点',0,262143,True)
     count = numeric(payload.get('count',1024),'窗口长度',1,MAX_WINDOW,True)
     sps = numeric(payload.get('sps',1),'每符号采样点数',1,256,True)

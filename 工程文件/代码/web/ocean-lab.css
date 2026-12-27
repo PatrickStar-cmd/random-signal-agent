@@ -1,0 +1,110 @@
+/* Diting field notebook, light deck and night watch. */
+:root{--ui-font:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;--book-font:"STZhongsong","Songti SC","SimSun",serif}
+body{--o-ink:#12395c;--o-muted:#48647c;--o-line:#98bbc8;--o-surface:#f4fcff;--o-paper:#fffdf3;--o-blue:#16618a;--o-bg:#e5f4f7;
+  --ink:var(--o-ink);--muted:var(--o-muted);--line:var(--o-line);--panel:var(--o-surface);--module-line:#76a6b7;--card-line:var(--o-line);--teal:var(--o-blue);
+  --field-surface:var(--o-surface);--chart-surface:#f8fcfd;--module-border:2px;--card-border:1px;
+  background:var(--o-bg);color:var(--o-ink);font-family:var(--ui-font)}
+body::before{background:repeating-linear-gradient(120deg,#42799805 0 1px,transparent 1px 5px)}
+body[data-theme=dark]{--o-ink:#def6fa;--o-muted:#a4c4d5;--o-line:#518095;--o-surface:#153b50;--o-paper:#143446;--o-blue:#8fdceb;--o-bg:#0b2535;--surface:#1b4056;--surface-soft:#173a52}
+body .app-header{display:flex;align-items:center;justify-content:space-between;max-width:1680px;padding:8px 26px;min-height:54px;border:0;margin:auto}
+.brand{gap:7px}
+.brand-icon{width:38px;height:30px;background:none;box-shadow:none}
+.brand h1{font:800 26px var(--book-font);color:var(--o-ink);letter-spacing:2px}
+.brand .title-suffix{font:500 14px var(--ui-font);border-left:1px solid var(--o-line);padding-left:14px;margin-left:13px;color:var(--o-ink)}
+.brand .sub,.eyebrow{display:none}
+.app-header .header-meta{flex-direction:row;align-items:center;gap:16px}
+.header-meta .session{color:var(--o-muted);font:13px/1.4 Consolas,monospace;letter-spacing:.04em}
+#oceanTheme{background:transparent;border:1px solid var(--o-line);border-radius:20px;min-height:29px;padding:3px 11px;color:var(--o-ink)}
+body .workflow-nav{top:0;z-index:20;background:var(--o-surface);border:none;border-block:1px solid var(--o-line);box-shadow:0 2px 0 #1b4b6210;border-radius:0;margin:0 auto;gap:0;padding:0 12px;max-width:1680px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+.workflow-nav :is(a,#cmInstrumentNav){background:none;box-shadow:none;border:none;border-bottom:3px solid transparent;border-radius:0;color:var(--o-muted);gap:6px;padding:9px 3px 7px;font-weight:500;min-height:40px;min-width:0}
+.workflow-nav :is(a,#cmInstrumentNav) span{font-size:14px}
+.workflow-nav :is(a,#cmInstrumentNav):hover{background:#6abdcf18;color:var(--o-ink)}
+.workflow-nav a[data-view-link][aria-current=page]{color:var(--o-blue);font-weight:bold;background:#5abcc214;border-color:#289cab;box-shadow:none}
+body [data-view]{scroll-margin-top:52px}
+body .cm-view{padding:0 clamp(10px,1.6vw,28px) 30px;max-width:1680px;margin:0 auto}
+body .tool-view .view-heading,body .workspace-caption{min-height:0;margin:18px 0;align-items:center;color:var(--o-ink)}
+body :is(.view-heading,.workspace-caption) h2{font:700 23px var(--book-font);margin:0 0 5px;color:var(--o-ink)}
+body :is(.view-heading,.workspace-caption) :is(p,span){color:var(--o-muted);font-size:14px;margin:0}
+body .view-heading>a,.hero-actions>a{background:var(--o-surface);color:var(--o-blue);border:1px solid var(--o-line);border-radius:5px;box-shadow:none}
+body .ocean-hero{border:0;border-radius:0;min-height:0;padding:12px 26px;margin:12px 0;background:#cdebf0;box-shadow:none;border-block:1px solid #9bcad4}
+body .ocean-hero::before{inset:0;border:0;width:auto;height:auto;border-radius:0;background:url(communication-reef.svg) center 27%/100% 530px;opacity:.32}
+body .ocean-hero h2{font:700 22px var(--book-font);color:#12395c;margin:0}
+body .ocean-hero p{display:none}
+body .ocean-hero .ocean-mascot{position:absolute;width:148px;right:5%;height:auto;top:50%;transform:translateY(-48%);animation:none}
+body .ocean-hero .hero-actions{margin-top:8px}
+body .ocean-hero .hero-actions a{padding:6px 14px;min-height:32px;font-size:14px}
+body :is(#wbRun,#modelApply,#diImport,#dgAnalyze),body .ocean-hero .hero-actions .ocean-primary,body :is(.tool-view,#layoutRoot) button.primary{background:#165f79;color:#fff;border-color:#104e67;box-shadow:0 2px 0 #10344c36}
+body :is(.tool-view,#layoutRoot) :is(button,input,select,textarea){border-radius:6px;font-family:var(--ui-font)}
+body :is(.panel,.workbench,.studio,.model-panel){border:1px solid var(--o-line);border-top:3px solid #347d92;background:var(--o-surface);border-radius:7px;box-shadow:0 3px 0 #1d50651a;color:var(--o-ink)}
+body #layoutRoot .panel-heading{padding:10px 13px;border-bottom:1px solid var(--o-line);background:transparent}
+body #layoutRoot .panel-heading h2,body .tool-view details>summary{font-family:var(--book-font);font-size:17px;color:var(--o-ink)}
+body #layoutRoot .panel-heading p{display:none}
+body #layoutRoot :is(.heading-icon,.side-block,.chat-input,.upload,.chart-card,.metrics-module,.tool-library){border-radius:6px;box-shadow:none}
+body #layoutRoot .heading-icon{height:28px;width:28px;background:none}
+body #layoutRoot .chart-card{border-color:#9cb7c3;background:#f9fdff}
+body #layoutRoot .charts{gap:8px}
+body .wb-heading{border-bottom:1px solid var(--o-line);padding-bottom:10px}
+body .wb-heading strong{color:var(--o-ink)}
+#wbDirectory{float:left;width:190px;display:grid;gap:4px;margin:15px 20px 15px 0}
+#wbDirectory button{background:transparent;box-shadow:none;border:0;border-left:4px solid var(--o-line);text-align:left;border-radius:0;color:var(--o-ink);padding:9px 12px}
+#wbDirectory button[aria-pressed=true]{background:#17617b;color:#fff;border-color:#ffb74d}
+#wbDirectory output{font-size:13px;color:var(--o-muted);padding:10px}
+#wbForm{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;min-height:215px}
+#wbForm label:has(#wbTemplate){display:none}
+#wbRun{font-size:14px;min-height:40px;padding:7px}
+#wbPanel>.wb-hint{clear:both;border-top:1px solid var(--o-line);padding-top:16px}
+#wbExperiments{flex:1}
+body :is(.tool-view,#layoutRoot) :is(.studio-hint,.wb-hint,.studio-fields label,.wb-fields label){color:var(--o-muted)}
+#diTable :is(th,td){font-variant-numeric:tabular-nums}
+#diTable .di-clock{background:#d5edf8;color:#1a4863}
+#diTable .di-trace{background:#ffe7b5;color:#6f3d0a}
+#diTime{border-bottom:4px solid #71bce1}
+#diSignal{border-bottom:4px solid #dfa741}
+#diagnosticPanel .dg-figure{border:1px solid var(--o-line);border-radius:3px;padding:10px;background:#fcfdf8}
+#diagnosticPanel .dg-figure figcaption{font:bold 15px var(--book-font);color:#154862}
+#dgVerdict{border-left:4px solid #f2a348;padding:8px 12px;font-size:16px;font-weight:bold}
+#modelPanel{max-width:980px;margin:auto;padding:20px 22px}
+#modelPanel summary{border-bottom:1px solid var(--o-line);padding:0 0 14px;margin:0 0 15px}
+body[data-theme=dark] :is(#wbRun,#modelApply,#diImport,#dgAnalyze,#wbDirectory button[aria-pressed=true]){background:#246b83;color:white}
+body[data-theme=dark] :is(.studio,.workbench,.model-panel,.panel) :is(label,.wb-heading span,.studio-actions,.panel-heading h2,.studio-hint,.wb-hint,summary){color:var(--o-ink)}
+body[data-theme=dark] :is(.studio,.workbench,.model-panel,.panel) :is(button:not(.primary),input,select,textarea){color:var(--o-ink);background:#1e425b;border-color:#567e96}
+body[data-theme=dark] :is(.side-block,.upload,.agent-mode-bar,.agent-mode-toggle,.metrics-module,.chat-input,.tool-library,.studio-fields,.wb-fields){background:var(--o-surface);color:var(--o-ink)}
+body[data-theme=dark] #layoutRoot :is(.message,.actions,.library-method,.library-row,.library-row.static,.metrics-summary-bar,.metric,.insight,.method-card,#riskScore,.chart-frame,.suggestions,.chip){
+  --ink:#113958;--muted:#3e5b77;color:#113958}
+body[data-theme=dark] #layoutRoot :is(.message,.library-method,.library-row,.actions,.metrics-summary-bar,.chart-frame) :is(b,h2,p,li,small,.library-channel-note,.chart-caption span){color:#234965}
+body[data-theme=dark] #layoutRoot :is(.gateway-status,.agent-mode-text small){color:#b9dfed}
+body[data-theme=dark] .tool-view :is(#taskPanel,#storagePanel,#modelPanel,#reportPanel,.dg-challenge){
+ background:var(--o-surface);color:var(--o-ink);border-color:var(--o-line)}
+body[data-theme=dark] .tool-view :is(#taskPanel,#storagePanel,#modelPanel,#reportPanel,.dg-challenge) :is(details,summary,.studio-hint,.model-remember,#modelStatus){
+ color:var(--o-ink);background:var(--o-surface)}
+body[data-theme=dark] .tool-view :is(#modelBadge,#modelForm a,#taskStatus,#storageStatus){color:var(--o-blue)}
+body[data-theme=dark] .tool-view :is(#diTable,#dgMetrics,.dg-card,#wbScoreContent table,#reportSummary){--ink:#14395a;--muted:#416280;color:#14395a;background:#f4fafb}
+body[data-theme=dark] .tool-view :is(#diTable,#dgMetrics,.dg-card,#wbScoreContent table,#reportSummary) :is(h3,td,th,label){color:#14395a}
+body[data-theme=dark] #layoutRoot .library-row:not(.static) :is(b,span){color:white}
+body[data-theme=dark] #modelPanel #modelBadge{background:#254e68;color:#d4f6ff}
+body[data-theme=dark] .workflow-nav a[aria-current=page]{background:#205069;color:#fff}
+body .workflow-nav a[aria-current=page]{border-bottom:3px solid #239b9e}
+body .workflow-nav :is(a,#cmInstrumentNav){justify-self:stretch;width:100%;border-radius:0}
+@media(max-width:1000px){
+ body .workflow-nav{padding:0 5px;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .workflow-nav :is(a,#cmInstrumentNav){min-height:30px;padding:5px 1px 3px;gap:4px}
+ .workflow-nav :is(a,#cmInstrumentNav) span{font-size:13px}
+ body .app-header{min-height:45px;padding:5px 13px}
+ .brand h1{font-size:22px}
+ #wbDirectory{float:none;grid-template-columns:1fr 1fr;width:100%;margin:10px 0}
+ #wbForm{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:630px){
+ .header-meta .session,.brand .title-suffix{display:none}
+ body .workflow-nav{position:relative;padding:0}
+ body .workflow-nav :is(a,#cmInstrumentNav){justify-self:stretch;align-items:center;justify-content:center;width:100%}
+ .workflow-nav :is(a,#cmInstrumentNav) span{font-size:12px}
+ body .workflow-nav .nav-emoji{display:none}
+ body .ocean-hero{padding:9px 12px}
+ body .ocean-hero h2{font-size:19px}
+ body .ocean-hero .hero-actions a{padding:5px 7px;font-size:12px}
+ body .ocean-hero .ocean-mascot{width:90px;right:1%}
+ body .tool-view .view-heading{margin:12px 0}
+ body .view-heading p{display:none}
+ body .view-heading h2{font-size:19px}
+}
