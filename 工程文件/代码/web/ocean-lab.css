@@ -20,7 +20,8 @@ body .workflow-nav{top:0;z-index:20;background:var(--o-surface);border:none;bord
 .workflow-nav :is(a,#cmInstrumentNav) span{font-size:14px}
 .workflow-nav :is(a,#cmInstrumentNav):hover{background:#6abdcf18;color:var(--o-ink)}
 .workflow-nav a[data-view-link][aria-current=page]{color:var(--o-blue);font-weight:bold;background:#5abcc214;border-color:#289cab;box-shadow:none}
-body [data-view]{scroll-margin-top:52px}
+/* The navigation hash selects a whole view, including its toolbar above the target. */
+:is(#layoutRoot,#workbenchPanel,#dataPanel,#comparisonPanel,#diagnosticPanel,#communicationsPanel,#modelPanel):target{scroll-margin-block-start:max(100vh,64rem)}
 body .cm-view{padding:0 clamp(10px,1.6vw,28px) 30px;max-width:1680px;margin:0 auto}
 body .tool-view .view-heading,body .workspace-caption{min-height:0;margin:18px 0;align-items:center;color:var(--o-ink)}
 body :is(.view-heading,.workspace-caption) h2{font:700 23px var(--book-font);margin:0 0 5px;color:var(--o-ink)}
