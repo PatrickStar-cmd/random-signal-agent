@@ -11,7 +11,7 @@ from src.communication_study import observation_sample, _aggregate
 
 
 def _summary(doc, run, contexts):
-    names = ('bit_count','bit_errors','ber','coded_bit_errors','symbol_errors','fer','evm_percent',
+    names = ('bit_count','bit_errors','ber','coded_bit_count','coded_ber','coded_bit_errors','symbol_errors','fer','evm_percent',
              'clipped_samples','sync_score','hamming_syndromes','effective_rate','net_bit_rate','rmse','ser')
     values={key:run['metrics'][key] for key in names if run['metrics'].get(key) is not None}
     costs=_aggregate([observation_sample(doc,run,contexts,run['seed'])])
@@ -340,3 +340,88 @@ def diagnose(document,record=None):
     if not findings:findings.append(_finding(None,'链路运行完成',run['result']['summary'],'选择逐级输出查看信号。'))
     findings.sort(key=lambda f:('error','watch','info').index(f['severity']))
     return answer
+
+
+# Keep the signal path and random stream in place during one-factor trials.
+_REFERENCE = {
+    'awgn':dict(esn0_db=60), 'analog_awgn':dict(snr_db=60), 'sample_awgn':dict(snr_db=60),
+    'complex_awgn':dict(snr_db=60), 'bandlimited_awgn':dict(snr_db=60),
+    'attenuation':dict(db=0), 'phase_shift':dict(degrees=0), 'dropout':dict(probability=0),
+    'frequency_offset':dict(hz=0), 'phase_noise':dict(std=0), 'timing_offset':dict(offset=0),
+    'sample_delay':dict(samples=0,fraction=0), 'clock_drift':dict(ppm=0),
+    'isi_channel':dict(taps='1',origin=0), 'complex_multipath':dict(taps='1'),
+    'burst_noise':dict(good_to_bad=0), 'iq_imbalance':dict(gain_db=0,phase_deg=0),
+    'dc_offset':dict(i=0,q=0), 'narrowband':dict(amplitude=0),
+    'adc':dict(bits=16,full_scale=2), 'burst_clock':dict(delay=0,ppm=0,hz=0),
+}
+
+
+def causes(document):
+    """Controlled same-source comparisons. Reference interventions are distinct from receiver repairs."""
+    from itertools import combinations
+    doc=wb.build_document(document)['document']
+    contexts=[]
+    baseline=wb.run_document(doc,contexts=contexts)
+    before=_summary(doc,baseline,contexts)
+    names=[k for k in ('ber','fer','rmse','evm_percent','clipped_samples') if k in before]
+    metric=next((k for k in names if before[k]>0),names[0] if names else None)
+    if not metric:
+        raise ValueError('请选择可测量判决差错、波形误差或削顶次数的链路。')
+    graph=doc.get('graph')
+    blocks=graph['prefix'] if graph else doc['program']['blocks']
+    factors=[]
+    for i,b in enumerate(blocks):
+        values=_REFERENCE.get(b['kind'],{})
+        changed={k:v for k,v in values.items() if b['params'].get(k)!=v}
+        if changed:
+            label=c.BLOCKS[b['kind']]['label']+' #'+str(i+1)
+            factors.append((i,label,changed))
+    rows=[]
+    def trial(title,kind,candidate,edits):
+        try:
+            checked=wb.build_document(candidate)['document']
+            trial_context=[]
+            run=wb.run_document(checked,contexts=trial_context)
+        except ValueError:
+            return
+        if run['source_hash']!=baseline['source_hash']:
+            return
+        after=_summary(checked,run,trial_context)
+        if metric not in after:
+            return
+        row=dict(title=title,kind=kind,metrics=after,change=before[metric]-after[metric],
+                 input_hash=run['source_hash'],edits=edits,document=checked)
+        rows.append(row)
+        return row
+
+    def isolate(group):
+        candidate=deepcopy(doc)
+        chain=candidate['graph']['prefix'] if graph else candidate['program']['blocks']
+        edits=[]
+        for idx,label,values in group:
+            edits.extend(f"{c.BLOCKS[chain[idx]['kind']]['params'][name]['label']}  {chain[idx]['params'][name]} → {v}" for name,v in values.items())
+            chain[idx]['params'].update(values)
+        return trial(' + '.join(f[1] for f in group),'factor' if len(group)==1 else 'combined',candidate,edits)
+
+    by_factor=[]
+    for factor in factors:
+        row=isolate([factor])
+        if row:by_factor.append((row['change'],factor))
+    leaders=sorted(by_factor,key=lambda pair:pair[0],reverse=True)[:3]
+    for (a,f1),(b,f2) in combinations(leaders,2):
+        paired=isolate([f1,f2])
+        if paired:
+            paired['interaction']=paired['change']-a-b
+    if not graph:
+        for title,p in _trials(doc['program'],before):
+            trial(title,'repair',{**doc,'program':p},[title])
+    rows.sort(key=lambda row:row['change'],reverse=True)
+    def strongest(kind):
+        return next((r for r in rows if r['kind']==kind and r['change']>0),None)
+    statements=[]
+    for k,label in [('factor','单因素改善最大'),('combined','组合改善最大'),('repair','收发调整建议')]:
+        r=strongest(k)
+        if r:statements.append(f"{label}  {r['title']}，{metric.upper()} 从 {before[metric]:.5g} 降到 {r['metrics'][metric]:.5g}。")
+    if not statements:statements.append('当前种子下基准方案表现稳定。建议使用多组种子继续配对复验。')
+    return dict(metric=metric,metrics=before,input_hash=baseline['source_hash'],seed=baseline['seed'],
+                rows=rows,summary=' '.join(statements))

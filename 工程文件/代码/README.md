@@ -2,10 +2,11 @@
 
 本项目面向“随机信号”与“通信原理”课程，通过 Web 工作区完成 💬 对话式信号分析与 🧩 积木式通信实验。支持本地计算、固定种子复现和可选模型辅助对话。
 
-## 📡 通信原理实验室（v0.6.1）
+## 📡 通信原理实验室（v0.6.2）
 
 六类积木提供 **249 个可添加信号模块 + 固定信宿、165 个示例**，另有 **4 类实验工具和 12 个完整课程**。拖入拼接位置、编辑参数，先 **🔨 Build**，再 **▶️ Run**。
 
+- 🔎 **v0.6.2 智能实验分析与误码追踪** 从一位误码追到码字、判决点和译码结果。固定信源做故障对照，配对复跑最差帧，自适应测量编码增益。14 台仪器共用观测窗口，图表可批注、回放并编入八章报告。[实验指南](docs/communications-v062.md)   [工程与数据样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)
 - 🐳 **v0.6.1 海洋实验室视觉重构与实验体验完善** 在海底拼接积木，拖动鲸鱼查看本级波形或星座。把诊断证据接入仪器，比较修复代价，在六页手册中整理结果。参数扫描可续跑，Pareto 候选可收藏和独立复验。[实验指南](docs/communications-v061.md)   [八个样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.1/random-signal-agent-v0.6.1-lab-examples.zip)
 - 🐳 **v0.6.0 通信实验智能体与多通道虚拟仪器** 用中文搭建收发链路，预览后应用到 Scratch 画布。逐级定位差错，比较三种调制，按 BER 约束优化吞吐率并独立复验。八台虚拟仪器共用最多四路信号。[实验指南](docs/communications-v060.md)   [工程与数据样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.0/random-signal-agent-v0.6.0-lab-examples.zip)
 - 🛠️ **v0.5.6 板端独立运行与实验工作台升级** 用按键、上电或定时启动实验，断开电脑后由开发板收发。工作台支持源码联动、双板部署、波形触发、无线配对、A/B 对比和实验报告。共 49 类板端积木（含信宿）、43 个板端示例。[十个新实验与接线说明](docs/communications-v056.md)

@@ -27,6 +27,7 @@ window.createCommunicationAssistant=function(core,ctx) {
           <button data-query="1"><span>📈</span> 比较三种调制的误码率</button>
           <button data-query="2"><span>🧭</span> 在误码约束下优化吞吐率</button>
         </div>
+        <div class="ca-row"><button id="caContextTool"></button><button id="caPairNow">配对复验</button><button id="caNotebook">📖 观测档案</button><button id="caWrite">起草报告</button></div>
         <div id="caMessages" role="log"></div>
         <div id="caDraft"></div>
         <div id="caResult"></div>
@@ -73,6 +74,11 @@ window.createCommunicationAssistant=function(core,ctx) {
   function context(){
     const b=get().program.blocks.find(b=>b.id===get().selectedId);
     const selected=b ? get().definitions[b.kind]?.label : '';
+    const tool=el('ContextTool');
+    const channel=/awgn|offset|noise|phase_shift|attenuation|multipath|drift|delay|dropout/.test(b?.kind);
+    const waveform=/filter|rrc|pulse|wave|adc|dac|oscill/.test(b?.kind);
+    tool.textContent=channel?'验证信道影响':waveform?'测量当前波形':'追踪误码';
+    tool.onclick=channel?()=>task(verifyCauses):waveform?()=>scope():()=>window.openCommunicationTrace();
     el('Context').textContent=(draft?'预览  ':'画布  ')+(draft?.document.program || get().program).blocks.length+' 块'+
       (selected?'   '+selected:'')+(get().result?'   已运行':'');
   }
@@ -95,6 +101,9 @@ window.createCommunicationAssistant=function(core,ctx) {
   const scope=()=>window.openCommunicationInstruments();
   byId('cmInstrumentNav').onclick=scope;
   el('Scope').onclick=scope;
+  el('Notebook').onclick=()=>task(()=>window.communicationNotebook.open());
+  el('Write').onclick=()=>task(()=>window.communicationNotebook.write());
+  el('PairNow').onclick=()=>window.openCommunicationAnalysis('paired',{a:active()});
   function switchPage(next){
     page=next;
     el('Chat').hidden=el('Composer').hidden=page!=='Chat';
@@ -154,10 +163,10 @@ window.createCommunicationAssistant=function(core,ctx) {
     el('Evidence').querySelectorAll('[data-node],[data-scope]').forEach(b=>b.hidden=!source||!!draft);
     el('RepairUndo').hidden=!(applied&&!draft);
   }
-  function difference(before,after){
+  function difference(before,after,trial=false){
     const labels=[['bit_errors','误码数'],['ber','BER'],['evm_percent','EVM / %'],['fer','FER'],['net_bit_rate','净速率 / bit/s'],
       ['throughput','有效吞吐 / bit/s'],['latency_ms','帧时长 / ms'],['resources','输出数组 / B'],['clipped_samples','削顶次数'],['rmse','均方根误差']];
-    return '<table class="ca-difference"><thead><tr><th>同输入复跑</th><th>修复前</th><th>修复后</th></tr></thead><tbody>'+
+    return '<table class="ca-difference"><thead><tr><th>同输入复跑</th><th>'+(trial?'基准':'修复前')+'</th><th>'+(trial?'对照':'修复后')+'</th></tr></thead><tbody>'+
       labels.filter(([k])=>Number.isFinite(before[k])||Number.isFinite(after[k])).map(([k,label])=>
       '<tr><th>'+label+'</th><td>'+fmt(before[k])+'</td><td>'+fmt(after[k])+'</td></tr>').join('')+'</tbody></table>';
   }
@@ -239,9 +248,38 @@ window.createCommunicationAssistant=function(core,ctx) {
     const document=active();
     const data=await ctx.request('link-diagnose',{document,record});
     guard(key);
-    lastDiagnosis={...data,document};
+    showDiagnosis({...data,document});
+  }
+  async function verifyCauses(){
+    await diagnose(false);
+    if(lastDiagnosis.valid)await runCauses();
+  }
+  async function runCauses(){
+    const key=identity();
+    state('正在固定信源与种子，逐项复跑候选方案…');
+    const data=lastDiagnosis;
+    const causes=await ctx.request('link-causes',{document:data.document});
+    guard(key);
+    showDiagnosis({...data,causes});
+    el('CauseRows').scrollIntoView({block:'nearest'});
+    state('已完成 '+causes.rows.length+' 次对照  种子 '+causes.seed);
+  }
+  function causeRows(data){
+    const c=data.causes;
+    if(!c)return '';
+    const labels={factor:'单因素',combined:'组合',repair:'收发调整'};
+    return '<div id="caCauseRows"><h4>对照结果  按 '+esc(c.metric.toUpperCase())+' 降幅排序</h4><p>'+esc(c.summary)+'</p>'+
+      '<small>种子 '+c.seed+'  信源 '+esc(c.input_hash.slice(0,10))+'  联合作用为组合降幅减去两项单独降幅之和</small>'+
+      c.rows.map((row,i)=>'<details class="ca-card" '+(i===0?'open':'')+'><summary>'+ (i+1)+'  '+labels[row.kind]+'  '+esc(row.title)+
+        '  降幅 '+fmt(row.change)+'</summary><p>'+esc(row.edits.join('  '))+
+        (row.interaction!=null?'  联合作用 '+fmt(row.interaction):'')+'</p>'+difference(c.metrics,row.metrics,true)+
+        '<div class="ca-row"><button data-test="'+i+'">多种子复验</button><button data-pick="'+i+'">预览'+(row.kind==='repair'?'修复':'参考条件')+'</button></div></details>').join('')+'</div>';
+  }
+  function showDiagnosis(data){
+    lastDiagnosis=data;
     const fix=data.repair;
     el('Evidence').innerHTML='<h4><span id="caEvidenceLabel"></span>'+(data.valid?'  桌面诊断':'  连接诊断')+'</h4>'+
+      (data.valid?'<div class="ca-row"><button id="caCauses">验证故障原因</button><button id="caPinDiagnosis">📌 记入手册</button></div>'+causeRows(data):'')+
       (fix?.input_hash?'':metrics(data.metrics))+(fix?'<article class="ca-card ca-repair"><h4>🛠️ '+esc(fix.title)+'</h4><p>'+
       (fix.input_hash?'同一输入复跑  '+esc(fix.input_hash.slice(0,10)):'修复方案已运行')+'</p>'+(fix.input_hash?difference(data.metrics,fix.metrics):metrics(fix.metrics))+
       '<button id="caFix" class="ca-primary">预览修复方案</button></article>':'')+
@@ -251,12 +289,27 @@ window.createCommunicationAssistant=function(core,ctx) {
       (data.stages.length?'<details><summary>逐级信号  '+data.stages.length+'</summary>'+stages(data.stages,true)+'</details>':'')+
       '<button id="caExportDiagnosis">导出诊断 JSON</button>';
     diagnosisState();
+    if(data.valid){
+      el('Causes').onclick=()=>task(runCauses);
+      el('PinDiagnosis').onclick=()=>task(async()=>{
+        await window.communicationNotebook.add({kind:'diagnosis',title:data.causes?'故障对照与修复代价':'逐级链路诊断',
+          document:data.document,summary:data.causes?.summary||data.findings.map(f=>f.title+'  '+f.detail).join('  '),metrics:data.metrics,details:data});
+        state('已记入手册。');
+      });
+    }
     el('RepairUndo').onclick=()=>byId('cmUndo').click();
     if(fix)el('Fix').onclick=()=>preview({document:fix.document,changes:[fix.title],repair:true});
     el('ExportDiagnosis').onclick=()=>core.download('链路诊断.json',JSON.stringify(lastDiagnosis,null,2),'application/json');
     state(data.valid?'诊断完成  '+data.findings.length+' 条观测':'请检查定位到的积木。');
   }
   el('Evidence').onclick=e=>{
+    const {test,pick}=e.target.dataset;
+    if(test!=null||pick!=null){
+      const row=lastDiagnosis.causes.rows[test??pick];
+      if(test!=null)return window.openCommunicationAnalysis('paired',{a:lastDiagnosis.document,b:row.document});
+      showDiagnosis({...lastDiagnosis,repair:row});
+      return preview({document:row.document,changes:[row.title,...row.edits],repair:true});
+    }
     const node=e.target.closest('[data-scope]')?.dataset.scope;
     if(node)return task(async()=>{
       const key=identity();
@@ -277,6 +330,22 @@ window.createCommunicationAssistant=function(core,ctx) {
     const key=identity();
     if(!text.trim())throw Error('请描述实验要求。');
     log(text,true);el('Text').value='';
+    if(/验证故障|故障原因|排查原因|误码率为什么高/.test(text))return verifyCauses();
+    if(/配对复验|配对统计|自适应扫描|编码增益扫描/.test(text)){
+      state('已打开实验设置。');
+      return window.openCommunicationAnalysis(text.includes('配对')?'paired':'adaptive',{a:active()});
+    }
+    if(/追踪误码|误码追踪/.test(text)){state('正在定位比特。');return window.openCommunicationTrace();}
+    if(/误码.*平台|BER.*平台|误码地板|误码平层|误码平坦|EVM.*(高|大|信噪比|SNR)|信噪比.*EVM|理论.*(偏|差)|偏离理论|编码增益|Hamming.*(效果|增益|改善|纠正|有用|有帮助)|两[个份组次].*(记录|实验|方案)|复验结果|生成结论|实验结论|实验报告|分析记录|根据记录|哪.*(吞吐|误码|更好)/i.test(text)){
+      const answer=await window.communicationNotebook.ask(text);
+      log(answer.text);
+      const links=document.createElement('div');links.className='ca-row';
+      const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>task(fn);links.append(b)};
+      answer.ids.forEach((id,i)=>button('图 '+(i+1)+' ↗',()=>window.communicationNotebook.open(id)));
+      button('写入报告',()=>window.communicationNotebook.write(text));
+      el('Messages').append(links);links.scrollIntoView({block:'nearest'});
+      state('基于手册中 '+answer.ids.length+' 份记录。');return;
+    }
     const res=await ctx.request('copilot',{document:active(),text,model:el('Engine').value==='model',
       selected_id:draft?.selected_id||get().selectedId});
     guard(key);log(res.reply);
@@ -313,6 +382,6 @@ window.createCommunicationAssistant=function(core,ctx) {
     if(action==='example')return task(async()=>{await submit(queries[0]);if(draft){await run();core.status('Run 完成  点击积木查看本级信号。');open(false);ctx.layout.showProbe();}});
     if(action==='tune'){el('Text').value='调整选中积木的';el('Text').focus();}
   }
-  return {quick,render(){if(!panel.hidden){context();diagnosisState();if(draft&&original!==identity())invalidate();}},buttons,invalidate,
+  return {quick,restoreDiagnosis(data){open(true);switchPage('Diagnose');showDiagnosis(data)},render(){if(!panel.hidden){context();diagnosisState();if(draft&&original!==identity())invalidate();}},buttons,invalidate,
     onResult:context,progress:study.progress};
 };

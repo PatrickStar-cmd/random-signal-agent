@@ -31,6 +31,7 @@ window.createCommunicationSea=function(core,ctx){
   tools.append(action('cmEditSelection','参数',()=>ctx.layout.edit()),
     action('cmAskBlock','解释',()=>ctx.copilot.quick('explain')),
     action('cmTuneBlock','调参',()=>ctx.copilot.quick('tune')),
+    action('cmBitPath','追踪',()=>window.openCommunicationTrace()),
     action('cmCheckLink','诊断',()=>ctx.copilot.quick('diagnose')));
   heading.append(tools);
   const help=document.createElement('dialog');help.className='cm-keymap';

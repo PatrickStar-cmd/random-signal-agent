@@ -25,9 +25,12 @@ window.createCommunicationStudy=function(core,ctx,ui) {
   function notebook(){
     el('Research').innerHTML=`<div class="ca-archive">
       <label>${kind==='Optimize'?'优化':'实验'}记录<select id="caHistory"></select></label>
+      <div class="ca-row"><button id="caPairOpen">配对统计</button><button id="caAdaptiveOpen">自适应实验</button></div>
       <div class="ca-row"><button id="caRestoreStudy">打开记录</button><button id="caNewStudy">从画布新建</button>
       <button id="caImportStudy">导入 JSON</button><input type="file" id="caStudyFile" accept=".json,application/json" hidden></div>
       </div><div id="caEditor"></div>`;
+    el('PairOpen').onclick=()=>window.openCommunicationAnalysis('paired',{a:active()});
+    el('AdaptiveOpen').onclick=()=>window.openCommunicationAnalysis('adaptive',{a:active(),limit_ber:plan?.settings.limit_ber});
     el('RestoreStudy').onclick=()=>task(async()=>{
       const id=el('History').value;
       if(!id)throw Error('先选择一条实验记录。');
@@ -246,7 +249,7 @@ window.createCommunicationStudy=function(core,ctx,ui) {
         <label>候选 A<select id="caCandidate"></select></label>
         <label>对照 B<select id="caReference"></select></label>
       </div><div id="caFavorites" class="ca-row"></div>
-      <div id="caComparison"></div>
+      <div id="caComparison"></div><button id="caPairChoices">以 A 和 B 做配对统计</button>
       ${result.complete?'<div class="ca-row"><button id="caFavorite"></button><button id="caVerify">独立复验 A</button>'+adopt+'</div>':''}`:''}
       <div class="ca-table"><table><thead><tr><th>设计</th><th>指标</th><th>评分</th><th>详情</th></tr></thead><tbody id="caRows"></tbody></table></div>
       <div id="caDetail"></div>
@@ -255,7 +258,7 @@ window.createCommunicationStudy=function(core,ctx,ui) {
       <details><summary>指标口径与评分</summary><p>${esc(result.measurement||'')}</p><p>${esc(result.scoring||'')}</p></details>
       <div class="ca-row">
       ${opt?'':adopt}
-      <button id="caSaveStudy">导出 JSON</button><button id="caStudyCSV">导出 CSV</button></div>`;
+      <button id="caPinStudy">📌 记入手册</button><button id="caSaveStudy">导出 JSON</button><button id="caStudyCSV">导出 CSV</button></div>`;
     function compare(){
       const a=rows[Number(el('Candidate').value)],b=rows[Number(el('Reference').value)];
       const metrics=Object.keys(goals).filter(k=>Number.isFinite(a.metrics[k])&&Number.isFinite(b.metrics[k]));
@@ -271,7 +274,9 @@ window.createCommunicationStudy=function(core,ctx,ui) {
       for(const b of el('Rows').querySelectorAll('[data-trial]'))b.setAttribute('aria-pressed',String(Number(b.dataset.trial)===a.index));
       el('Detail').innerHTML=scorecard(a);
     }
+    let inspected=0;
     function choose(index){
+      inspected=Number(index);
       if(opt){el('Candidate').value=String(index);compare();}
       else el('Detail').innerHTML=scorecard(rows[index]);
     }
@@ -285,6 +290,14 @@ window.createCommunicationStudy=function(core,ctx,ui) {
       const best=result.best?.index??0;
       choices(selected,best!==selected?best:rows.find(r=>r.index!==selected)?.index??selected);
       el('Candidate').onchange=el('Reference').onchange=compare;
+      el('PairChoices').onclick=()=>task(async()=>{
+        const [a,b]=await Promise.all(['Candidate','Reference'].map(async field=>{
+          const row=rows[Number(el(field).value)];
+          const {document}=await ctx.request('lab-analysis',{mode:'candidate',a:plan.document,params:row.params});
+          return {...document,name:'第 '+(row.index+1)+' 组  '+row.label};
+        }));
+        await window.openCommunicationAnalysis('paired',{a,b,metric:cfg.objective,limit_ber:cfg.limit_ber});
+      });
       el('Favorites').onclick=e=>{if(e.target.dataset.favorite!=null)choose(e.target.dataset.favorite);};
       if(el('Favorite'))el('Favorite').onclick=()=>task(async()=>{
         const i=Number(el('Candidate').value);
@@ -308,6 +321,21 @@ window.createCommunicationStudy=function(core,ctx,ui) {
     }
     el('Rows').onclick=e=>{if(e.target.dataset.trial!=null)choose(e.target.dataset.trial);};
     el('Metric').onchange=refresh;refresh();
+    el('PinStudy').onclick=()=>task(async()=>{
+      const chosen=el('Candidate')?Number(el('Candidate').value):inspected;
+      const reference=el('Reference')?Number(el('Reference').value):null;
+      const metrics={...rows[chosen].metrics};
+      if(opt&&result.verification){
+        for(const [key,v] of Object.entries(result.verification.metrics))metrics['独立复验 '+key]=v;
+      }
+      const details={id:historyId,metric,chosen,reference,
+        snapshot:{id:historyId,source,result,favorites,settings:result.settings,imported}};
+      const summary=(result.summary||result.completed+' 次测量')+(opt?'  A '+rows[chosen].label+'  B '+rows[reference].label:'');
+      await window.communicationNotebook.add({kind:'study',title:result.title,summary,
+        document:plan.document,details,metrics:Object.fromEntries(Object.entries(metrics).filter(([,v])=>Number.isFinite(v))),
+        image:await plotImage()});
+      state('实验记录与曲线已记入手册。');
+    });
     if(el('Adopt'))el('Adopt').onclick=()=>task(()=>{
       guard(token);
       if(opt&&Number(el('Candidate').value)!==result.verification.index)throw Error('请先独立复验当前候选方案。');
@@ -322,6 +350,47 @@ window.createCommunicationStudy=function(core,ctx,ui) {
       core.download('实验指标.csv','\uFEFF'+data.map(row=>row.map(csv).join(',')).join('\r\n'),'text/csv');
     };
   }
+  async function plotImage(){
+    const plot=el('Plot').querySelector('svg');
+    if(!plot)return;
+    const svg=plot.cloneNode(true);
+    svg.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    svg.setAttribute('width','840');svg.setAttribute('height','424');
+    svg.querySelectorAll('text').forEach(t=>{t.setAttribute('font-size','10');t.setAttribute('fill','#164968');});
+    svg.querySelectorAll('path').forEach(t=>{t.setAttribute('stroke','#c6dce2');t.setAttribute('fill','none');});
+    for(const point of svg.querySelectorAll('circle[data-choice]')){
+      point.setAttribute('fill',point.matches('.front')?'#078477':point.matches('.feasible')?'#1263c6':'#9daeb5');
+      point.setAttribute('stroke',point.matches('.chosen')?'#8a2546':point.matches('.reference')?'#7752c8':'#fff');
+      point.setAttribute('stroke-width','2');
+    }
+    svg.querySelector('polyline:not([stroke])')?.setAttribute('stroke','#078477');
+    const img=new Image();
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.outerHTML);
+    await img.decode();
+    const c=document.createElement('canvas');c.width=840;c.height=424;
+    const g=c.getContext('2d');g.fillStyle='#fffdf3';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0);
+    return c.toDataURL('image/png');
+  }
+  window.restoreCommunicationStudy=async details=>{
+    if(core.byId('caPanel').hidden)core.byId('cmAssistant').click();
+    await task(async()=>{
+      const {items}=await ctx.request('study-history');
+      const item=items.find(r=>r.id===details.id);
+      if(item){
+        await restore({...details.snapshot,favorites:item.favorites});
+      }else{
+        await restore(await ctx.request('study-import',{bundle:details.snapshot}));
+      }
+      if(el('Candidate')){
+        el('Candidate').value=String(details.chosen);
+        el('Reference').value=String(details.reference);
+      }
+      el('Metric').value=details.metric;
+      el('Metric').onchange();
+      if(!el('Candidate'))el('Rows').querySelectorAll('[data-trial]')[details.chosen]?.click();
+      el('Plot').scrollIntoView({block:'nearest'});
+    });
+  };
   function exportRecord(){
     core.download('实验设计与结果.json',JSON.stringify({source,result,favorites},null,2),'application/json');
   }

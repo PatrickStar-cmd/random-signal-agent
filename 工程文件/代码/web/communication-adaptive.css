@@ -1,0 +1,52 @@
+/* Ledger pages share a ruled paper background and ocean ink. */
+#cmLabAnalysis {
+  --ax-ink:#143e54;--ax-paper:#fffdf5;--ax-line:#aecaca;--ax-tint:#e9f5f3;
+  color:var(--ax-ink);background:var(--ax-paper);border:2px solid #3b7787;border-radius:10px;
+  box-shadow:0 12px 48px #12395444;padding:0;width:min(1120px,96vw);max-width:96vw;
+  max-height:92dvh;overflow:auto;margin:auto;font-size:14px;line-height:1.6;
+}
+#cmLabAnalysis::backdrop {background:#102d4377}
+#cmLabAnalysis [hidden] {display:none!important}
+#cmLabAnalysis header,#cmLabAnalysis .ax-row,#cmLabAnalysis .ax-tabs {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+#cmLabAnalysis header {
+  background:#115970;color:white;padding:9px 18px;justify-content:space-between;
+  position:sticky;top:0;z-index:2;
+}
+#cmLabAnalysis h3 {margin:0;color:white;font:600 17px/1.5 "Microsoft YaHei",sans-serif}
+#cmLabAnalysis h4 {color:var(--ax-ink);font-size:17px;border-bottom:2px solid var(--ax-line);padding-bottom:5px;margin:6px 0}
+#cmLabAnalysis .ax-pages {display:grid;grid-template-columns:minmax(300px,35%) minmax(0,1fr)}
+#cmLabAnalysis .ax-setup {padding:18px;border-right:3px double var(--ax-line);background:var(--ax-tint)}
+#cmLabAnalysis .ax-result {
+  padding:18px 24px;background:repeating-linear-gradient(transparent 0 25px,#479aab16 25px 26px);
+}
+#cmLabAnalysis * {box-sizing:border-box;min-width:0}
+#cmLabAnalysis label {display:block;font-weight:500;font-size:13px;margin:6px 0;color:var(--ax-ink)}
+#cmLabAnalysis :is(input,select,button) {
+  display:block;background:var(--ax-paper);border:1.5px solid #72a5aa;border-radius:6px;
+  color:var(--ax-ink);padding:6px 8px;font-size:14px;line-height:1.35;height:auto;
+}
+#cmLabAnalysis :is(input,select) {width:100%;margin-top:3px;min-height:35px;text-overflow:ellipsis}
+#cmLabAnalysis button {cursor:pointer;font-weight:600}
+#cmLabAnalysis button:is(:hover,[aria-pressed=true],.ax-primary) {background:#10627a;color:#fff;border-color:#0d445f}
+#cmLabAnalysis button:disabled {opacity:.55;cursor:wait}
+#cmLabAnalysis .ax-fields {display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#cmLabAnalysis :is(.ax-row label,.ax-tabs button) {flex:1}
+#cmLabAnalysis :is(.ax-row,details) {margin:12px 0}
+#cmLabAnalysis summary {cursor:pointer;font-weight:600}
+#cmLabAnalysis .ax-primary {width:100%;margin:12px 0}
+#cmLabAnalysis p {margin:9px 0;overflow-wrap:anywhere;line-height:1.75}
+#cmLabAnalysis .ax-error {color:#b74627}
+#cmLabAnalysis .ax-table {overflow-x:auto;max-width:100%;margin:10px 0}
+#cmLabAnalysis table {border-collapse:collapse;width:100%;white-space:nowrap;color:inherit;font-size:13px;background:var(--ax-paper)}
+#cmLabAnalysis :is(th,td) {padding:6px;border-bottom:1px solid var(--ax-line);text-align:left;font-variant-numeric:tabular-nums}
+#cmLabAnalysis th {background:var(--ax-tint);color:inherit}
+#axPlot {display:block;max-width:100%;width:100%;height:auto;border:1px solid var(--ax-line);border-radius:4px}
+#axBody {scroll-margin-top:66px}
+@media(max-width:800px){
+  #cmLabAnalysis .ax-pages {grid-template-columns:100%}
+  #cmLabAnalysis :is(.ax-result,.ax-setup) {padding:12px;border-right:0}
+}
+[data-theme=dark] #cmLabAnalysis {--ax-ink:#d8f3f2;--ax-paper:#123445;--ax-tint:#164259;--ax-line:#4a8290}
+[data-theme=dark] #cmLabAnalysis .ax-error {color:#ffb6a2}

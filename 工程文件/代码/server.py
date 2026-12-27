@@ -122,6 +122,8 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
     app.add_middleware(BodyLimit)
     app.state.agent, app.state.store, app.state.engine = agent, store, engine
     communication_slots = threading.BoundedSemaphore(communications.CONFIG['concurrent_runs'])
+    from src.communication_notebook import Notebook
+    communication_notebook=Notebook(store.root)
     communication_projects=communication_studio.ProjectStore(store.root)
     communication_jobs=CommunicationJobs(store.root,communication_slots)
     app.state.communication_jobs=communication_jobs
@@ -175,12 +177,26 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
 
     @app.post('/api/communications/{action}')
     async def communication_action(action: str, request: Request):
-        if action in ('copilot','link-diagnose','study-plan','instruments'):
+        if action in ('copilot','link-diagnose','study-plan','instruments','bit-trace','lab-analysis','lab-notes','lab-report','link-causes'):
             if request.headers.get('content-type','').split(';')[0]!='application/json':
                 raise ValueError('实验工具使用 JSON 请求。')
             payload=await body(request)
             session=session_key(payload.get('session_id'))
             document=payload.get('document')
+            if action=='lab-notes':
+                return await run_in_threadpool(communication_notebook.handle,session,payload)
+            if action=='lab-report':
+                data,mime=await run_in_threadpool(communication_notebook.export,session,payload)
+                return Response(data,media_type=mime)
+            if action=='bit-trace':
+                from src import communication_bit_trace
+                return await run_in_threadpool(communication_bit_trace.trace,payload)
+            if action=='lab-analysis':
+                from src import communication_analysis
+                return await run_in_threadpool(communication_analysis.analyze,payload)
+            if action=='link-causes':
+                from src.communication_link_diagnosis import causes
+                return await run_in_threadpool(causes,document)
             if action=='instruments':
                 from src import communication_instruments as instruments
                 return await run_in_threadpool(locked,session,lambda:instruments.measure(

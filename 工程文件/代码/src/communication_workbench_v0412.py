@@ -305,7 +305,7 @@ def run_document(raw, cache=None, partial=False, progress=None, cancel=None, con
         fingerprint.update(array.dtype.str.encode()); fingerprint.update(str(array.shape).encode()); fingerprint.update(array.tobytes())
     input_hash = graph_result['input_hash'] if g else fingerprint.hexdigest()
     return {'document_token': built['token'], 'signal_token': built['signal_token'], 'scope': 'graph' if g else 'linear',
-            'input_hash': input_hash, 'input_scope': 'shared_channel' if g else 'source',
+            'source_hash': fingerprint.hexdigest(), 'input_hash': input_hash, 'input_scope': 'shared_channel' if g else 'source',
             'graph_result': graph_result, 'result': result, 'metrics': metrics,
             'tools': _tool_results(document['tools'], samples, metrics), 'observations': observations,
             'execution': graph_result['execution'] if g else [{'section': 'linear', 'executed': [o['id'] for o in ctx.observations], 'reused': []}],

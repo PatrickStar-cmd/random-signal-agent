@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 global.window={};
+require('../web/communication-measurements.js');
 require('../web/communication-instruments.js');
 const {observations,outputs,csv,parseCSV}=window.CommunicationMeasurements;
 
@@ -56,4 +57,13 @@ assert.equal(time[0].startTime,10);
 assert.equal(parseCSV('I,Q\n1,2\n2,3','test',2400)[0].sample_rate,2400);
 assert.throws(()=>parseCSV('index,a\n1,2\n3,4'),/采样序号/);
 assert.throws(()=>parseCSV('time,a\n1,2\n3,4\n4,5'),/等间隔/);
-console.log('PASS scoped Scratch outputs, A/B matching and four-channel complex CSV round trips');
+const restored=parseCSV(csv({channels:time.map(ch=>({...ch,q:[0,0]})),count:2,sample_rate:8,offset:0,start_time:10},options),'saved.csv');
+assert.equal(restored[0].startTime,10);
+assert.equal(restored[0].sample_rate,8);
+assert.deepEqual(restored[3].i,[4,8]);
+const bench=window.CommunicationBench;
+assert.deepEqual(bench.tools.map(t=>t[0]),Object.keys(bench.plots({})));
+const fields={Threshold:'0.25',Baud:'9600',Parity:'odd',Taps:'8',Numerator:'0.25 0.5 0.25',Denominator:'1,-0.5'};
+const values=bench.settings(id=>({value:fields[id],valueAsNumber:Number(fields[id])}));
+assert.deepEqual(values.analysis,{threshold:.25,baud:9600,parity:'odd',taps:8,num:[.25,.5,.25],den:[1,-.5]});
+console.log('PASS scoped Scratch outputs, A/B matching, complex CSV round trips, six instrument views and analysis settings');

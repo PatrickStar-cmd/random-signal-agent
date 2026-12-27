@@ -1,5 +1,16 @@
 # 代码执行与日志阅读
 
+## v0.6.2 智能实验分析与误码追踪
+
+在代码目录安装 requirements-repro.txt 后按[实验指南](communications-v062.md)运行。快速回归可使用以下命令。
+
+```powershell
+python -m unittest scripts.test_communication_notebook scripts.test_communication_bit_trace scripts.test_communication_analysis scripts.test_communication_link_diagnosis scripts.test_communication_measurements
+node scripts/verify_communications_ui.js
+```
+
+部署检查由 scripts/smoke_deployment.py 覆盖观测档案、报告、误码与分析接口。使用同一数据目录重启服务后，加 --check-persistence 复核笔记与书签。
+
 ## v0.6.1 海洋实验室视觉重构与实验体验完善
 
 启动命令沿用下节。按[海洋实验室指南](communications-v061.md)复现 512 比特同输入对照。运行以下检查覆盖诊断、仪器、历史、续跑与浏览器脚本。

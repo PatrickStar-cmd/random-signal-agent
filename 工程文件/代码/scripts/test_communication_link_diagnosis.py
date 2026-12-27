@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from src import communications as c, communication_graph_v0411 as graph
-from src.communication_link_diagnosis import diagnose
+from src.communication_link_diagnosis import diagnose, causes
 
 
 class LinkDiagnosisTests(unittest.TestCase):
@@ -30,6 +30,18 @@ class LinkDiagnosisTests(unittest.TestCase):
             self.assertAlmostEqual(m['throughput'],m['net_bit_rate']*(1-m['ber']))
         self.assertEqual(diagnose(repair['document'])['metrics'],repair['metrics'])
         self.assertEqual(self.blocks[2]['kind'],'mod_qpsk')
+
+    def test_rank_factors_and_check_joint_effect(self):
+        self.blocks[4]['params']['esn0_db']=2
+        report=causes(self.doc)
+        rows=report['rows']
+        self.assertEqual({r['kind'] for r in rows},{'repair','factor','combined'})
+        self.assertEqual({r['input_hash'] for r in rows},{report['input_hash']})
+        self.assertEqual(rows,sorted(rows,key=lambda r:r['change'],reverse=True))
+        both=next(r for r in rows if r['kind']=='combined')
+        self.assertAlmostEqual(both['interaction'],both['change']-sum(r['change'] for r in rows if r['kind']=='factor'))
+        self.assertEqual(self.blocks[4]['params']['esn0_db'],2)
+        self.assertGreater(both['metrics']['throughput'],report['metrics']['throughput'])
 
     def test_mismatched_and_missing_receiver(self):
         self.blocks[5]['kind']='demod_bpsk'

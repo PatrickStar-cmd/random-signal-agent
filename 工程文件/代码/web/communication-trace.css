@@ -1,0 +1,58 @@
+/* A compact signal log beside the porthole. */
+#ctRack,#ctTrace{width:min(100% - 12px,332px);margin:3px auto 10px;font:13px/1.55 var(--ui-font);color:#133e5c}
+#ctTrace{background:#fffdf4;color:#153e5b;border:2px solid #4a8297;box-shadow:0 4px #397b8c42;border-radius:12px;padding:10px}
+#ctRack button,#ctTrace :is(button,input,select),.cm-layout #ctSink{
+  background:#f5fbff;color:#174869;border:1px solid #76a7bf;box-shadow:0 2px #236a8a3d;
+  border-radius:6px;font:600 12px/1.5 var(--ui-font);padding:4px 7px;min-height:28px;cursor:pointer
+}
+#ctRack .ct-actions,#ctRack .ct-rack,#ctTrace .ct-nav,#ctTrace .ct-header{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+#ctRack .ct-rack{padding:6px 0;color:#103853;font-weight:bold;font-size:12px}
+body[data-theme=dark] #ctRack .ct-rack{color:#effbff}
+#ctRack .ct-rack button,.ct-badge,.ct-float{
+  background:#fff1a6;border:2px solid #87571c;color:#4c330a;font:bold 13px/1 Consolas,monospace;
+  display:grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;touch-action:none;cursor:grab
+}
+#ctRack [data-ct-pin][aria-pressed=true]{background:#215b82;color:white;border-color:#def6ff}
+.ct-float{position:fixed;z-index:99;pointer-events:none;left:-14px;top:-14px}
+.cm-block .ct-badge,.cm-scratch-block .ct-badge{position:absolute;z-index:1;top:3px;width:21px;height:21px;pointer-events:none}
+#ctPins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#ctPins>div{position:relative}
+#ctPins .ct-reading canvas{height:44px;min-height:0}
+#cmSinkCanvas[title]{cursor:crosshair}
+#cmScopeHost:has(#ctPins>div) #cmWhaleScope{width:min(68%,200px);margin-top:4px}
+#cmScopeHost:has(#ctTrace:not([hidden])) #nbProbe{display:none}
+#ctPins .ct-reading{display:grid;gap:3px;padding:6px;width:100%;grid-template-columns:minmax(0,1fr);text-align:left}
+#ctPins .ct-reading b{padding-right:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ctPins .ct-reading small{font-size:10px;line-height:1.4}
+#ctPins .ct-unpin{position:absolute;top:2px;right:2px;padding:1px 5px;min-height:20px}
+#ctPins canvas,#ctPlot{width:100%;height:auto;display:block;border:0;border-radius:6px}
+#ctTrace .ct-header{justify-content:space-between;margin-bottom:8px}
+#ctTrace .ct-header b{font:700 17px var(--book-font)}
+#ctTrace .ct-nav{gap:5px}
+#ctTrace .ct-nav label{font-size:12px;color:inherit}
+#ctTrace #ctBit{width:78px;padding:4px 5px;cursor:text}
+#ctTrace #ctErrorList{margin:8px 0;background:none;border:0;padding:0}
+#ctTrace summary{font-weight:bold;cursor:pointer;color:#226084}
+#ctTrace #ctErrorList>div{max-height:110px;overflow:auto}
+#ctTrace [data-ct-bit]{color:#8e3609;background:#fff3d9;border-color:#db9859;margin:2px}
+#ctState,#ctSymbol,#ctFocus,#ctPath button{white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#ctState{margin:5px 0 8px;font-weight:bold}
+#ctFocus,#ctSymbol{padding:6px 8px;margin:7px 0;background:#e2f4f6;border-left:3px solid #418da4;border-radius:3px;font-size:12px}
+#ctSymbol:empty{display:none}
+#ctPath{display:grid;gap:5px}
+#ctTrace #ctPath button{font-weight:500;text-align:left;box-shadow:none;min-width:0}
+#ctTrace #ctPath button.ct-fault,#ctTrace #ctFocus.ct-fault{background:#ffe6ce;border-color:#d8733d;color:#813215}
+#ctTrace #ctPath button[aria-pressed=true]{outline:2px solid #176179}
+#ctTrace #ctPlay,#ctTrace #ctNote{background:#175a76;color:#fff;border-color:#175675}
+#ctTrace #ctNote{width:100%;margin-top:10px}
+.cm-layout #cmProgram .ct-suspect .cm-cut path:nth-child(2){stroke:#ff925c;stroke-width:3px}
+.cm-layout #cmProgram .ct-suspect.cm-selected .cm-cut path:nth-child(2){stroke:#ffde74}
+.ct-signal{position:absolute;pointer-events:none;left:8px;top:0;z-index:4;opacity:0;
+  width:9px;height:9px;border:1px solid white;background:#fff183;border-radius:50%;box-shadow:0 0 8px 3px #ffde66;animation:ct-pulse .42s linear}
+.ct-suspect .ct-signal{background:#ff8957;box-shadow:0 0 8px 4px #ff833d}
+@keyframes ct-pulse{0%{opacity:0;top:0}25%,75%{opacity:1}100%{opacity:0;top:100%}}
+#cmScopeHost:has(#ctTrace:not([hidden])){padding-top:6px}
+@media(max-width:740px){
+  body[data-theme=dark] #ctRack .ct-rack{color:#103853}
+  #ctTrace{margin-top:6px}
+}

@@ -1,0 +1,98 @@
+/* Shared field notes use the same cloth binding and quadrille paper as the manual. */
+#cmNotebook{--ink:#133f5a;--muted:#4f6c77;--page:#fffdf1;--rule:#92b2b851;--sea:#175769;
+  box-sizing:border-box;width:min(1450px,97vw);height:min(990px,95dvh);max-width:none;max-height:none;
+  color:var(--ink);background:repeating-linear-gradient(42deg,#bfe5dd0d 0 1px,transparent 1px 4px),#215869;
+  border:2px solid #77a8b4;border-radius:13px;padding:12px;overflow:hidden;font:14px/1.55 var(--ui-font)}
+#cmNotebook[open]{display:flex;flex-direction:column;gap:8px}
+#cmNotebook::backdrop{background:#022a3cb3}
+#cmNotebook [hidden]{display:none!important}
+#cmNotebook :is(header,footer,nav,.nb-row){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#cmNotebook header,#cmNotebook footer{background:none;color:#eefcfe;justify-content:space-between;margin:0;padding:0 5px;border:none}
+#cmNotebook header strong{font:700 21px var(--book-font)}
+#cmNotebook footer{font-size:12px;max-height:56px;overflow:auto}
+#cmNotebook #nbState{flex:1;overflow-wrap:anywhere}
+#cmNotebook .nb-body{flex:1;display:grid;grid-template-columns:235px minmax(0,1fr);min-height:0;gap:10px}
+#cmNotebook aside{background:#e1eeec;border-radius:5px;padding:9px;min-height:0;display:flex;flex-direction:column;gap:7px}
+#cmNotebook button,#nbProbe,#nbWindow,#nbSweep,#nbBoard,#nbAll{font:600 13px var(--ui-font);border:1px solid #7cabb6;padding:6px 9px;min-height:32px;
+  box-shadow:0 1px 0 #23536836;color:#14435d;background:#f1fbfc;border-radius:5px;cursor:pointer}
+#cmNotebook button:hover,#cmNotebook button[aria-pressed=true],#cmNotebook #nbDraft,#cmNotebook #nbFormats button{background:#155c70;color:white}
+#cmNotebook header button{background:#174e5e;color:#fff}
+#cmNotebook header button[aria-pressed=true]{background:#fff2cc;color:#483415}
+#cmNotebook :is(input,textarea,select){padding:7px;background:#fffef7;color:#153d5a;min-width:0;border:1px solid #88adb6;border-radius:4px;font:inherit}
+#cmNotebook input[type=checkbox]{width:16px;height:16px;vertical-align:middle;accent-color:#1c6776}
+#cmNotebook :is(label,h3,p,dt,dd,small){color:inherit}
+#cmNotebook label{font-size:13px}
+#cmNotebook .nb-main,#nbList{overflow:auto;min-width:0;scrollbar-width:thin;overscroll-behavior:contain}
+#nbList{flex:1}
+#nbList .nb-entry{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;border-bottom:1px solid #9cb9bb}
+#nbList button{font-weight:500;border:0;text-align:left;box-shadow:none;border-radius:0;background:transparent;padding:9px 6px;overflow-wrap:anywhere}
+#cmNotebook small{display:block;font-size:11px;font-weight:400;letter-spacing:.02em}
+#nbSpread{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;min-height:100%}
+#cmNotebook .nb-leaf,#nbCompose{background:linear-gradient(to right,var(--rule) 1px,transparent 1px),linear-gradient(var(--rule) 1px,transparent 1px),var(--page);
+  background-size:23px 23px;border-radius:5px;box-shadow:inset 10px 0 16px #5443290a,0 3px #dccdae;
+  padding:clamp(12px,2.2vw,30px);overflow-wrap:anywhere;min-width:0}
+#nbCompose{min-height:100%}
+#cmNotebook .nb-leaf .nb-row:first-child{padding-bottom:16px;border-bottom:2px solid currentColor}
+#cmNotebook .nb-leaf b{font:bold 19px var(--book-font);flex:1}
+#cmNotebook .nb-leaf h3{margin:17px 0 5px;font:bold 21px var(--book-font)}
+#cmNotebook .nb-leaf p{white-space:pre-wrap;line-height:1.8;margin:15px 0}
+#cmNotebook .nb-leaf canvas{display:block;width:auto;max-width:100%;max-height:395px;margin:20px auto 10px;border:1px solid var(--rule);touch-action:none;cursor:crosshair}
+#cmNotebook .nb-leaf dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:2px 20px;margin:15px 0}
+#cmNotebook .nb-leaf dl div{display:flex;justify-content:space-between;padding:6px 0;gap:8px;border-bottom:1px solid #aac1be}
+#cmNotebook .nb-leaf dd{font:600 14px Consolas,monospace;margin:0}
+#cmNotebook textarea{display:block;width:100%;resize:vertical;margin:7px 0 13px;line-height:1.7}
+#cmNotebook .nb-leaf textarea{background:transparent;color:#15569b;font:18px/1.65 KaiTi,"STKaiti",serif}
+#cmNotebook .nb-leaf [data-op=delete]{margin-left:auto;color:#9d3f2f}
+#nbCompose .nb-row{margin-bottom:14px}
+#nbCompose .nb-row label,#nbQuestion{flex:1}
+#nbCompose .nb-row label input{width:100%}
+#nbCompose #nbSections section{padding:0;margin:10px 0}
+#nbCompose #nbSections label{font:bold 17px var(--book-font)}
+#nbReferences{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 20px}
+#nbProbe{display:block;margin:4px auto 10px}
+#nbWindow,#nbSweep,#nbBoard{margin:4px}
+.cm-layout .cm-context-tools{flex-wrap:wrap}
+.cm-layout .cm-command-status .ca-launch{margin-left:auto}
+.ca-panel .nb-choice{border-top:1px solid #96bdc9;padding:7px 0}
+.ca-panel .nb-choice strong{color:#15546b}
+.ca-panel .nb-choice button{margin:4px 4px 0 0}
+.ca-panel .nb-choice small{display:block;color:#41657c}
+.ca-panel .nb-answer{white-space:pre-wrap}
+#caEvidence .ca-steps>button[hidden]{display:none}
+body[data-theme=dark] #cmNotebook{--ink:#e5f4ea;--page:#163c4a;--rule:#80bdca19}
+body[data-theme=dark] #cmNotebook aside{background:#133341}
+body[data-theme=dark] #cmNotebook #nbList button{color:#e3f8ff}
+body[data-theme=dark] #cmNotebook .nb-leaf textarea{color:#9ee2ff}
+@media(max-width:1000px){
+ #cmNotebook .nb-body{grid-template-columns:188px minmax(0,1fr)}
+ .cm-layout .cm-commandbar .ca-launch{gap:4px}
+ .cm-layout .cm-editor .cm-context-tools button{padding:4px}
+}
+@media(max-width:780px){
+ #cmNotebook{width:100vw;height:100dvh;border-radius:0;padding:6px;gap:5px}
+ #cmNotebook .nb-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:5px}
+ #cmNotebook aside{display:grid;grid-template-columns:1fr 1fr auto;padding:5px;gap:3px;align-items:center}
+ #cmNotebook aside #nbFilter{grid-column:1/3}
+ #cmNotebook aside #nbBlank{grid-row:1;grid-column:3}
+ #nbList{grid-column:1/-1;display:flex;max-height:74px;overflow:auto}
+ #nbList .nb-entry{width:180px;min-width:180px;border:0;border-right:1px solid #99b9bc}
+ #cmNotebook header strong{font-size:15px}
+ #cmNotebook header nav{order:3;width:100%;gap:3px}
+ #cmNotebook header nav button{flex:1;padding:4px 2px}
+ #cmNotebook .nb-row{gap:4px}
+ #cmNotebook header,#cmNotebook footer{gap:4px}
+ #cmNotebook button,#cmNotebook label{font-size:12px}
+ #nbSpread{grid-auto-flow:row}
+ .cm-layout .cm-analysis-dock>header{flex-wrap:wrap}
+}
+@media(max-width:560px){
+ .cm-layout .cm-editor .cm-panel-heading h3{font-size:0!important}
+ .cm-layout .cm-editor .cm-panel-heading .cm-context-tools{flex:1;justify-content:space-around}
+ .cm-layout .cm-editor .cm-panel-heading .cm-context-tools button{flex:1}
+ .cm-layout .cm-command-status .ca-launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+#communicationsPanel #cmNotebook header nav button[aria-pressed=true]{background:#ffefc1;color:#153b49}
+#communicationsPanel #cmNotebook header nav button[aria-pressed=false]{color:#fff;background:#154d61}
+#caCauseRows summary{cursor:pointer;line-height:1.75}
+#caCauseRows .ca-card{margin:8px 0}
+#caPanel #caMessages .ca-answer{white-space:pre-wrap}

@@ -5,6 +5,7 @@ from scipy import signal
 
 from src.communications import constellation, demodulate, numeric
 from src.communication_sweep import interval
+from src.communication_measurements import analyze
 
 SCHEMES = ('bpsk', 'qpsk', 'psk8', 'qam16', 'qam64')
 MAX_WINDOW = 8192
@@ -26,6 +27,18 @@ def _generator(options, start, size):
         points = np.array([0.,1.]) if kind=='bits' else constellation(kind)[1]
         symbols = rng.choice(points, math.ceil(n/sps))
         x = np.repeat(symbols, sps)[start:n]
+    elif kind=='uart':
+        message = options.get('text','Diting')
+        if not isinstance(message,str) or not 1<=len(message)<=100:
+            raise ValueError('请输入 1 到 100 个串口字符。')
+        frames = []
+        for value in message.encode():
+            word = [(value>>i)&1 for i in range(8)]
+            parity = options.get('parity','none')
+            if parity!='none':
+                word.append((sum(word)+int(parity=='odd'))%2)
+            frames.extend([0,*word,1])
+        x = np.take([1,1,*frames,1],np.arange(start,n)//sps,mode='wrap').astype(float)
     elif kind=='noise':
         x = rng.standard_normal(n)[start:]
     else:
@@ -44,7 +57,8 @@ def _generator(options, start, size):
     x = x*level
     if kind=='bits':
         return x, x, fs
-    z = x*np.exp(1j*phase) if kind in SCHEMES else x
+    offset = numeric(options.get('offset_hz',0),'载波频偏',-fs/2,fs/2)
+    z = x*np.exp(1j*(phase+2*np.pi*offset*t)) if kind in SCHEMES else x
     if snr<120:
         # Use the nominal RMS so noise is identical across overlapping windows.
         rms = level*{'sine':math.sqrt(.5),'chirp':math.sqrt(.5),'dual':.5}.get(kind,1)
@@ -312,15 +326,30 @@ def measure(payload,state=None,jobs=None,session=None):
     a,b = values[0],values[1] if len(values)>1 else None
     trigger = payload.get('trigger','free')
     level = numeric(payload.get('level',0),'触发电平',-1e30,1e30)
-    if trigger not in ('free','rising','falling'):
+    if trigger not in ('free','rising','falling','clip','residual','decision','loss'):
         raise ValueError('请选择触发方式。')
     event = 0
-    if trigger!='free':
+    if trigger in ('rising','falling'):
         candidates = np.flatnonzero((a.real[:-1]<level)&(a.real[1:]>=level) if trigger=='rising'
                                     else (a.real[:-1]>level)&(a.real[1:]<=level))
         event = int(candidates[0])+1 if len(candidates) else None
     scatter,errors = _decisions(a[phase::sps],b[phase::sps] if b is not None else None,scheme,frame_size)
-    return dict(sample_rate=fs,count=n,offset=start,trigger=event,
+    views = analyze(values,fs or 1,payload.get('analysis',{}),sps,scheme)
+    if trigger in ('clip','residual'):
+        if trigger=='residual' and b is None:
+            raise ValueError('请将对照序列接入 B 路。')
+        where = np.flatnonzero(abs(a if trigger=='clip' else a-b)>abs(level))
+        event = int(where[0]) if len(where) else None
+    if trigger=='decision':
+        if not errors:
+            raise ValueError('请接入对应判决的 B 路参考。')
+        width = 1 if scheme=='bits' else constellation(scheme)[0].shape[1]
+        event = phase+errors['wrong_bits'][0]//width*sps if errors['bit_errors'] else None
+    if trigger=='loss':
+        if not views['sync']:
+            raise ValueError('请接入不少于 16 点的同步参考。')
+        event = next(iter(views['sync']['losses']),None)
+    return dict(**views,sample_rate=fs,count=n,offset=start,trigger=event,
                 channels=[dict(label=label,sample_rate=rate,i=x.real.tolist(),q=x.imag.tolist(),
                                rms=float(np.sqrt(np.mean(abs(x)**2))),peak=float(max(abs(x))))
                           for x,(_,rate,label) in zip(values,rows)],

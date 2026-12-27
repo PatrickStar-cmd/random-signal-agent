@@ -37,7 +37,9 @@ def check(base_url):
     for asset in ('ocean-whale.webp', 'ocean-waves.svg', 'ocean.css', 'ocean.js', 'app.js', 'diagnostics.js',
                   'communications.css', 'communications.js', 'communication-experience.js',
                   'communication-assistant.css', 'communication-assistant.js', 'communication-study.js',
-                  'communication-instruments.css', 'communication-instruments.js',
+                  'communication-instruments.css', 'communication-instruments.js', 'communication-measurements.js',
+                  'communication-trace.js', 'communication-trace.css', 'communication-adaptive.js', 'communication-adaptive.css',
+                  'communication-notebook.js', 'communication-notebook.css',
                   'model-settings.css', 'model-settings.js', 'report.js'):
         delivered = request('/' + asset)
         assert delivered == (ROOT / 'web' / asset).read_bytes(), f'Missing or stale packaged asset: {asset}'
@@ -154,6 +156,24 @@ def check(base_url):
     assert instruments['count']==256 and instruments['correlation']['lag']==0
     assert instruments['errors']['bits']==64 and instruments['errors']['ber']==0
     assert all(instruments[k] for k in ('spectrum','constellation','eye','timefreq'))
+    assert all(instruments[k] for k in ('modulation','channel','sync','logic','filter'))
+    noise=lab('instruments',channels=[{'source':'generator'}],generator={'kind':'noise','snr':120})
+    assert noise['noise']['best']=='gaussian'
+    trace=lab('bit-trace',document=draft['document'],bit=5)
+    assert trace['bit']==5 and len(trace['stages'])==len(blocks) and trace['symbol']
+    causes=lab('link-causes',document=draft['document'])
+    assert any(r['kind']=='factor' for r in causes['rows'])
+    assert all(r['input_hash']==causes['input_hash'] for r in causes['rows'])
+    pair=lab('lab-analysis',mode='paired',a=draft['document'],b=draft['document'],trials=3,seed=42)
+    assert pair['matched']==3 and pair['summaries']['delta']['ci']==[0,0]
+    note=lab('lab-notes',op='add',item={'kind':'trace','title':'逐位追踪部署验收','document':draft['document'],
+        'details':{'bit':trace['bit']},'metrics':causes['metrics']})
+    lab('lab-notes',op='edit',id=note['id'],note='核对第 5 位',bookmark=True)
+    chapter=lab('lab-notes',op='draft',ids=[note['id']])
+    assert chapter['answer'] and chapter['sections']
+    report=request('/api/communications/lab-report',{'session_id':session,'format':'html','ids':[note['id']],
+                   'title':'通信实验部署验收','sections':chapter['sections']}).decode()
+    assert '通信实验部署验收' in report and '核对第 5 位' in report and chapter['sections'][0]['title'] in report
     study=lab('study-plan',document=draft['document'],text='比较 BPSK、QPSK 和 16QAM 在不同信噪比下的性能。',
               settings={'trials':1,'db_values':[0,6]})
     assert study['settings']['mode']=='compare' and study['estimated_runs']==6
@@ -258,8 +278,9 @@ def check(base_url):
     assert request(f'/api/experiments/export?session_id={diagnostic_session}&format=zip').startswith(b'PK')
     return {'status': 'passed', 'session_id':session, 'saved_experiment':saved['id'], 'csv_sha256':hashlib.sha256(data).hexdigest(),
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
-            'study_id':restored['id'],
+            'study_id':restored['id'],'lab_note_id':note['id'],
             'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab',
+                       'measurement_views', 'bit_trace', 'link_causes', 'lab_analysis', 'lab_notes', 'lab_report',
                        'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study', 'diagnostic_costs', 'study_history', 'study_import',
                        'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
 
@@ -296,6 +317,14 @@ def check_persistence(base_url, previous):
         study=json.load(response)
         assert study['imported'] and study['result']['complete'] and len(study['result']['samples'])==6
     previous['checks'].append('study_restart_persistence')
+    req=urllib.request.Request(base_url+'/api/communications/lab-notes',
+        data=json.dumps({'session_id':session,'op':'get','id':previous['lab_note_id']}).encode(),
+        headers={'Content-Type':'application/json'})
+    with urllib.request.urlopen(req,timeout=15) as response:
+        item=json.load(response)
+        assert item['bookmark'] and item['note']=='核对第 5 位' and item['details']['bit']==5
+        assert item['document']['program']['blocks'][2]['kind']=='mod_qpsk'
+    previous['checks'].append('lab_notes_restart_persistence')
     return previous
 
 
