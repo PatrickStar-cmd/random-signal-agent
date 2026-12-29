@@ -404,7 +404,7 @@ window.createCommunicationTraining = function(core, lab) {
   }
   function review(){
     const r=active.review;
-    el('Review').innerHTML=`<div class="tr-row tr-review-tools"><b>${esc(active.task.title)}</b>${button('Report','下载实训报告','tr-go')}
+    el('Review').innerHTML=`<div class="tr-row tr-review-tools"><b>${esc(active.task.title)}</b>${button('Report','下载实训报告','tr-go')}${button('Collect','收录知识库')}
       ${button('goDesk','回到画布')}${active.token?button('Again','变式重练'):''}</div><div class="tr-spread">${spread(r,true)}</div>`;
   }
   async function archive(){
@@ -526,6 +526,12 @@ window.createCommunicationTraining = function(core, lab) {
       case 'use':return change(clone(plans[n].blocks),'载入'+plans[n].name);
       case 'remove':plans.splice(n,1);plans.forEach((p,i)=>p.name='方案 '+(i+1));page('Plans');break;
       case 'Reveal':case 'Submit':return submit(key==='Reveal');
+      case 'Collect':{
+        const {feedback,repaired,baseline,reference,score,passed}=active.review;
+        await window.ditingLibrary.collect({kind:'training',title:active.task.title,source:'实训复盘',
+          summary:feedback,metrics:{...repaired,score},details:{repaired,baseline,reference,score,passed}});
+        box.close();return;
+      }
       case 'Report':return report(active.review);
       case 'Again':return repeat(active);
       case 'Export':return exportAnswer();

@@ -532,7 +532,7 @@
     buttons();
     try{
       const response=await fetch('/api/communications/catalog');if(!response.ok)throw Error('积木箱加载失败，请刷新重试。');catalog=await response.json();definitions=Object.fromEntries(catalog.blocks.map(b=>[b.kind,b]));program=empty();
-      studio=window.createCommunicationExperience?.({root,byId,esc,api,clone,uid,
+      studio=window.createCommunicationExperience?.({root,byId,esc,api,clone,uid,add,
         get:()=>({program,compiled,result,catalog,definitions,selectedId,busy,sweeps}),
         mutate:(fn,message)=>change(fn,message),
         mutateLayout:changeLayout,

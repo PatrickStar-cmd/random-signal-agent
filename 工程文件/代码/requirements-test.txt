@@ -1,2 +1,1 @@
 -r requirements-repro.txt
-pypdf==6.12.2

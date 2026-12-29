@@ -15,9 +15,9 @@ window.createCommunicationAssistant=function(core,ctx) {
     </header>
     <div class="ca-nav" role="group" aria-label="助手工作页">
       <button data-page="Chat">💬 搭建</button><button data-page="Diagnose">🔍 诊断</button>
-      <button data-page="Study">🧪 实验</button><button data-page="Optimize">🎯 优化</button>
+      <button data-page="Study">🧪 实验</button><button data-page="Optimize">🎯 优化</button><button id="caKnowledge">🐳 研究</button>
     </div>
-    <div class="ca-context"><span id="caContext"></span><button id="caScope">📟 仪器</button></div>
+    <div class="ca-context"><span id="caContext"></span><button id="caTheory">📚 原理</button><button id="caScope">📟 仪器</button></div>
     <div class="ca-scroll" id="caScroll">
       <section id="caChat">
         <div class="ca-hero" id="caHero">
@@ -89,6 +89,11 @@ window.createCommunicationAssistant=function(core,ctx) {
     else launch.focus({preventScroll:true});
   }
   launch.onclick=()=>open(panel.hidden);
+  el('Theory').onclick=()=>{
+    const block=get().program.blocks.find(b=>b.id===get().selectedId);
+    open(false);window.ditingLibrary.block(block?.kind);
+  };
+  el('Knowledge').onclick=()=>{open(false);window.ditingLibrary.ask(el('Text').value)};
   el('Close').onclick=()=>open(false);
   panel.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();if(panel.classList.contains('ca-full'))el('Full').click();else open(false);}

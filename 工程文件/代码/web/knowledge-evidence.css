@@ -1,0 +1,58 @@
+.ke-desk {
+  --ke-paper:#fffdf5;--ke-ink:#183e53;--ke-line:#96b6bc80;--ke-lagoon:#11736e;--ke-sub:#4a6978;--ke-light:#f5fcfaa6;
+  container-type:inline-size;overflow:auto;min-height:0;color:var(--ke-ink);font-size:14px;line-height:1.65;
+  background:repeating-linear-gradient(45deg,transparent 0 4px,#ffffff08 4px 5px),var(--kl-wall);padding:12px
+}
+body[data-theme=dark] .ke-desk {
+  --ke-paper:#112f41;--ke-ink:#e4f7fa;--ke-line:#628a9b77;--ke-lagoon:#87dfd2;--ke-sub:#b0d0db;--ke-light:#154056;color-scheme:dark
+}
+.ke-desk [hidden]{display:none!important}
+.ke-desk .ke-strip,.ke-desk .ke-tabs{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.ke-desk>.ke-strip{color:white;padding:0 0 10px}
+.ke-desk :is(button,select,input,textarea){font:inherit;box-sizing:border-box;border:1px solid var(--ke-line);
+  border-radius:5px;color:var(--ke-ink);background:var(--ke-paper);max-width:100%;padding:5px 9px;line-height:1.4}
+.ke-desk button{font-weight:600;cursor:pointer}
+.ke-desk button:hover{border-color:var(--ke-lagoon);background:var(--ke-paper)}
+.ke-desk button:is([aria-pressed=true],.ke-primary){background:#146f6b;color:#fff;border-color:#125e5d}
+.ke-desk .ke-picker{background:var(--ke-paper);border-radius:6px;padding:14px;margin:0 0 12px}
+#keState{font-size:13px;overflow-wrap:anywhere}
+#keItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));max-height:280px;overflow:auto;margin-top:10px}
+#keItems label{padding:8px;display:flex;align-items:center;cursor:pointer;border-bottom:1px solid var(--ke-line);gap:8px;overflow-wrap:anywhere}
+#keItems input{accent-color:var(--ke-lagoon);width:17px;height:17px;flex:none}
+.ke-desk .ke-book{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);border-radius:7px;overflow:hidden;background:var(--ke-paper)}
+.ke-desk .ke-sheet{min-width:0;box-sizing:border-box;padding:18px clamp(12px,2vw,30px);overflow-wrap:anywhere;
+  background:repeating-linear-gradient(transparent 0 29px,color-mix(in srgb,var(--ke-line) 40%,transparent) 29px 30px)}
+.ke-desk .ke-sheet+.ke-sheet{border-left:1px solid var(--ke-line);box-shadow:inset 10px 0 20px -16px #15374780}
+.ke-desk :is(h3,h4){line-height:1.6;color:var(--ke-ink);font-family:STZhongsong,"Songti SC",serif}
+.ke-desk h3{margin:0 0 14px;border-bottom:2px solid var(--ke-ink);font-size:20px}
+.ke-desk h4{margin:18px 0 8px;font-size:17px;color:var(--ke-lagoon)}
+.ke-desk :is(small,figcaption){display:block;color:var(--ke-sub);font-size:13px;line-height:1.6}
+.ke-desk .ke-tabs button{font-size:13px;padding:5px 7px}
+#keChart{margin:12px 0}
+#keChart img{display:block;width:100%;height:auto;border:1px solid var(--ke-line);box-sizing:border-box;cursor:zoom-in}
+#keChart figcaption{margin-top:4px}
+#keChart a{color:var(--ke-lagoon);margin-left:8px;white-space:nowrap}
+#keZoom{padding:12px;border:1px solid var(--ke-line);border-radius:8px;background:var(--ke-paper)}
+#keZoom::backdrop{background:#0b2838c4}
+#keZoom form{text-align:right;margin-bottom:6px}
+#keZoom div{max-width:88vw;max-height:78vh;overflow:auto}
+#keZoom img{display:block;max-width:none;width:1040px}
+.ke-desk .ke-table{overflow:auto;max-height:300px;font-variant-numeric:tabular-nums}
+.ke-desk table{border-collapse:collapse;width:100%;font-size:13px;background:var(--ke-light);text-align:left}
+.ke-desk :is(td,th){padding:5px 7px;white-space:nowrap;border-bottom:1px solid var(--ke-line)}
+.ke-desk th{background:var(--ke-paper);position:sticky;top:0}
+.ke-desk td:first-child{white-space:normal;min-width:148px;max-width:350px}
+.ke-desk .ke-cite{padding:2px 0;border:0;text-align:left;color:var(--ke-lagoon);background:none;white-space:normal;overflow-wrap:anywhere}
+.ke-desk .ke-cite:hover{text-decoration:underline}
+#keRefs{overflow:auto;max-height:240px}
+#keRefs>div{border-left:3px solid var(--ke-line);padding-left:9px;margin-bottom:9px}
+#keChecks,#keConflicts{white-space:pre-wrap;max-height:180px;overflow:auto}
+.ke-desk aside label{display:grid;gap:3px;margin-block:8px}
+.ke-desk textarea{resize:vertical}
+.ke-desk details,.ke-desk aside .ke-strip{margin:10px 0}
+.ke-desk summary{cursor:pointer;color:var(--ke-lagoon)}
+@container (max-width:890px){
+ .ke-desk .ke-book{grid-template-columns:minmax(0,1fr)}
+ .ke-desk .ke-sheet+.ke-sheet{border-left:0;border-top:2px solid var(--ke-line)}
+ .ke-desk .ke-tabs button{font-size:12px}
+}

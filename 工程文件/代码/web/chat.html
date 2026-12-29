@@ -37,6 +37,10 @@
   <link rel="stylesheet" href="communication-research.css">
   <link rel="stylesheet" href="communication-training.css">
   <link rel="stylesheet" href="communication-training-teacher.css">
+  <link rel="stylesheet" href="knowledge.css">
+  <link rel="stylesheet" href="knowledge-atlas.css">
+  <link rel="stylesheet" href="knowledge-studies.css">
+  <link rel="stylesheet" href="knowledge-evidence.css">
 </head>
 <body>
   <a class="skip-link" href="#layoutRoot">跳到工作区</a>
@@ -52,6 +56,7 @@
     <a href="#diagnosticPanel" data-view-link="diagnostics"><span class="nav-emoji" aria-hidden="true">🔎</span><span>诊断实验室</span></a>
     <a href="#communicationsPanel" data-view-link="communications"><span class="nav-emoji" aria-hidden="true">📡</span><span>通信实验室</span></a>
     <button type="button" class="ci-nav" id="cmInstrumentNav" aria-haspopup="dialog"><span class="nav-emoji" aria-hidden="true">📟</span><span>虚拟仪器</span></button>
+    <a href="#knowledgePanel" data-view-link="knowledge"><span class="nav-emoji" aria-hidden="true">📚</span><span>知识库</span></a>
     <a href="#modelPanel" data-view-link="settings"><span class="nav-emoji" aria-hidden="true">⚙️</span><span>模型与设置</span></a>
   </nav>
 <section data-view="workspace" aria-label="信号工作区">
@@ -516,6 +521,7 @@
   </fieldset></form>
   <dialog id="cmReplaceDialog" class="cm-replace-dialog" aria-labelledby="cmReplaceTitle" aria-describedby="cmReplaceMessage"><form method="dialog"><h3 id="cmReplaceTitle">更新通信链路</h3><p id="cmReplaceMessage"></p><div><button value="cancel" autofocus>取消</button><button value="replace">确认替换</button></div></form></dialog>
 </section>
+<section data-view="knowledge" id="knowledgePanel" class="tool-view" aria-label="实验知识库" hidden></section>
 <section data-view="settings" class="tool-view" aria-label="模型与设置"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / SETTINGS</span><h2>模型与设置</h2><p>管理本地工具和对话模型。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
   <section class="studio studio-grid" aria-label="数据和任务管理">
     <details id="modelPanel" class="model-panel" open><summary>模型 API 配置 <span id="modelBadge">本地工具链</span></summary>
@@ -592,6 +598,10 @@
   <script src="communication-capture.js"></script>
   <script src="communication-research.js"></script>
   <script src="communication-training-teacher.js"></script>
+  <script src="knowledge.js"></script>
+  <script src="knowledge-atlas.js"></script>
+  <script src="knowledge-studies.js"></script>
+  <script src="knowledge-evidence.js"></script>
   <script src="communication-training.js"></script>
   <script src="communication-experience.js"></script>
   <script src="communications.js"></script>

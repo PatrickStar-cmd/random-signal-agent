@@ -80,7 +80,7 @@ class BodyLimit:
                 raise ValueError()
         except ValueError:
             return await JSONResponse({"error": "Invalid Content-Length"}, 400)(scope, receive, send)
-        limit = LIMITS["experiment_package_bytes"] if scope["path"] == "/api/experiments/import" else MAX_BODY
+        limit = LIMITS["experiment_package_bytes"] if scope["path"] in ("/api/experiments/import","/api/knowledge/import") else MAX_BODY
         if length > limit:
             return await JSONResponse({"error": f"Request exceeds {limit} byte limit"}, 413)(scope, receive, send)
         chunks, size = [], 0
@@ -127,6 +127,8 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
     communication_projects=communication_studio.ProjectStore(store.root)
     communication_jobs=CommunicationJobs(store.root,communication_slots)
     app.state.communication_jobs=communication_jobs
+    from src.knowledge import Library
+    library=Library(store,communication_projects,communication_notebook,communication_jobs)
 
     @app.exception_handler(ValueError)
     async def bad_request(request, exc):
@@ -174,6 +176,35 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
     def communication_catalog():
         from src import communication_learning
         return {**communications.catalog(), 'learning': communication_learning.catalog()}
+
+    @app.post('/api/knowledge/{operation}')
+    async def knowledge(operation: str, request: Request):
+        if operation in ('import','material'):
+            async with request.form(max_files=1,max_fields=4,max_part_size=MAX_BODY) as form:
+                session=session_key(form.get('session_id'))
+                file=form.get('file')
+                if not getattr(file,'filename',None):
+                    raise ValueError('请选择导入文件。')
+                data=await file.read()
+                if operation=='import':
+                    return await run_in_threadpool(library.import_bundle,session,data)
+                payload=dict(data=data,file=file.filename,project=form.get('project',''),ocr=form.get('ocr')=='1')
+        else:
+            payload=await body(request)
+            session=session_key(payload.get('session_id'))
+        client=None
+        if operation in ('ask','digest') and payload.get('model') is True:
+            client=model_settings.client(session)
+            if not client.configured:
+                raise ValueError('请在模型与设置中连接模型，或使用本地研究助手。')
+        try:
+            result=await run_in_threadpool(library.handle,session,operation,payload,client)
+        except LLMClientError as exc:
+            raise ValueError(str(exc)) from exc
+        if operation in ('original','export'):
+            data,mime=result
+            return Response(data,media_type=mime)
+        return result
 
     @app.post('/api/communications/{action}')
     async def communication_action(action: str, request: Request):

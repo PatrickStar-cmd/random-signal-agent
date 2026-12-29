@@ -92,6 +92,10 @@ def main():
         assert (code / 'docs/communications-v062.md').is_file()
         assert (code / 'docs/communications-v063.md').is_file()
         assert (code / 'docs/communications-v064.md').is_file()
+        assert (code / 'docs/knowledge-v065.md').is_file()
+        for name in ('knowledge','knowledge-atlas','knowledge-evidence','knowledge-studies'):
+            for ext in ('js','css'):
+                assert (code / 'web' / f'{name}.{ext}').is_file()
         for name in ('training','training-teacher'):
             for ext in ('js','css'):
                 assert (code / 'web' / f'communication-{name}.{ext}').is_file()
@@ -170,6 +174,7 @@ def main():
             run([python, 'scripts/test_pdf_report.py'])
             run([python, 'scripts/test_report_history.py'])
             run([python, 'scripts/test_communications.py'])
+            run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_knowledge*.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_communication_board*.py'])
             for name in ('copilot', 'link_diagnosis', 'study', 'instruments', 'bit_trace', 'analysis', 'measurements', 'notebook',
                          'research', 'instruments_v063', 'depth', 'capture', 'faults', 'training'):
@@ -224,7 +229,7 @@ def main():
                                     'board_source_export','board_host_reference','board_device_protocol',
                                     'communication_copilot','link_diagnosis','study_plan','workbench_study','virtual_instruments',
                                     'measurement_views','bit_trace','link_causes','lab_analysis','lab_notes','lab_report',
-                                    'research','instruments_v063','depth','capture','faults','training']
+                                    'research','instruments_v063','depth','capture','faults','training','knowledge']
             finally:
                 if process is not None and process.poll() is None:
                     if os.name == 'nt':

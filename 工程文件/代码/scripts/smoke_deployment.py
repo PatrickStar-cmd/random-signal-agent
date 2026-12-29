@@ -290,10 +290,19 @@ def check(base_url):
     assert 'evaluation' in revealed['state']['diagnostic_lab']
     assert request(f'/api/diagnostics/view?session_id={diagnostic_session}&format=html').startswith(b'<!doctype html>')
     assert request(f'/api/experiments/export?session_id={diagnostic_session}&format=zip').startswith(b'PK')
+    def library(action, **data):
+        return json.loads(request('/api/knowledge/'+action, dict(session_id=session, **data)))
+    atlas=library('catalog')
+    assert len(atlas['atlas']['nodes'])>=120 and len(atlas['atlas']['blocks'])==253 and len(atlas['topics'])==12
+    index=library('sync')
+    assert {'project','experiment','study'}.issubset({i['kind'] for i in index['items']})
+    assert library('ask',query='QPSK')['nodes']
+    record=library('save',record=dict(kind='journal',title='QPSK 调制实验',tags=['通信/调制']))
+    assert record['id'] in {r['id'] for r in library('search',query='QPSK',tag='通信')['items']}
     return {'status': 'passed', 'session_id':session, 'saved_experiment':saved['id'], 'csv_sha256':hashlib.sha256(data).hexdigest(),
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
             'study_id':restored['id'],'lab_note_id':note['id'],
-            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'blind_training',
+            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'blind_training', 'knowledge',
                        'measurement_views', 'bit_trace', 'link_causes', 'lab_analysis', 'lab_notes', 'lab_report',
                        'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study', 'diagnostic_costs', 'study_history', 'study_import',
                        'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}

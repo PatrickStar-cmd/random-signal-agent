@@ -1,6 +1,6 @@
 # 🐳 谛听  开发与运行
 
-[项目首页](../../README.md)　[通信原理实验室](docs/communications-lab.md)　[部署与升级](../../RELEASE.md)　[更新日志](../../CHANGELOG.md)
+[项目首页](../../README.md)　[通信原理实验室](docs/communications-lab.md)　[实验知识库](docs/knowledge-v065.md)　[部署与升级](../../RELEASE.md)　[更新日志](../../CHANGELOG.md)
 
 这里是 Web 应用的运行目录。FastAPI 提供 HTTP 和 SSE 接口，浏览器直接加载 `web/` 中的 HTML、CSS 与 JavaScript。信号计算、通信仿真与实验报告均可在本机完成。
 

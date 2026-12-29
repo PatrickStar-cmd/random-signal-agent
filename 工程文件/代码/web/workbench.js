@@ -127,6 +127,11 @@
     const data = await api('/api/experiments/save', payload({name:$("wbName").value}));
     await refreshList(data.id); status("实验快照已保存");
   });
+  window.openKnowledgeSignal = (id,name) => action(async () => {
+    apply(await api('/api/experiments/open',payload({id})));
+    await refreshList(id);
+    $("wbName").value = name; status("已从知识库恢复实验");
+  });
   $("wbOpen").onclick = () => action(async () => {
     const {id, name} = selectedExperiment();
     apply(await api('/api/experiments/open', payload({id})));

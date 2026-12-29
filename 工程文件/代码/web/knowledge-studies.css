@@ -1,0 +1,65 @@
+.ks-work {
+  --dt-ink:#143f61;--dt-paper:#fffdf3;--dt-muted:#506a7b;--dt-red:#be4729;--dt-line:#a0b9c477;
+  --dt-glass:#f4fbfcbe;--dt-ruling:#568ca91e;--ks-sea:#106b68;
+  --dt-grid:linear-gradient(var(--dt-ruling) 1px,transparent 1px) 0 0/20px 20px,
+    linear-gradient(90deg,var(--dt-ruling) 1px,transparent 1px) 0 0/20px 20px;
+  min-height:0;overflow:auto;container-type:inline-size;font-size:14px;line-height:1.65;
+  background:repeating-linear-gradient(45deg,transparent 0 4px,#ffffff08 4px 5px),#346c7b;padding:12px 12px 20px
+}
+body[data-theme=dark] .ks-work {
+  --dt-paper:#1c3440;--dt-ink:#eff5eb;--dt-muted:#aec9cf;--dt-line:#92bbc654;--dt-glass:#0c233094;
+  --dt-red:#ff9877;--dt-ruling:#a6c2c815;--ks-sea:#81dacb;color-scheme:dark;background-color:#153d4a
+}
+.ks-work [hidden]{display:none!important}
+.ks-work .dt-leaf{padding:20px 32px;overflow-wrap:anywhere}
+.ks-work .dt-heading{margin-bottom:12px;gap:8px;min-height:50px}
+.ks-work fieldset{padding:0;margin:0;border:0;min-width:0;display:grid;gap:8px}
+.ks-work label{display:grid;min-width:0;font-size:13px;font-weight:600;color:var(--dt-muted);gap:2px}
+.ks-work :is(button,input,textarea,select){
+  min-width:0;max-width:100%;font:inherit;line-height:1.55;box-sizing:border-box;border-radius:5px;
+  background:var(--dt-glass);padding:5px 8px;color:var(--dt-ink);border:1px solid var(--dt-line)
+}
+.ks-work :is(input,select,textarea){font-weight:400;width:100%;font-size:14px;resize:vertical}
+.ks-work option{background:var(--dt-paper)}
+.ks-work button{cursor:pointer;font-weight:600}
+.ks-work button:disabled{opacity:.55;cursor:default}
+.ks-work button:hover:enabled{border-color:var(--ks-sea)}
+.ks-work button.ks-primary{background:#146f6b;color:white}
+.ks-work .ks-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:8px}
+.ks-work .ks-actions,.ks-work .ks-legend{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.ks-work .dt-leaf>.ks-actions{margin-top:14px}
+.ks-work .ks-legend span{padding-left:5px;border-left:4px solid}
+.ks-work :is(details,small,#ksProgress,#ksPointResult){color:var(--dt-muted);font-size:13px}
+.ks-work summary{font-weight:600;cursor:pointer;color:var(--dt-ink);padding:6px 0}
+.ks-work details{border-bottom:1px dashed var(--dt-line);padding:3px 0}
+#ksSteps,#ksDesign ol{margin:2px 0;padding-left:22px}
+#ksNotice,#ksPointResult{margin-top:6px;color:var(--ks-sea)}
+#ksTheory p{margin:4px 0}
+#ksTheory b,.ks-work .ks-verified{color:var(--ks-sea)}
+#ksProgress progress{width:100%;height:10px;appearance:auto;accent-color:var(--ks-sea)}
+#ksSummary{padding:6px 0 10px}
+#ksDesign{color:var(--ks-sea);margin:4px 0 12px}
+#ksDesign li{margin:8px 0}
+#ksDesign:empty,#ksChart:empty,#ksSummary:empty{display:none}
+#ksChart{background:var(--dt-grid);padding:10px 6px;font-size:13px}
+#ksChart svg{width:100%;display:block;fill:var(--dt-ink);font-size:14px;max-height:275px}
+#ksRows{margin:10px 0;overflow:auto;max-height:310px;container-type:inline-size}
+#ksRows table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#ksRows :is(th,td){border-bottom:1px solid var(--dt-line);padding:5px 4px;text-align:right;white-space:nowrap;color:inherit}
+#ksRows :is(th,td):first-child{text-align:left}
+#ksRows th{position:sticky;top:0;background:var(--dt-paper);font-weight:600}
+@container (max-width:480px){
+  #ksRows :is(table,thead,tbody){display:block}
+  #ksRows thead{position:sticky;top:0;background:var(--dt-paper)}
+  #ksRows tr{display:grid;grid-template-columns:1.3fr 1.5fr .95fr;align-items:baseline;gap:3px;
+    border-bottom:1px solid var(--dt-line);padding:5px 0}
+  #ksRows :is(td,th){padding:1px 2px;white-space:normal;position:static;border:none;font-size:12px}
+  #ksRows :is(td,th):nth-child(4){text-align:left}
+  #ksRows :is(td,th):nth-child(n+4){color:var(--dt-muted)}
+}
+@container (max-width:850px){
+  .ks-work .dt-book{grid-template-columns:1fr}
+  .ks-work .dt-record::before{display:none}
+  .ks-work .dt-leaf{padding:14px}
+  .ks-work .dt-record{border-top:2px dashed var(--dt-line)}
+}

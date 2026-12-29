@@ -6,7 +6,7 @@ window.createCommunicationNotebook=function(core,ctx){
   const dlg=document.createElement('dialog');
   dlg.id='cmNotebook';dlg.setAttribute('aria-label','实验手册 观测档案');
   dlg.innerHTML=`<header><strong>📖 实验手册</strong>
-    <nav><button id="nbPages">观测档案</button><button id="nbCompare">双页对照</button><button id="nbWrite">分析与成稿</button></nav>
+    <nav><button id="nbPages">观测档案</button><button id="nbCompare">双页对照</button><button id="nbWrite">分析与成稿</button><button id="nbKnowledge">📚 知识库</button></nav>
     <button id="nbClose" aria-label="关闭实验手册">关闭</button></header>
     <div class="nb-body"><aside><input id="nbFilter" type="search" placeholder="查找工程或记录" aria-label="查找实验记录">
     <label><input id="nbStarred" type="checkbox"> 只看书签</label><label><input id="nbAuto" type="checkbox"> 自动记录运行</label>
@@ -328,6 +328,7 @@ window.createCommunicationNotebook=function(core,ctx){
   $('Filter').oninput=$('Starred').onchange=list;
   $('Pages').onclick=()=>page('pages').catch(onError);
   $('Compare').onclick=()=>page('compare').catch(onError);
+  $('Knowledge').onclick=()=>{dlg.close();window.ditingLibrary.open(active?'note_'+active:'')};
   $('Write').onclick=()=>page('write').catch(onError);
   $('Close').onclick=()=>dlg.close();
   $('Draft').onclick=()=>compose(true).catch(onError);
@@ -347,7 +348,7 @@ window.createCommunicationNotebook=function(core,ctx){
       setTimeout(()=>URL.revokeObjectURL(url),30000);state('已导出 '+format.toUpperCase()+'  '+ids.length+' 份记录');
     }catch(err){onError(err)}
   };
-  window.communicationNotebook={add,open,ask,snapshot,async write(question=''){
+  window.communicationNotebook={add,open,ask,snapshot,restore,async write(question=''){
     await open();$('Question').value=question;chapterKey='';await page('write');
     if(question&&$('Question').value!==question){
       const reply=await api('draft',{ids:ordered(),question});

@@ -1,5 +1,19 @@
 # 代码执行与日志阅读
 
+## v0.6.5 实验知识库与智能研究助手
+
+按[启动说明](../README.md#快速运行)安装固定依赖。打开「知识库」使用[研究手册](knowledge-v065.md)，或在代码目录执行以下检查。
+
+```sh
+python -m unittest discover -s scripts -p "test_knowledge*.py"
+node scripts/verify_communications_ui.js
+python scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
+```
+
+第三条命令使用已启动服务的地址。调试时可在浏览器进入 `/#knowledgePanel`，通过 `POST /api/knowledge/catalog` 查询节点和专题，`sync` 刷新档案，`search` 与 `ask` 使用 query、session_id 和可选 ids。资料上传与成果导入使用 multipart 的 file 字段，其他请求使用 JSON。部署验收结果在 `logs/deployment/latest.log`，完整测试过程见 `logs/release/latest.log`。
+
+`config/knowledge-atlas.json` 定义节点编号、领域、别名、原理、公式、示例、关联积木和相邻节点。课题及索引分会话存放在数据目录的 knowledge 子目录。可选的扫描页识别与本地语义检索设置见[资料阅读](knowledge-v065.md#知识图谱与资料)。
+
 ## v0.6.4 通信故障盲测与教学实训
 
 从代码目录启动服务并按[实训手册](communications-v064.md)演练课堂流程。

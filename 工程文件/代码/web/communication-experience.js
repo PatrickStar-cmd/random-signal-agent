@@ -65,6 +65,7 @@ window.createCommunicationExperience = function (core) {
   window.createCommunicationCapture?.(core,lab);
   window.createCommunicationResearch?.(core,lab);
   window.createCommunicationTraining?.(core,lab);
+  window.createKnowledge?.(core,lab);
   const savedFormIds=/^cm(?:Scan|Protocol|Packet|Retries|Feedback|HARQBudget|AMC|Breakpoint(?:Metric|Operator|Value)|ContinuousFrames|Sweep(?:Start|Stop|Step|Frames|Errors|Values|Name))/;
   function rememberForm(event){const e=event.target;if(e.id&&savedFormIds.test(e.id)&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName)&&e.type!=='file'){(meta.formValues||(meta.formValues={}))[e.id]=e.value;persist();}}
   root.addEventListener('input',rememberForm,true);root.addEventListener('change',rememberForm,true);
@@ -385,6 +386,14 @@ window.createCommunicationExperience = function (core) {
   byId('cmReport').onclick=()=>report.open();
   const hint=document.createElement('p');hint.id='cmConnectionHint';hint.className='cm-connection-hint';byId('cmInspector').after(hint);
   window.addEventListener('resize',drawScopes);document.addEventListener('visibilitychange',()=>{if(!document.hidden)drawScopes()});
-  async function ready(){receipt=meta.sweepReceipt||null;renderComparisons();try{await refreshProjects()}catch(e){message(e.message)}if(meta.workbenchResult){try{await workbench.restoreSaved();}catch{message('工程已恢复，点击 Build 开始新的运行。');}}else if(meta.result){try{const b=await api('build',{program:get().program});if(meta.result.token===b.token)core.restoreResult(b,meta.result);else meta.result=null;}catch{}}const saved=meta.scope||{};for(const [key,id] of [['a','cmProbeA'],['b','cmProbeB'],['plot','cmProbePlot'],['offset','cmProbeOffset'],['cursor','cmScopeCursor']])if(saved[key]!==undefined)byId(id).value=saved[key];if(saved.align!==undefined)byId('cmScopeAlign').checked=saved.align;if(saved.scale!==undefined)byId('cmScopeScale').checked=saved.scale;if(saved.difference!==undefined)byId('cmScopeDifference').checked=saved.difference;buttons(get().busy);if(observations.length)loadWindows()}
+  async function ready(){receipt=meta.sweepReceipt||null;renderComparisons();try{await refreshProjects()}catch(e){message(e.message)}if(meta.workbenchResult){try{await workbench.restoreSaved();}catch{message('工程已恢复，点击 Build 开始新的运行。');}}else if(meta.result){try{const b=await api('build',{program:get().program});if(meta.result.token===b.token)core.restoreResult(b,meta.result);else meta.result=null;}catch{}}const saved=meta.scope||{};for(const [key,id] of [['a','cmProbeA'],['b','cmProbeB'],['plot','cmProbePlot'],['offset','cmProbeOffset'],['cursor','cmScopeCursor']])if(saved[key]!==undefined)byId(id).value=saved[key];if(saved.align!==undefined)byId('cmScopeAlign').checked=saved.align;if(saved.scale!==undefined)byId('cmScopeScale').checked=saved.scale;if(saved.difference!==undefined)byId('cmScopeDifference').checked=saved.difference;buttons(get().busy);if(observations.length){
+      if(Number(saved.offset)>0)await loadWindows();
+      else{
+        windowA=observations[Number(byId('cmProbeA').value)];
+        windowB=observations[Number(byId('cmProbeB').value)];
+        drawScopes();
+      }
+    }
+  }
   return {meta:()=>meta,workbench,graphEditor,delivery,matches,decoratePalette,render,selection,insertionIndex,used,parameterChanged,persist,invalidate,editSnapshot,restoreEdit,loadState,restoreDraft,replaceProgram,ready,buttons,runJob,onResult,markError,sweepSettings,importDocument,prepare:async()=>{const resolved=await learning.prepare();if(meta.tools?.length)await request('workbench-build',{document:{...documentValue(),program:resolved||get().program}});return resolved;}};
 };

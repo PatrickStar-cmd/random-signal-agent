@@ -1,0 +1,102 @@
+.ca-panel .ca-context span{min-width:0;overflow-wrap:anywhere}
+.ca-panel .ca-context button{white-space:nowrap}
+.ca-panel .ca-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+#knowledgePanel{--kl-ink:var(--o-ink);--kl-sea:#096c6e;--kl-paper:var(--o-paper);--kl-rule:#6394ae2b;--kl-tint:#4bbdb91a;--kl-wall:#356978;--kl-gap:12px;max-width:1490px;width:calc(100% - 24px);--kl-height:clamp(590px,calc(100dvh - 310px),1080px);color:var(--kl-ink);font-size:14px;line-height:1.55;min-width:0;padding-block:12px}
+body[data-theme=dark] #knowledgePanel{--kl-ink:#e1f6fb;--kl-paper:#153344;--kl-sea:#76ddd0;--kl-wall:#0a2530;--kl-rule:#88ced424}
+#knowledgePanel [hidden]{display:none!important}
+#knowledgePanel :where(.kl-head,.kl-tabs,.kl-bar,#klArchive,#klAsk,#klEditor) :is(button,select,input,textarea){
+  font:inherit;box-sizing:border-box;border:1px solid var(--o-line);border-radius:5px;color:inherit;padding:6px 10px;min-width:0;max-width:100%;height:auto;min-height:0;box-shadow:none;background:var(--o-surface);overflow-wrap:anywhere}
+#knowledgePanel :where(.kl-head,.kl-tabs,.kl-bar,#klArchive,#klAsk,#klEditor) button{cursor:pointer;line-height:1.35;font-weight:550;white-space:normal}
+#knowledgePanel :where(.kl-head,.kl-tabs,.kl-bar,#klArchive,#klAsk,#klEditor) :is(input[type=checkbox]){width:16px;height:16px;accent-color:var(--kl-sea);vertical-align:middle}
+#knowledgePanel :is(#klArchive,#klAsk,#klEditor) :is(textarea,#klTags){display:block;resize:vertical;width:100%;margin:8px 0}
+#knowledgePanel :where(.kl-head,.kl-tabs,.kl-bar,#klArchive,#klAsk,#klEditor) :is(label,small,summary){font-size:13px;font-weight:500;color:var(--o-muted);cursor:pointer}
+#knowledgePanel :where(.kl-head,.kl-tabs,.kl-bar,#klArchive,#klAsk,#klEditor) button:hover{border-color:var(--kl-sea);background:var(--kl-tint);color:var(--kl-sea)}
+#knowledgePanel :is(#klArchive,#klAsk,#klEditor) button.kl-go{background:#0b686a;color:white;border-color:#07515e}
+#knowledgePanel :is(#klArchive,#klAsk,#klEditor) button.kl-go:hover{background:#10566a}
+.kl-head,.kl-tabs,.kl-bar,.kl-tools,.kl-chips,.kl-row{display:flex;gap:7px;align-items:center;flex-wrap:wrap;min-width:0}
+.kl-head{justify-content:space-between;padding:6px 18px 13px;border-bottom:2px solid var(--kl-sea);position:relative;isolation:isolate}
+.kl-head::before{content:"";position:absolute;inset:0 31% 0 21%;z-index:-1;background:url(communication-reef.svg) center 85% / 100% 250%;mask-image:linear-gradient(90deg,transparent,#000 26% 73%,transparent);opacity:.78}
+.kl-head::after{content:"";position:absolute;inset:4px 42% 4px 30%;z-index:-1;background:url(ocean-whale.webp) center/contain no-repeat}
+body[data-theme=dark] .kl-head::before{opacity:.36}
+.kl-head h2{font-size:25px;line-height:1.3;margin:2px 0 0;color:inherit}
+.kl-head span{letter-spacing:2px;font:600 11px ui-monospace,monospace;color:var(--kl-sea)}
+.kl-tools{position:relative}
+.kl-tools details>div{position:absolute;z-index:3;top:100%;right:0;display:grid;gap:5px;padding:8px;background:var(--o-surface);border:1px solid var(--o-line)}
+.kl-tabs{background:var(--o-surface);gap:0;border-bottom:1px solid var(--o-line)}
+#knowledgePanel .kl-tabs button{flex:1;border:none;border-radius:0;border-bottom:3px solid transparent;background:transparent;padding:11px 4px;font-size:15px}
+#knowledgePanel .kl-tabs button[aria-pressed=true]{background:var(--kl-tint);color:var(--kl-sea);border-bottom-color:var(--kl-sea);font-weight:700}
+.kl-bar{padding:8px 0}
+#klFolder{max-width:240px}
+#klStatus{margin-right:auto;color:var(--o-muted);font-size:13px}
+#klStatus.kl-error,#klIssue{color:#d15b35;font-weight:bold}
+#klArchive,#klAsk{display:grid;grid-template-columns:minmax(165px,1fr) minmax(0,2.25fr) minmax(0,2.65fr);gap:var(--kl-gap);background:var(--kl-wall);padding:var(--kl-gap);overflow-wrap:anywhere}
+#klAsk{grid-template-columns:minmax(0,2.5fr) minmax(230px,1fr)}
+.kl-paper,.kl-stack,.kl-shelf{min-width:0;max-height:var(--kl-height);overflow:auto;scrollbar-width:thin;padding:16px;background:var(--o-surface);box-shadow:2px 3px 0 #0029374a}
+.kl-paper{background:linear-gradient(90deg,transparent 0 14px,#df7b694f 14px 15px,transparent 15px),repeating-linear-gradient(transparent 0 27px,var(--kl-rule) 27px 28px),var(--kl-paper);padding:18px 22px 28px 30px}
+.kl-paper img{max-width:100%}
+.kl-stack{padding:12px 10px}
+.kl-stack h3,.kl-shelf h3,.kl-paper h3,#klEditor h3{font-size:19px;line-height:1.45;margin:5px 0 12px;color:inherit}
+#klArchive h4,#klAsk h4{color:var(--kl-sea);margin:14px 0 6px}
+#knowledgePanel .kl-stack button,#knowledgePanel .kl-shelf button.kl-topic{display:block;background:none;border:0;border-bottom:1px solid var(--kl-rule);border-radius:0;width:100%;text-align:left;padding:8px}
+#knowledgePanel #klMenu button.kl-active,#knowledgePanel .kl-stack button:hover,#knowledgePanel .kl-shelf button.kl-topic:hover{background:var(--kl-tint);color:var(--kl-sea)}
+.kl-stack>div{margin-block:10px}
+.kl-shelf{padding:12px}
+#klQuery{flex:1;width:100%}
+#klFind summary,.kl-paper summary{padding-block:8px}
+#klFind .kl-row :is(input,select){width:auto}
+#klFind .kl-row #klValue{width:6em}
+#klSelection{margin-block:8px}
+#klSelection span{font-size:12px;margin-right:auto;color:var(--o-muted)}
+#knowledgePanel :is(#klSelection,.kl-chips) button{padding:4px 8px;font-size:13px;text-align:left;color:var(--kl-sea)}
+.kl-chips{gap:5px;margin:6px 0 12px}
+.kl-chips:empty{display:none}
+.kl-record{display:flex;align-items:center;gap:6px;padding:8px;border-bottom:1px solid var(--o-line);border-left:3px solid transparent}
+.kl-record[aria-current=true],.kl-record:hover{background:var(--kl-tint);border-left-color:var(--kl-sea)}
+#knowledgePanel .kl-record button{flex:1;display:grid;gap:4px;padding:3px;background:none;border:none;text-align:left;font-weight:400}
+.kl-record span{color:var(--o-muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kl-record strong{font-size:15px}
+.kl-intro{max-width:410px;margin:4% auto;line-height:2}
+.kl-intro img{display:block;width:138px;margin-bottom:18px}
+.kl-intro small{letter-spacing:2px}
+.kl-metrics{display:flex;flex-wrap:wrap;margin:12px 0;gap:10px 16px}
+.kl-metrics div{border-left:2px solid var(--o-line);padding-left:6px;max-width:100%}
+.kl-metrics dt{font-size:12px;color:var(--o-muted)}
+.kl-metrics dd{margin:0;font:600 14px/1.6 ui-monospace,monospace;color:var(--kl-sea)}
+.kl-text{white-space:pre-wrap;line-height:1.95;margin:12px 0;overflow-wrap:anywhere}
+#klPassage{max-height:305px;overflow:auto;user-select:text}
+#klReader{margin-block:14px}
+#klEditor{background:var(--kl-paper);border:2px solid var(--o-line);padding:22px;color:var(--kl-ink);width:min(520px,92vw);max-height:86dvh;overflow:auto}
+#klEditor::backdrop{background:#06213870}
+#klEditor label{display:block;margin-block:12px}
+#klEditor :is(select,input){width:100%}
+#klEditor .kl-row{margin-top:14px}
+@media(max-width:1080px){
+ #klArchive{grid-template-columns:150px minmax(0,1fr) minmax(0,1.24fr)}
+ #knowledgePanel{--kl-gap:7px}
+ .kl-head::before{right:39%}
+}
+@media(max-width:900px){
+ #klArchive,#klAsk{grid-template-columns:minmax(0,1fr)}
+ #klMenu{display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-height:148px;padding:7px}
+ #knowledgePanel #klMenu button{width:auto;font-size:13px;padding:5px 9px}
+ #klMenu :is(h3,h4,p){font-size:14px;margin:0}
+ .kl-paper{max-height:none;padding:12px 12px 18px 22px;scroll-margin-top:100px}
+ .kl-shelf{max-height:460px}
+ .kl-head{padding-inline:4px}
+ .kl-head::before,.kl-head::after{display:none}
+ #knowledgePanel .kl-tabs button{font-size:13px}
+ #knowledgePanel #klFolder{max-width:140px}
+}
+@media(max-width:580px){
+ #knowledgePanel .kl-tabs button{flex:1 0 30%;font-size:13px;padding:7px 1px}
+ #knowledgePanel .kl-tools,#knowledgePanel .kl-tools button{font-size:12px;padding-inline:4px}
+ #knowledgePanel .kl-bar button{font-size:12px;padding:5px}
+ #klStatus{width:100%}
+ .kl-head::before{content:"";position:absolute;inset:0 31% 0 21%;z-index:-1;background:url(communication-reef.svg) center 85% / 100% 250%;mask-image:linear-gradient(90deg,transparent,#000 26% 73%,transparent);opacity:.78}
+.kl-head::after{content:"";position:absolute;inset:4px 42% 4px 30%;z-index:-1;background:url(ocean-whale.webp) center/contain no-repeat}
+body[data-theme=dark] .kl-head::before{opacity:.36}
+.kl-head h2{font-size:22px}
+ #knowledgePanel :is(#klArchive,#klAsk,#klEditor) :is(input,textarea,select){font-size:16px}
+ .kl-tools{gap:4px}
+ .kl-tools details>div{min-width:120px}
+}

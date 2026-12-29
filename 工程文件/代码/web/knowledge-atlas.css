@@ -1,0 +1,65 @@
+.ka-desk {
+  --ka-ink:#163f55;--ka-note:#48697b;--ka-paper:#fffdf5;--ka-pen:#0a716c;--ka-rule:#6c979945;--ka-shade:#e0f3ef;
+  display:grid;grid-template-columns:minmax(0,1.75fr) minmax(min(330px,78%),1fr);align-items:start;gap:12px;
+  min-height:0;overflow:auto;background:repeating-linear-gradient(45deg,transparent 0 4px,#ffffff08 4px 5px),var(--kl-wall);
+  padding:12px;color:var(--ka-ink);font-size:14px;line-height:1.65;container-type:inline-size
+}
+body[data-theme=dark] .ka-desk {
+  --ka-ink:#def5f6;--ka-note:#a8cbd6;--ka-paper:#102e3f;--ka-pen:#8ee1d4;--ka-rule:#79a0b350;--ka-shade:#124857;color-scheme:dark
+}
+.ka-desk[hidden],.ka-desk [hidden]{display:none!important}
+.ka-desk input::placeholder{color:var(--ka-note)}
+.ka-desk :is(.ka-chart,.ka-sheet){min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.ka-desk .ka-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ka-desk .ka-space,#kaSearch,#kaResult,#kaTarget{flex:1 1 134px;min-width:0}
+.ka-desk .ka-chart{color:#e4ffff}
+.ka-desk :is(input,select,button) {
+  box-sizing:border-box;margin:0;padding:6px 9px;max-width:100%;font:inherit;font-size:13px;line-height:1.45;
+  border-radius:5px;border:1px solid var(--ka-rule);background:var(--ka-paper);color:var(--ka-ink)
+}
+.ka-desk button{font-weight:600;cursor:pointer;white-space:normal}
+.ka-desk button:hover{background:var(--ka-shade);border-color:var(--ka-pen)}
+.ka-desk button:disabled{opacity:.58;cursor:default}
+.ka-desk button.ka-main,.ka-desk #kaAsk{background:#116f6c;color:white;border-color:#11655f}
+.ka-desk button.ka-main:hover,.ka-desk #kaAsk:hover{background:#145357}
+.ka-desk .ka-ocean{border-radius:7px;overflow:hidden;background:#082941;border:1px solid #8dc4d380;margin:10px 0}
+.ka-desk .ka-ocean .ka-tools{padding:10px;font-size:13px}
+.ka-desk .ka-ocean :is(button,select){color:#ddffff;border-color:#48859a;background:#103d55;padding:4px 8px}
+.ka-desk .ka-ocean :is(button,select):hover{border-color:#91dcdc;background:#165269}
+#kaGraph{display:block;width:100%;height:auto;cursor:grab;touch-action:none;user-select:none}
+#kaGraph:active{cursor:grabbing}
+#kaGraph g[role=button]:is(:hover,:focus) circle:first-of-type{opacity:.52}
+#kaGraph g[role=button]:is(:hover,:focus) text:last-child{fill:#fff5b4}
+#kaPeek{color:var(--ka-ink);background:var(--ka-paper);border-radius:5px;padding:8px 10px;margin-bottom:10px}
+.ka-desk .ka-sheet {
+  align-self:stretch;padding:18px clamp(14px,1.5vw,28px);border-radius:6px;box-shadow:inset 12px 0 20px -15px #15374780;
+  background:repeating-linear-gradient(transparent 0 29px,color-mix(in srgb,var(--ka-rule) 56%,transparent) 29px 30px),var(--ka-paper)
+}
+.ka-desk .ka-sheet :is(h3,h4){font-family:STZhongsong,"Songti SC",serif;line-height:1.6;font-weight:700}
+.ka-desk .ka-sheet h3{font-size:22px;border-bottom:2px solid var(--ka-ink);color:var(--ka-ink);margin:8px 0 4px}
+.ka-desk .ka-sheet h4{font-size:17px;color:var(--ka-pen);margin:16px 0 6px}
+.ka-desk .ka-sheet p{margin:8px 0;color:var(--ka-ink);font-size:14px}
+.ka-desk small{display:block;color:var(--ka-note);font-size:13px}
+.ka-desk .ka-equation{background:var(--ka-shade);padding:8px 10px;font:17px/1.5 "Cambria Math",serif;border-left:3px solid var(--ka-pen)}
+.ka-desk .ka-fault{margin:6px 0;padding-left:10px;border-left:3px solid #d98053}
+.ka-desk .ka-fault small{margin:3px 0}
+#kaHistory button{display:block;text-align:left;padding:4px 0;background:transparent;border:none;color:var(--ka-pen)}
+#kaHistory button:hover{text-decoration:underline}
+@container (min-width:920px) {
+  .ka-desk .ka-sheet{contain:size;overflow:auto;scrollbar-width:thin}
+}
+@container (max-width:919px) {
+  .ka-desk :is(.ka-chart,.ka-sheet){grid-column:1/-1}
+}
+@container (max-width:560px) {
+  .ka-desk .ka-ocean .ka-tools{padding:6px;gap:4px}
+  .ka-desk .ka-ocean :is(button,select){padding:5px 7px}
+  .ka-desk .ka-ocean .ka-tools:first-child .ka-space{flex-basis:0}
+  #kaSearch,#kaTarget{flex-basis:100px}
+  #kaResult{flex-basis:100%}
+}
+@container (max-width:335px) {
+  .ka-desk .ka-ocean .ka-tools:first-child{justify-content:space-between}
+  .ka-desk .ka-ocean .ka-tools:first-child .ka-space{display:none}
+  #kaType{width:100%}
+}
