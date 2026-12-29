@@ -1,5 +1,23 @@
 # 代码执行与日志阅读
 
+## v0.6.3 智能通信分析与自主接收实验室
+
+按[实验指南](communications-v063.md)从「通信实验室 → 探究」开始。新接口均使用 JSON，前缀为 `/api/communications/`。在代码目录运行核心回归。
+
+```powershell
+python scripts/test_communication_depth.py
+python scripts/test_communication_research.py
+python scripts/test_communication_instruments_v063.py
+python scripts/test_communication_capture.py
+python scripts/test_communication_capture.py --confusion
+node scripts/verify_communications_ui.js
+```
+
+- `depth` 接收 document、bit、window、question 和可选对照工程，返回整帧位置、编码观测与分支差异。
+- `research` 的 op 可选择 lessons、lesson、plan、measure、review、point。计划中的 settings 保存轴、预算、达标阈值、重复、追加、独立验证和起始种子。measure 每批提交 1 至 10 个带种子和参数值的帧。review 汇总实测记录。point 返回选中条件下的工程副本。
+- `instruments` 继续使用 A 至 D 的同一采样窗口，新增测量见[仪器指南](communications-v063-instruments.md)。`capture` 接收 demo、recording 或 file 之一，settings 覆盖手动估计，preview 只读取采样与频谱。
+- 专项脚本在终端显示测试数与失败信息。浏览器脚本的结果见 `logs/communications-v0412/verification-ui.json`，发布验证见 `logs/release/latest.log`。实验记录按原有会话写入数据目录的 communication-notes，勾选记录即可恢复实验或生成报告。
+
 ## v0.6.2 智能实验分析与误码追踪
 
 在代码目录安装 requirements-repro.txt 后按[实验指南](communications-v062.md)运行。快速回归可使用以下命令。

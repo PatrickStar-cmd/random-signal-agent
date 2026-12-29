@@ -1,0 +1,64 @@
+/* Synchronized deck controls and instrument window furniture. */
+#cmInstrumentDialog .ci-helm {
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding-block:8px;
+  border-block:1px solid var(--o-line);
+}
+#cmInstrumentDialog .ci-helm details {min-width:max-content;padding-right:5px}
+#cmInstrumentDialog .ci-helm details[open] {flex-basis:100%;min-width:0}
+#cmInstrumentDialog .ci-helm .ci-tools {margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
+#cmInstrumentDialog .ci-helm label {
+  display:flex;flex-direction:row;white-space:nowrap;align-items:center;gap:5px;
+}
+#cmInstrumentDialog .ci-helm .ci-note {flex:1 1 170px}
+#cmInstrumentDialog .ci-helm label select {width:auto}
+#cmInstrumentDialog .ci-helm details summary {padding:6px 0;color:var(--ci-positive)}
+#cmInstrumentDialog .ci-helm [id=ciContinuous] {border:2px solid #247785}
+#cmInstrumentDialog .ci-card {
+  position:relative;border:2px solid var(--o-line);border-radius:10px;
+  background:var(--o-surface);padding:10px 12px 14px;min-width:0;
+  box-shadow:0 2px 0 #2052691c;
+}
+#cmInstrumentDialog .ci-card:focus-within {border-color:#238591}
+#cmInstrumentDialog .ci-card-title {align-items:center;gap:6px}
+#cmInstrumentDialog .ci-card-title h3 {font-family:var(--book-font)}
+#cmInstrumentDialog .ci-window-tools {display:flex;gap:4px;margin-left:auto}
+#cmInstrumentDialog .ci-window-tools button {
+  display:grid;place-items:center;min-height:26px;width:28px;height:26px;padding:0;
+  color:var(--ci-positive);font:bold 15px/1 var(--ui-font);
+}
+#cmInstrumentDialog .ci-window-tools button:hover:not(:disabled){color:white}
+#cmInstrumentDialog .ci-window-tools [data-ci-action=move] {touch-action:none;cursor:grab;font-size:19px}
+#cmInstrumentDialog .ci-window-tools [data-ci-action=move]:active {cursor:grabbing}
+#cmInstrumentDialog [data-ci-action=size] {
+  position:absolute;bottom:2px;right:2px;cursor:nwse-resize;touch-action:none;background:transparent;
+  border:none;min-height:19px;padding:0 3px;color:var(--o-muted);
+}
+#cmInstrumentDialog .ci-card.ci-target {border:2px dashed #16877e;background:color-mix(in srgb,var(--o-surface),#2baeb4 15%)}
+#cmInstrumentDialog .ci-card.ci-wide {grid-column:1/-1}
+#cmInstrumentDialog .ci-card canvas {height:var(--ci-height,210px)}
+#cmInstrumentDialog .ci-card.ci-maximized {
+  position:fixed;inset:0;z-index:8;overflow:auto;background:var(--o-paper);padding:16px;
+}
+#cmInstrumentDialog .ci-card.ci-maximized canvas {height:60dvh;min-height:170px;flex:auto}
+#cmInstrumentDialog .ci-card.ci-maximized :is([data-ci-action=size],[data-ci-action=move],[data-ci-action=width]) {display:none}
+#cmInstrumentDialog .ci-card details[open] .ci-options {margin-top:9px}
+#cmInstrumentDialog :is(#ciPackets,#ciReadings,#ciPeaks) {
+  max-height:180px;overflow:auto;font-size:13px;line-height:1.7;font-variant-numeric:tabular-nums;
+  white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ci-positive);
+}
+#ciPlot-protocol {cursor:crosshair}
+#ciGrid[data-layout=single] {grid-template-columns:minmax(0,1fr)}
+@media(min-width:870px){
+  #ciGrid[data-layout=dual] {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1160px){
+  #ciGrid[data-layout=triple] {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  #cmInstrumentDialog .ci-helm {gap:5px}
+  #cmInstrumentDialog .ci-helm label:has(select) {flex:1 1 110px}
+  #cmInstrumentDialog .ci-helm label select {width:100%}
+  #cmInstrumentDialog .ci-helm .ci-note {flex-basis:100%}
+  #cmInstrumentDialog .ci-card {padding:7px 8px 15px}
+  #cmInstrumentDialog .ci-card-title label {flex:1 1 105px}
+}

@@ -26,7 +26,8 @@ window.createCommunicationTrace=function(core,ctx){
       <select id="ctSpeed" aria-label="演示速度"><option value="1500">慢速</option><option value="800" selected>常速</option><option value="400">快速</option></select></div>
     <div id="ctFocus" aria-live="polite"></div><canvas width="600" height="570" id="ctPlot" aria-label="选中位星座判决和采样窗口"></canvas>
     <div id="ctSymbol"></div><div id="ctPath"></div>
-    <button type="button" id="ctNote">📌 记入手册</button>`;
+    <div class="ct-nav"><button type="button" id="ctDepth">🧬 整帧分析</button>
+    <button type="button" id="ctNote">📌 记入手册</button></div>`;
   host.append(rack,panel);
   const sink=byId('cmSinkCanvas');
   const sinkButton=document.createElement('button');
@@ -239,7 +240,7 @@ window.createCommunicationTrace=function(core,ctx){
     const direct=stages.find(s=>s.id===data?.first_bit_error);
     const result=byId('ctState');
     panel.querySelector('.ct-header b').textContent=data?'逐位追踪':'逐级演示';
-    byId('ctSelection').hidden=byId('ctPlot').hidden=byId('ctNote').hidden=!data;
+    byId('ctSelection').hidden=byId('ctPlot').hidden=byId('ctNote').hidden=byId('ctDepth').hidden=!data;
     byId('ctControls').hidden=!stages.length;
     byId('ctSymbol').textContent='';
     if(data){
@@ -315,6 +316,7 @@ window.createCommunicationTrace=function(core,ctx){
     open(next);
   }
   window.openCommunicationTrace=bit=>open(bit);
+  byId('ctDepth').onclick=()=>{pause();window.CommunicationDepth.open({bit:data.bit})};
   byId('ctOpen').onclick=sinkButton.onclick=()=>open();
   byId('ctTour').onclick=()=>open(undefined,true);
   byId('ctClose').onclick=dismiss;

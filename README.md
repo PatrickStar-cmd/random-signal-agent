@@ -17,9 +17,9 @@
 
 谛听面向电子科技大学（UESTC）随机信号与通信原理课程。你可以从一段实测数据开始，也可以从空白画布开始。保存实验参数和随机种子，方便同学复跑、教师演示和课后写报告。
 
-[🌊 界面预览](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 下载 v0.6.2](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-deploy.zip)　[🚀 快速开始](#zh-quick-start)　[🧪 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)　[📖 实验指南](工程文件/代码/docs/communications-lab.md)　[更新日志](CHANGELOG.md)
+[🌊 界面预览](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 下载 v0.6.3](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-deploy.zip)　[🚀 快速开始](#zh-quick-start)　[🧪 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-lab-examples.zip)　[📖 实验指南](工程文件/代码/docs/communications-lab.md)　[更新日志](CHANGELOG.md)
 
-[**249** 个积木](#zh-communications)　[**165** 个预设](#zh-experiments)　[**14** 台虚拟仪器](#zh-instruments)　[**12** 门实验课程](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** 个开发板预设](#zh-boards)
+[**253** 个积木](#zh-communications)　[**165** 个预设](#zh-experiments)　[**22** 台虚拟仪器](#zh-instruments)　[**12** 门实验课程](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** 个开发板预设](#zh-boards)
 
 <a id="zh-interface"></a>
 
@@ -27,10 +27,12 @@
 
 **从第 5 位开始**　上图中，发送端发出 1，信宿收到 0。用[同一份工程](#zh-bit)复跑，看看差错最先出现在哪一级。
 
+**🧭 v0.6.3 智能通信分析与自主接收实验室**  打开「通信实验室 → 探究」，从 [12 个综合实验](工程文件/代码/docs/communications-v063.md) 开始。追查第 18 位误纠、测量双径信道、绘制可靠工作区域，或将一段 I/Q 采样恢复成可编辑的 Scratch 接收链。
+
 <a id="zh-quick-start"></a><a id="从零复现"></a>
 ## 🚀 快速开始
 
-解压[部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-deploy.zip)，或用 `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git` 获取源码。在项目的 `工程文件/代码` 目录打开终端。选择 Python 3.12 至 3.14 或 Docker Compose 启动。
+解压[部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-deploy.zip)，或用 `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git` 获取源码。在项目的 `工程文件/代码` 目录打开终端。选择 Python 3.12 至 3.14 或 Docker Compose 启动。
 
 **Windows PowerShell**
 
@@ -96,12 +98,12 @@ docker compose up -d --build --wait --wait-timeout 120
 | 🔀 发转换器 | 52 | PCM、Huffman、线路码、纠错编码、交织、分包、扩频、预编码 |
 | 📡 调制器 | 26 | AM、DSB-SC、SSB、VSB、FM、PM、PAM、PSK、QAM、OFDM |
 | 🌊 信道 | 42 | 衰减、加性白噪声、码间干扰、频偏、时钟漂移、衰落、多径、目标回波 |
-| 🎛️ 解调器 | 45 | 匹配滤波、同步、载波恢复、导频估计、均衡、软硬判决 |
+| 🎛️ 解调器 | 49 | 匹配滤波、同步、载波恢复、导频估计、均衡、软硬判决、录波自主接收 |
 | 🔄 收转换器 | 72 | 解交织、译码、信源恢复、分集合并、MIMO 检测、测距测速 |
 
 画布自带一个固定信宿。拖动 1 至 4 号探针并排观察各级输出，点起始积木的旗帜或按 `Ctrl+Enter` 可以一次完成构建与运行。
 
-<details><summary>展开全部 249 个积木名称</summary>
+<details><summary>展开全部 253 个积木名称</summary>
 
 在工坊按名称或缩写搜索。双击积木查看完整设置。[参数与取值](工程文件/代码/docs/communications-lab.md#积木与参数)
 
@@ -113,7 +115,7 @@ docker compose up -d --build --wait --wait-timeout 120
 
 **信道 (42)**　理想信道，UART 实物回环，板间 UART，高斯白噪声，模拟白噪声，信道衰减，相位偏移，符号丢失，基带白噪声，带限低通信道，带限 AWGN 信道，带通信道，交流耦合信道，ISI 抽头信道，定时偏移信道，采样时钟漂移，载波频偏，载波相位噪声，未知帧延迟，复波形白噪声，复基带多径，Rayleigh 衰落，Rician 衰落，独立路径时变多径，Markov 突发噪声，I/Q 幅相不平衡，直流偏置，ADC 量化与饱和，窄带单音干扰，PWM 输出与 ADC 采集，移动与空间相关 MIMO，频率选择性 MIMO 多径，OFDMA 独立用户信道，阵列角度多径信道，定向空间干扰，突发延迟与采样频偏，3GPP TDL-A / B / C，连续流间隔、噪声与截断，单目标延迟与多普勒，多目标延迟与多普勒，码片延迟与多径，多天线衰落与噪声
 
-**解调器 (45)**　BPSK 解调，QPSK 解调，16-QAM 解调，AM 模拟解调，DSB-SC 模拟解调，SSB 模拟解调，VSB 模拟解调，FM 模拟解调，PM 模拟解调，基带抽样判决，多电平 PAM 接收，BPSK 软解调，QPSK 软解调，QAM16 软解调，OOK / 2ASK 解调，2FSK 解调，DBPSK 解调，DQPSK 解调，MSK 解调，GMSK 解调，复基带匹配滤波，复基带符号同步，相关帧同步，粗频偏估计，Costas / PLL 载波恢复，复基带自适应均衡，CMA 盲均衡，LS 导频信道估计，OFDM / FFT / 频域均衡，完整复基带接收器，AGC 自动增益控制，接收噪声方差估计，通用有理重采样，T/2 分数间隔均衡，OFDM 频偏估计与补偿，OFDM 导频跟踪接收，8PSK 硬解调，8PSK 软解调，64QAM 硬解调，64QAM 软解调，256QAM 硬解调，256QAM 软解调，I/Q 训练校正，直流消除，复基带陷波
+**解调器 (49)**　BPSK 解调，QPSK 解调，16-QAM 解调，AM 模拟解调，DSB-SC 模拟解调，SSB 模拟解调，VSB 模拟解调，FM 模拟解调，PM 模拟解调，基带抽样判决，多电平 PAM 接收，BPSK 软解调，QPSK 软解调，QAM16 软解调，OOK / 2ASK 解调，2FSK 解调，DBPSK 解调，DQPSK 解调，MSK 解调，GMSK 解调，复基带匹配滤波，复基带符号同步，相关帧同步，粗频偏估计，Costas / PLL 载波恢复，复基带自适应均衡，CMA 盲均衡，LS 导频信道估计，OFDM / FFT / 频域均衡，完整复基带接收器，AGC 自动增益控制，接收噪声方差估计，通用有理重采样，T/2 分数间隔均衡，OFDM 频偏估计与补偿，OFDM 导频跟踪接收，8PSK 硬解调，8PSK 软解调，64QAM 硬解调，64QAM 软解调，256QAM 硬解调，256QAM 软解调，I/Q 训练校正，直流消除，复基带陷波，录波选频与载波补偿，录波定时与符号恢复，录波盲均衡与判决反馈，模拟录波解调
 
 **收转换器 (72)**　重复码译码，Hamming (7,4) 译码，指定位置翻转比特，Viterbi 译码，解交织，PCM 译码，单极性 NRZ 译码，双极性 NRZ 译码，单极性 RZ 译码，双极性 RZ 译码，差分 NRZI 译码，AMI 译码，Manchester 双相 译码，Miller 译码，CMI 译码，HDB3 / HDBn 译码，CRC 译码，同步扰码 译码，压扩 PCM 译码，DPCM 译码，增量调制 译码，LDPC 软译码，软判决 Viterbi，软信息解打孔，板端自动帧同步，采样时钟校正，直流偏置消除，板端自动增益，I/Q 失衡补偿，FIR 低通滤波，接收匹配滤波，板端符号同步，板端载波恢复，板端自适应均衡，GPIO 结果指示灯，随机与突发误码，Huffman 译码，BCH (15,7) 译码，Reed–Solomon (255,223) 译码，IMA ADPCM 译码，数据重组，2×2 MIMO ZF-SIC，2×2 MIMO MMSE-SIC，MIMO 导频跟踪检测，MIMO-OFDM 矩阵估计检测，OFDMA 分用户恢复，跳频码与帧同步，FHSS 解跳与积分，LMMSE 信道估计检测，Kalman 复信道跟踪，MIMO 软输出检测，常规波束合并，MVDR 自适应零陷，预编码双流接收，SC-FDMA FFT 均衡与解映射，IDFT 解扩，突发捕获与采样时钟恢复，MLSE 序列均衡，MUSIC 到达角估计，MUSIC 引导 MVDR，连续物理帧捕获与业务重组，OFDM 通信与测距测速，扩频码相位捕获，DSSS 相关解扩，RAKE 多径合并，选择合并 SC，最大比合并 MRC，Alamouti 合并，2×2 MIMO ZF 检测，2×2 MIMO MMSE 检测，Polar SC / CRC-SCL 译码，Turbo BCJR 迭代译码
 
@@ -144,7 +146,7 @@ docker compose up -d --build --wait --wait-timeout 120
 
 ![助手收到中文指令，生成七块积木的预览，应用运行后显示误码率与星座](docs/images/diting-assistant.gif)
 
-继续发送 **追踪误码** 查看出错的信息位，或发送 **验证故障原因**，固定信源检查噪声影响。导入[样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)中的 `projects/05-phase-noise.json` 还可以对照相移和噪声的组合影响。每项调整都能对照误码、吞吐率、帧时长和数组开销。
+继续发送 **追踪误码** 查看出错的信息位，或发送 **验证故障原因**，固定信源检查噪声影响。导入[样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-lab-examples.zip)中的 `projects/05-phase-noise.json` 还可以对照相移和噪声的组合影响。每项调整都能对照误码、吞吐率、帧时长和数组开销。
 
 在「优化」页选择参数范围、约束和目标。可以收藏 Pareto 候选，用共同种子比较两套工程，再用独立种子复验。
 
@@ -161,8 +163,10 @@ docker compose up -d --build --wait --wait-timeout 120
 | 观察频率与时间 | 频谱分析仪、时频分析仪、相关分析仪、滤波器分析仪 |
 | 检查接收质量 | 星座分析仪、眼图分析仪、调制分析仪、误码率测试仪 |
 | 定位链路损伤 | 信道分析仪、同步分析仪、噪声分析仪 |
+| 测量矢量和信道 | 矢量信号分析仪、网络分析仪、信道探测仪、相位噪声分析仪 |
+| 检查时序与线性度 | 抖动分析仪、失真分析仪、频率计、协议分析仪 |
 
-按电平边沿、判决差错或同步失锁触发，拖动双游标测量间隔。冻结采样后可切换仪器，或将当前窗口记入手册。[仪器操作示例](工程文件/代码/docs/communications-v062.md)
+按电平边沿、判决差错或同步失锁触发，拖动双游标测量间隔。冻结采样后可切换仪器，或将当前窗口记入手册。[仪器操作示例](工程文件/代码/docs/communications-v063-instruments.md)
 
 <a id="zh-boards"></a>
 ## 🔌 06  开发板与实物通信
@@ -177,7 +181,7 @@ docker compose up -d --build --wait --wait-timeout 120
 | Pico W、ESP32-S3 | C++、MicroPython | 上述实验，以及 Wi-Fi UDP、BLE |
 | STM32 Nucleo F446RE、Arduino Nano ESP32 | C++ | 单板、双板 UART、外接透传模块 |
 
-v0.6.2 已验证 43 个示例的源码生成、构建与桌面运行。真板烧录、接线与采集待实测。
+v0.6.3 已验证 43 个示例的源码生成、构建与桌面运行。另完成五种板型的 C++ 固件构建和三种板型的 MicroPython 字节码编译。真板烧录、接线与采集待实测。
 
 [逐位回读](工程文件/代码/docs/communications-v051.md)　[双板连续传输](工程文件/代码/docs/communications-v053.md)　[波形收发](工程文件/代码/docs/communications-v055.md)　[独立运行与工作台](工程文件/代码/docs/communications-v056.md)
 
@@ -205,7 +209,7 @@ v0.6.2 已验证 43 个示例的源码生成、构建与桌面运行。真板烧
 <a id="zh-bit"></a>
 ### 512 位里，哪一位先出错？
 
-解压[实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)，在「工程」中导入 `projects/02-low-snr.json`。点击 **Build → Run → 追踪**。本例种子为 42，发送端 Es/N₀ 为 2 dB，QPSK 调制器直接连接高斯白噪声信道。
+解压[实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-lab-examples.zip)，在「工程」中导入 `projects/02-low-snr.json`。点击 **Build → Run → 追踪**。本例种子为 42，发送端 Es/N₀ 为 2 dB，QPSK 调制器直接连接高斯白噪声信道。
 
 ![鲸鱼跟随第 5 个信息位，从信源逐级走到信宿，再回到 QPSK 解调器检查判决](docs/images/diting-trace.gif)
 
@@ -221,7 +225,7 @@ v0.6.2 已验证 43 个示例的源码生成、构建与桌面运行。真板烧
 | Hamming (7,4) | 4.16 dB | 0.59 dB |
 | 卷积码 | 3.63 dB | 1.12 dB |
 
-[查看仿真曲线](工程文件/代码/docs/v062-adaptive.png)　[配对统计与复验步骤](工程文件/代码/docs/communications-v062.md)　[下载工程与逐点数据](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)
+[查看仿真曲线](工程文件/代码/docs/v062-adaptive.png)　[配对统计与复验步骤](工程文件/代码/docs/communications-v062.md)　[下载工程与逐点数据](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-lab-examples.zip)
 
 <a id="zh-workflow"></a>
 ## 🏗️ 项目架构
@@ -253,7 +257,7 @@ flowchart TD
 
 [开发者入口](工程文件/代码/README.md)　[配置与日志](工程文件/代码/docs/exec.md)　[算法原理](工程文件/代码/docs/principle.md)　[功能验收](工程文件/代码/docs/review.md)　[安装与升级](RELEASE.md)
 
-从 [v0.4 的积木拼接](工程文件/代码/docs/communications-v0412.md)，到 [v0.5 的板端通信](工程文件/代码/docs/communications-v056.md)，再到 [v0.6 的智能实验](工程文件/代码/docs/communications-v062.md)。[完整更新日志](CHANGELOG.md)记录各版本的功能与迁移说明。
+从 [v0.4 的积木拼接](工程文件/代码/docs/communications-v0412.md)，到 [v0.5 的板端通信](工程文件/代码/docs/communications-v056.md)，再到 [v0.6 的智能实验与自主接收](工程文件/代码/docs/communications-v063.md)。[完整更新日志](CHANGELOG.md)记录各版本的功能与迁移说明。
 
 <a id="zh-contributing"></a>
 ## 🤝 参与改进

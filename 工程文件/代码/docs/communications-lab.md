@@ -1,10 +1,12 @@
 # 🐳 谛听  通信原理实验室
 
-[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.2 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.2/random-signal-agent-v0.6.2-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
+[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.3 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
 
 在海底画布拼接一条收发链路，跟随鲸鱼探针查看每级信号。打开实验手册，将调整前后的星座、误码和吞吐率放在两页对照。
 
-**v0.6.2** 提供 249 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+**v0.6.3** 提供 253 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+
+从「🧭 探究」打开 [12 个综合实验](communications-v063.md)，查看 [整帧误码](communications-v063-depth.md)、[自主接收](communications-v063-receiver.md) 或 [22 台虚拟仪器](communications-v063-instruments.md)。在智能研究中绘制可靠工作区域，选取测点回放。
 
 ## 第一个实验
 
@@ -55,7 +57,7 @@
 | 🔀 发转换器 | 52 | PCM、DPCM、ADPCM、Huffman、线路码、Hamming、BCH、RS、卷积码、LDPC、Polar、Turbo、交织、分包、扩频、MIMO 预编码 |
 | 📡 调制器 | 26 | AM、DSB-SC、SSB、VSB、FM、PM、PAM、PSK、QAM、OOK、2FSK、MSK、GMSK、RRC、导频、OFDM |
 | 🌊 信道 | 42 | 理想信道、衰减、相偏、白噪声、带限、ISI、频偏、时钟漂移、时变多径、Rayleigh、Rician、TDL、阵列信道、目标回波、板间 UART |
-| 🎛️ 解调器 | 45 | 硬判决与软解调、匹配滤波、符号同步、帧同步、载波恢复、导频估计、AGC、CMA、分数间隔均衡、OFDM 频域均衡 |
+| 🎛️ 解调器 | 49 | 硬判决与软解调、匹配滤波、符号同步、帧同步、载波恢复、导频估计、AGC、CMA、分数间隔均衡、OFDM 频域均衡、录波自主接收 |
 | 🔄 收转换器 | 72 | 解交织、Viterbi、LDPC、Polar、Turbo、信源重构、RAKE、MRC、MIMO 检测、MUSIC、MVDR、MLSE、测距测速与板端接收 |
 
 固定信宿显示比特、文本、模拟波形等接收结果。业务实验还可播放音频、比较图像 PSNR 或下载文件核对 SHA-256。
@@ -104,7 +106,7 @@
 - **入门**  [源码与回环](communications-v050.md) → [文本、PN、Hamming、QPSK](communications-v051.md) → [双板 UART](communications-v052.md)。
 - **连续收发**  [多帧与重传](communications-v053.md) → [在线数字基带](communications-v054.md) → [波形与多平台](communications-v055.md) → [独立运行与采集](communications-v056.md)。
 
-v0.6.2 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
+v0.6.3 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
 
 ## 如何理解结果
 
@@ -135,6 +137,8 @@ v0.6.2 已完成 43 个板端示例的源码生成、构建和桌面运行验证
 | 检查调制与判决 | 调制分析仪、星座分析仪、眼图分析仪、误码率测试仪 |
 | 查找失真和失锁 | 相关分析仪、信道分析仪、同步分析仪、噪声分析仪 |
 | 查看串口与滤波器 | 逻辑分析仪、滤波器分析仪 |
+| 矢量、信道与频响 | 矢量信号分析仪、网络分析仪、相位噪声分析仪、信道探测仪 |
+| 时钟、失真与帧结构 | 抖动分析仪、失真分析仪、频率计、协议分析仪 |
 
 用「诊断 → 验证故障原因」固定信源，先单独改变一个因素，再查看组合结果。选「多种子复验」对照两套工程，核对输入标识、差值分布和 95% 配对区间。用「自适应实验」在 BER 门限附近补测，再用独立种子复验。详见[操作步骤与实测图](communications-v062.md)。
 

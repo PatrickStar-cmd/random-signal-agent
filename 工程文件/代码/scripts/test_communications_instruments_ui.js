@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 global.window={};
 require('../web/communication-measurements.js');
+require('../web/communication-instruments-v063.js');
 require('../web/communication-instruments.js');
 const {observations,outputs,csv,parseCSV}=window.CommunicationMeasurements;
 
@@ -66,4 +67,14 @@ assert.deepEqual(bench.tools.map(t=>t[0]),Object.keys(bench.plots({})));
 const fields={Threshold:'0.25',Baud:'9600',Parity:'odd',Taps:'8',Numerator:'0.25 0.5 0.25',Denominator:'1,-0.5'};
 const values=bench.settings(id=>({value:fields[id],valueAsNumber:Number(fields[id])}));
 assert.deepEqual(values.analysis,{threshold:.25,baud:9600,parity:'odd',taps:8,num:[.25,.5,.25],den:[1,-.5]});
-console.log('PASS scoped Scratch outputs, A/B matching, complex CSV round trips, six instrument views and analysis settings');
+const station=window.CommunicationStation;
+assert.deepEqual(station.tools.map(t=>t[0]),Object.keys(station.plots({})));
+assert.equal(8+bench.tools.length+station.tools.length,22);
+const a=[2,4,6],b=[0,1,2], math=op=>station.mathTrace(op,a,b,2);
+assert.deepEqual(math('add'),[2,5,8]);
+assert.deepEqual(math('sub'),[2,3,4]);
+assert.deepEqual(math('mul'),[0,4,12]);
+assert.deepEqual(math('div'),[null,4,3]);
+assert.deepEqual(math('diff'),[0,2,2]);
+assert.deepEqual(math('integral'),[0,1.5,4]);
+console.log('PASS scoped Scratch outputs, A/B matching, complex CSV round trips, 22 instruments and math traces');

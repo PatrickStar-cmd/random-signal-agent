@@ -177,7 +177,8 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
 
     @app.post('/api/communications/{action}')
     async def communication_action(action: str, request: Request):
-        if action in ('copilot','link-diagnose','study-plan','instruments','bit-trace','lab-analysis','lab-notes','lab-report','link-causes'):
+        if action in ('copilot','link-diagnose','study-plan','instruments','bit-trace','lab-analysis','lab-notes','lab-report','link-causes',
+                      'depth','research','capture'):
             if request.headers.get('content-type','').split(';')[0]!='application/json':
                 raise ValueError('实验工具使用 JSON 请求。')
             payload=await body(request)
@@ -188,6 +189,15 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
             if action=='lab-report':
                 data,mime=await run_in_threadpool(communication_notebook.export,session,payload)
                 return Response(data,media_type=mime)
+            if action=='depth':
+                from src import communication_depth
+                return await run_in_threadpool(communication_depth.run,payload)
+            if action=='research':
+                from src import communication_research
+                return await run_in_threadpool(communication_research.run,payload)
+            if action=='capture':
+                from src import communication_capture
+                return await run_in_threadpool(communication_capture.run,payload)
             if action=='bit-trace':
                 from src import communication_bit_trace
                 return await run_in_threadpool(communication_bit_trace.trace,payload)

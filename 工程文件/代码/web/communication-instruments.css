@@ -1,4 +1,4 @@
-/* Fourteen virtual instruments, one synchronized capture. */
+/* The synchronized instrument bench. */
 #cmInstrumentDialog {
   --ci-positive:#096569; --ci-error:#983d29;
   width:min(1320px,96vw); height:min(95dvh,1100px); max-width:100vw; max-height:100dvh;

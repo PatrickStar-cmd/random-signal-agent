@@ -13,6 +13,8 @@ from src import communication_runtime as runtime
 def contract(kind):
     from src import communications as c
     if kind == 'iq_source': return ['起点'], '复符号'
+    if kind=='rx_capture_analog': return ['复符号'],'模拟样本'
+    if kind.startswith('rx_capture_'): return ['复符号'],'复符号'
     if kind in ('sine','square','gaussian','audio_source'): return ['起点'],'模拟样本'
     if kind in c.SOURCES: return ['起点'],'比特'
     if kind=='sink': return ['比特','模拟样本'],'信宿'
@@ -80,6 +82,10 @@ def describe(program):
         accepts,output=contract(b['kind']); compatible=domain in accepts or b['kind'] in c.SOURCES
         if b['kind'] == 'iq_source':
             q=b['params'];output=('复符号', '复波形', 'OFDM 波形','复波形')[q['mode']];fs=q['rate_hz'];rs=fs/(q['sps'] if q['mode']==1 else q['nfft'] if q['mode']==2 else 1)
+        if b['kind']=='rx_capture_clock':
+            a=b['params']
+            ofdm=c.iq.capture.WAVES[a['modulation']]=='ofdm' and a['nfft'] and a['cp']
+            rs=fs=fs*a['nfft']/(a['nfft']+a['cp']) if ofdm else fs/(a['sps'] or 1)
         if b['kind'] in ('tx_rrc','mod_pam','mod_baseband','mod_fsk2','mod_msk','mod_gmsk'): fs=(p['symbol_rate'] or 1)*(b['params'].get('sps') or 1)
         elif b['kind']=='tx_dsss': fs=(p['symbol_rate'] or 1)*(2**b['params']['degree']-1)
         elif b['kind'] in ('tx_ofdm','tx_scfdma','tx_isac_ofdm'): fs=(p['symbol_rate'] or 1)*(b['params'].get('nfft') or 1)
@@ -234,14 +240,14 @@ def complete_iq_receiver(program):
             stage=make(kind);stage['params'].update(params);stages.append(stage)
         elif kind=='rx_burst_sync':
             next(stage for stage in stages if stage['kind']==kind)['params'].update(params)
-    order=['rx_dc','rx_notch','rx_agc','resample','rx_frequency','rx_matched','rx_timing','rx_burst_sync','rx_self_frame','rx_ofdm_frequency','rx_ofdm','rx_ofdm_tracking','rx_scfdma','rx_dft_despread','rx_carrier','rx_cma','rx_frame','rx_equalizer','rx_noise_estimate']
+    order=['rx_dc','rx_notch','rx_capture_tune','rx_agc','resample','rx_frequency','rx_matched','rx_timing','rx_burst_sync','rx_self_frame','rx_ofdm_frequency','rx_ofdm','rx_ofdm_tracking','rx_scfdma','rx_dft_despread','rx_capture_clock','rx_carrier','rx_cma','rx_frame','rx_equalizer','rx_capture_equalize','rx_noise_estimate','rx_capture_analog']
     stages.sort(key=lambda b:order.index(b['kind']))
     kind='demod_bpsk' if q['mode']==3 else 'demod_'+iq.SCHEMES[q['scheme']]
     demod=next((b for b in p['blocks'] if b['kind'].startswith(('demod_','soft_'))),None)
     if demod is None: demod=make(kind)
     elif demod['kind']!=kind: demod={'id':demod['id'],'kind':kind,'params':make(kind)['params']}
     sink=next((b for b in p['blocks'] if b['kind']=='sink'),None) or make('sink')
-    p['blocks']=[source]+stages+[demod,sink]
+    p['blocks']=[source]+stages+([sink] if 'rx_capture_analog' in existing else [demod,sink])
     return c.normalize(p,draft=True)
 
 
@@ -367,7 +373,8 @@ def shared_prefix(programs):
     builds=[c.build(p) for p in programs]; split=next((i for i,b in enumerate(builds[0]['program']['blocks']) if c.BLOCKS[b['kind']]['category'] in ('demodulator','rx_converter')),None)
     if split is None: raise ValueError('分支需要接收处理。')
     prefix=builds[0]['program']['blocks'][:split]
-    if not any(b['kind'] in c.CHANNELS for b in prefix): raise ValueError('分支需要共享信道。')
+    if not any(b['kind'] in c.CHANNELS or b['kind']=='iq_source' for b in prefix):
+        raise ValueError('分支需要共享信道或同一份 I/Q 录波。')
     globals=('seed','sample_rate','sample_count','symbol_rate')
     for built in builds[1:]:
         if built['program']['blocks'][:split]!=prefix or any(built['program'][k]!=builds[0]['program'][k] for k in globals): raise ValueError('分支须共享完全相同的信源、发送处理、信道和全局参数。')

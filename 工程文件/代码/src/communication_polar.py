@@ -84,7 +84,7 @@ def _bit_llr(alpha, prefix, index):
     return _bit_llr(b+(1-2*partial.astype(float))*a,prefix[half:],index-half)
 
 
-def decode_word(llr,locations,list_size):
+def decode_word(llr,locations,list_size, *, observe=None):
     info=set(map(int,locations)); paths=[(0.,np.empty(0,np.uint8))]; history=[]
     for index in range(len(llr)):
         candidates=[]
@@ -94,6 +94,8 @@ def decode_word(llr,locations,list_size):
                 cost=metric+float(np.logaddexp(0,-(1-2*bit)*value))
                 candidates.append((cost,np.r_[prefix,np.uint8(bit)]))
         paths=sorted(candidates,key=lambda v:v[0])[:list_size]
+        if observe:
+            observe(index,candidates,paths)
         if index<64: history.append({'bit':index,'frozen':index not in info,'path_metrics':[v[0] for v in paths]})
     candidates=[]
     for cost,path in paths:

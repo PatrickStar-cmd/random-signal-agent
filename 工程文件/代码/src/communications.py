@@ -448,7 +448,7 @@ def conv_encode(bits):
     return np.array(output, dtype=np.uint8)
 
 
-def viterbi_decode(bits, trace=False):
+def viterbi_decode(bits, trace=False, *, window=(0, 64)):
     pairs = bits.reshape(-1, 2); scores = [0, math.inf, math.inf, math.inf]; path = np.zeros((len(pairs), 4), dtype=np.uint8);history=[]
     for i, pair in enumerate(pairs):
         updated = [math.inf] * 4
@@ -458,11 +458,11 @@ def viterbi_decode(bits, trace=False):
                 score = scores[prev] + int(pair[0] != expected[0]) + int(pair[1] != expected[1])
                 if score < updated[dest]: updated[dest] = score; path[i, dest] = prev
         scores = updated
-        if i<64: history.append({'step':i+1,'received':pair.tolist(),'scores':[float(v) if math.isfinite(v) else None for v in scores],'predecessors':path[i].tolist()})
+        if window[0] <= i < window[1]: history.append({'step':i+1,'received':pair.tolist(),'scores':[float(v) if math.isfinite(v) else None for v in scores],'predecessors':path[i].tolist()})
     decoded = np.zeros(len(pairs), dtype=np.uint8); state = 0;survivors=[]
     for i in range(len(pairs) - 1, -1, -1):
         decoded[i] = state >> 1
-        if i<64: survivors.append({'step':i+1,'state':state,'bit':int(decoded[i])})
+        if window[0] <= i < window[1]: survivors.append({'step':i+1,'state':state,'bit':int(decoded[i])})
         state = int(path[i, state])
     return (decoded[:-2],{'kind':'viterbi','mode':'hard','history':history,'survivor':survivors[::-1]}) if trace else decoded[:-2]
 

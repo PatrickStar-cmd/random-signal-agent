@@ -128,6 +128,8 @@ window.createCommunicationNotebook=function(core,ctx){
     if(item.kind==='instrument'){dlg.close();return window.restoreCommunicationInstrument(d,item.document)}
     if(item.kind==='board'){dlg.close();return ctx.board.replay(d)}
     if(item.kind==='study'){dlg.close();return window.restoreCommunicationStudy(d)}
+    if(item.kind==='capture'){dlg.close();return window.CommunicationCapture.restore(d,item.document)}
+    if(item.kind==='research'){dlg.close();return window.CommunicationResearch.restore(d,item.document)}
     if(item.kind==='analysis'){dlg.close();return window.restoreCommunicationAnalysis(d)}
     if(!item.document)throw Error('这页记录以批注和图表为主。');
     dlg.close();replaying=true;
@@ -144,6 +146,7 @@ window.createCommunicationNotebook=function(core,ctx){
       else if(d.selectedId)core.selectBlock(d.selectedId);
       if(d.plot)root.querySelector('[data-cm-plot="'+CSS.escape(d.plot)+'"]')?.click();
       if(d.mode!=null)root.querySelector('#cmWhaleScope [data-cw-view="'+CSS.escape(d.mode)+'"]')?.click();
+      if(item.kind==='depth')return window.CommunicationDepth.open(d);
       if(item.kind==='trace')return window.openCommunicationTrace(d.bit);
       if(d.window){
         ctx.layout.showAnalysis('signals');

@@ -6,6 +6,7 @@ from scipy import signal
 from src.communications import constellation, demodulate, numeric
 from src.communication_sweep import interval
 from src.communication_measurements import analyze
+from src import communication_instruments_v063 as bench
 
 SCHEMES = ('bpsk', 'qpsk', 'psk8', 'qam16', 'qam64')
 MAX_WINDOW = 8192
@@ -27,12 +28,13 @@ def _generator(options, start, size):
         points = np.array([0.,1.]) if kind=='bits' else constellation(kind)[1]
         symbols = rng.choice(points, math.ceil(n/sps))
         x = np.repeat(symbols, sps)[start:n]
-    elif kind=='uart':
+    elif kind in ('uart', 'rs1'):
         message = options.get('text','Diting')
         if not isinstance(message,str) or not 1<=len(message)<=100:
             raise ValueError('请输入 1 到 100 个串口字符。')
         frames = []
-        for value in message.encode():
+        stream = bench.uart_packets(message) if kind=='rs1' else message.encode()
+        for value in stream:
             word = [(value>>i)&1 for i in range(8)]
             parity = options.get('parity','none')
             if parity!='none':
@@ -335,6 +337,7 @@ def measure(payload,state=None,jobs=None,session=None):
         event = int(candidates[0])+1 if len(candidates) else None
     scatter,errors = _decisions(a[phase::sps],b[phase::sps] if b is not None else None,scheme,frame_size)
     views = analyze(values,fs or 1,payload.get('analysis',{}),sps,scheme)
+    views.update(bench.analyze(values,fs or 1,scheme,phase,sps,payload.get('analysis',{}),views))
     if trigger in ('clip','residual'):
         if trigger=='residual' and b is None:
             raise ValueError('请将对照序列接入 B 路。')

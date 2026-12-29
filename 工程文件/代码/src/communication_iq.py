@@ -11,6 +11,7 @@ from src import communication_dsp as dsp, communication_algorithms as algorithms
 from src import communication_rf as rf, communication_runtime as runtime
 from src import communication_waveform_v049 as waveform
 from src import communication_framing_v0410 as framing
+from src import communication_capture_dsp as capture
 
 SCHEMES = ('bpsk', 'qpsk', 'qam16', 'qam64', 'psk8', 'qam256')
 DOMAINS = ('复符号', '复波形', 'OFDM 波形', '复采样波形')
@@ -18,7 +19,7 @@ MAX_SAMPLES = 262144
 RECEIVERS = {'rx_agc', 'rx_frequency', 'rx_carrier', 'rx_noise_estimate', 'rx_cma',
              'rx_matched', 'rx_timing', 'rx_frame', 'rx_equalizer', 'rx_ofdm',
              'rx_ofdm_frequency', 'rx_ofdm_tracking', 'rx_dc', 'rx_notch', 'resample','rx_burst_sync',
-             'rx_scfdma','rx_dft_despread','rx_self_frame'}
+             'rx_scfdma','rx_dft_despread','rx_self_frame', *capture.KINDS}
 
 
 def encoded(samples):
@@ -26,6 +27,7 @@ def encoded(samples):
 
 
 def register(block, number, field, blocks):
+    capture.register(block, number, field)
     samples = np.tile(np.array([1+1j, -1+1j, -1-1j, 1-1j])/math.sqrt(2), 32)
     def select(label, default, labels):
         return field(label, default, 'select', choices=list(labels), choice_labels=labels)
@@ -245,7 +247,23 @@ def build(p):
         def fail(message): raise ValueError(f'第 {index+1} 块：{message}')
         if index==0: pass
         elif k in RECEIVERS:
-            if domain in ('比特','LLR'): fail('接收处理位于解调之前。')
+            if domain in ('比特','LLR','模拟样本'): fail('接收处理位于解调之前。')
+            if k in capture.KINDS:
+                if domain!='复符号' or q['mode']!=0 or count<2:
+                    fail('自主接收积木连接符号采样模式的 I/Q 录波，至少 2 点。')
+                a=b['params']
+                if k=='rx_capture_clock':
+                    mode=capture.WAVES[a['modulation']]
+                    if capture.mapping(mode)!=scheme: fail('录波信源接收调制须匹配恢复后的判决星座。')
+                    count-=a['start']
+                    if mode=='ofdm':
+                        if a['cp']>a['nfft']: fail('循环前缀长度须在 FFT 点数以内。')
+                        count=count//(a['nfft']+a['cp'])*a['nfft']
+                    else:
+                        count=int(count//a['sps'])
+                        dynamic_count=bool(a['timing'])
+                    if count<1: fail('请增加录波采样数或调小首段起点。')
+                if k=='rx_capture_analog': domain='模拟样本'
             if domain=='复采样波形' and k not in ('rx_self_frame','rx_agc','rx_dc','rx_notch'):
                 fail('连续录波先进行物理帧捕获，再处理恢复符号。')
             if k=='rx_self_frame':
@@ -290,12 +308,15 @@ def build(p):
             if q['mode']!=3 and q['dft_spread'] and 'rx_dft_despread' not in consumed:fail('先完成 IDFT 解扩。')
             count=(count-(q['preamble_length'] if 'rx_frame' in consumed else 0))*len(dsp.constellation(scheme)[0][0]);domain='比特'
         elif k=='sink':
-            if index!=len(blocks)-1 or domain!='比特': fail('录波接收链路以匹配解调和信宿结束。')
+            if index!=len(blocks)-1 or domain not in ('比特','模拟样本'): fail('录波接收链路以匹配解调和信宿结束。')
         else: fail('录波链路请选择接收处理、匹配解调与信宿。')
         if count>MAX_SAMPLES*8: fail('请减少录波长度或重采样倍率。')
         plan.append({'id':b['id'],'kind':k,'label':c.BLOCKS[k]['label'],'input_count':before,'count':count,'output':domain})
         if dynamic_count: plan[-1]['dynamic_count']=True
     token=hashlib.sha256(json.dumps(p,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()).hexdigest()
+    if domain=='模拟样本':
+        return {'program':p,'token':token,'plan':plan,'source_kind':'analog','transport':'iq','model':'I/Q 录波   模拟解调',
+                'summary':f'{len(blocks)} 个积木   {count} 个模拟样本'}
     return {'program':p,'token':token,'plan':plan,'source_kind':'digital','transport':'iq','model':'I/Q 录波   接收回放',
             'summary':f'{len(blocks)} 个积木   {len(samples(q))} 个录波采样   '+('接收长度由实际帧头确定' if dynamic_count else f'{count} 个接收比特')}
 
@@ -309,7 +330,17 @@ def run(compiled):
     for index,b in enumerate(p['blocks']):
         runtime.enter(b); k=b['kind']; params=b['params']
         before=len(data)
-        if k=='rx_self_frame':
+        if k=='rx_capture_tune':
+            data=capture.tune(data,fs,**params)
+        elif k=='rx_capture_clock':
+            data,fs,recovery['sampling']=capture.recover(data,fs,params)
+        elif k=='rx_capture_equalize':
+            data,recovery['blind_eq']=capture.equalize(data,points,**params)
+        elif k=='rx_capture_analog':
+            decisions=data
+            data=capture.analog(data,fs,params['method'])
+            recovery['analog']=capture.LABELS[capture.ANALOG[params['method']]]
+        elif k=='rx_self_frame':
             bits,details,_=framing.receive_stream(data,params)
             data=(1-2*bits.astype(float)).astype(complex)
             recovery['self_frame']=details;wireless[k]=details
@@ -375,8 +406,16 @@ def run(compiled):
                        frame_count=frame_count,frame_errors=details['failed_packets'],
                        fer=details['failed_packets']/frame_count if frame_count else None)
     received_summary=f"{metrics['received_bits']} 位通过 CRC   {len(data)} 位业务重组" if 'self_frame' in recovery else f'{len(data)} 个接收比特'
+    if 'analog' in recovery:
+        scheme=recovery['analog']
+        received_summary=f'{len(data)} 个模拟样本'
+        metrics.update(received_bits=0,received_samples=len(data))
+        points=np.array([])
+    elif 'sampling' in recovery:
+        _,idx=dsp.decisions(decisions,scheme)
+        metrics['evm_percent']=float(100*np.mean(abs(decisions-points[idx])**2)**.5)
     return {'token':compiled['token'],'seed':p['seed'],'summary':f'{len(p["blocks"])} 个积木   {len(original)} 个录波采样   {received_summary}','model':compiled['model'],'transport':'iq','plan':plan,'metrics':metrics,
-            'sink':{'kind':'digital','values':data[:256].tolist(),'reference':[],'count':len(data),'plot_count':min(256,len(data)),'sample_rate':None},
+            'sink':{'kind':compiled['source_kind'],'values':data[:256].tolist(),'reference':[],'count':len(data),'plot_count':min(256,len(data)),'sample_rate':fs if 'analog' in recovery else None},
             'channel':view(original,c.CONFIG['plot_points'],q['rate_hz']),
             'advanced':{'scheme':scheme.upper(),'sample_rate':q['rate_hz'],'transmitter':view(original,256,q['rate_hz']),
                         'warnings':[],'spectrum':spectrum,'recovery':recovery,'stages':snapshots,'wireless':wireless,'iq':{'name':q['name'],'samples':len(original),'center_hz':q['center_hz'],'metric_reference':'接收录波'}},

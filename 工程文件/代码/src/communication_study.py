@@ -366,7 +366,7 @@ def _candidate(base,cfg,params,scheme):
             _coding(chain,v)
         else:
             wb.set_parameter(doc,path,v)
-            if path.startswith('linear/') and path.endswith(('/factor','/columns')):
+            if path.startswith('linear/') and path.endswith(('/factor','/columns','/width')):
                 key,param=path.split('/')[1:]
                 b=next(b for b in chain if b['id']==key)
                 other=c.PAIRS.get(b['kind']) or next((k for k,t in c.PAIRS.items() if t==b['kind']),None)

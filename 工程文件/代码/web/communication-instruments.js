@@ -109,6 +109,7 @@ window.createCommunicationInstruments = function(core,ctx) {
   'use strict';
   const {byId,esc,get,download}=core;
   const {outputs,csv,parseCSV}=window.CommunicationMeasurements;
+  const station=window.CommunicationStation;
   const readRows=()=>window.CommunicationMeasurements.observations(ctx.observations(),ctx.meta());
   function selected(id,rows=readRows()) {
     const key=id || (ctx.graphEditor?.active() && ctx.graphEditor.selectedKey()) || get().selectedId;
@@ -121,7 +122,7 @@ window.createCommunicationInstruments = function(core,ctx) {
   const tools=[
     ['scope','〰️','数字示波器'],['spectrum','📶','频谱分析仪'],['constellation','✨','星座分析仪'],['eye','👁️','眼图分析仪'],
     ['errors','📉','误码率测试仪'],['generator','🎛️','信号发生器'],['correlation','🔗','相关分析仪'],['timefreq','🌊','时频分析仪'],
-    ...window.CommunicationBench.tools
+    ...window.CommunicationBench.tools,...station.tools
   ];
   const option=items=>Object.entries(items).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('');
   const input=(id,label,value,min,max,step='any')=>'<label>'+label+'<input type="number" id="ci'+id+'" min="'+min+'" max="'+max+
@@ -133,13 +134,14 @@ window.createCommunicationInstruments = function(core,ctx) {
   const settings=select('Scheme','判决方式',{...formats,analog:'模拟波形'})+input('Sps','每符号采样',8,1,256,1)+input('Phase','判决点  从 0 起',4,0,7,1)+
     input('Frame','每帧位数',64,1,65536,1)+select('Trigger','A 路 I 触发',{free:'自由',rising:'上升沿',falling:'下降沿',clip:'幅度越限',residual:'A/B 残差越限',decision:'判决差错',loss:'同步失锁'})+
     input('Level','触发电平',0,-1e9,1e9)+input('Offset','起始点',0,0,262143,1)+input('Count','窗口点数',1024,1,8192,1)+input('Pre','触发前点数',100,0,8191,1)+input('Post','触发后点数',250,0,8191,1);
-  const generator=select('Shape','波形',{...formats,uart:'UART 串口',sine:'正弦波',square:'方波',chirp:'线性扫频  1 秒',dual:'双音',noise:'高斯噪声'})+
+  const generator=select('Shape','波形',{...formats,uart:'UART 串口',rs1:'RS1 丢包与重传',sine:'正弦波',square:'方波',chirp:'线性扫频  1 秒',dual:'双音',noise:'高斯噪声'})+
     input('Rate','采样率 / Hz',4096,.001,1e9)+input('Amplitude','幅度',1,0,1e6)+input('Angle','相位 / °',0,-360,360)+
     input('Frequency','波形频率 / Hz',128,0,5e8)+input('Frequency2','第二频率 / Hz',1024,0,5e8)+
     input('SNR','信噪比 / dB',14,-40,120)+input('Seed','随机种子',42,0,2147483647,1)+input('Cfo','载波频偏 / Hz',0,-5e8,5e8)+
     '<label>串口文本<input type="text" maxlength="100" id="ciUART" value="Diting"></label>';
   const controls={
     ...window.CommunicationBench.controls(select),
+    ...station.controls(select),
     scope:select('Axis','分量',{i:'I',q:'Q',both:'I 与 Q',magnitude:'幅度'})+
       '<button type="button" id="ciZoom">测量选区</button><button type="button" id="ciReset">还原</button>',
     spectrum:select('Spectral','显示',{psd:'Welch 功率谱',fft:'FFT 幅度谱'}),
@@ -148,6 +150,7 @@ window.createCommunicationInstruments = function(core,ctx) {
   };
   const extras={
     ...window.CommunicationBench.extras(input,select),
+    ...station.extras(input,select),
     constellation:'<details><summary>判决分组与聚类中心</summary><div id="ciGroups"></div></details>',
     generator:'<div class="ci-fields">'+generator+'</div><p>采样信噪比设为 120 dB 关闭加噪。数字波形使用采集设置中的每符号采样点数。</p>'+
       '<button id="ciApply" type="button" class="ci-primary">接入 A 输出与 B 参考</button>'
@@ -165,8 +168,7 @@ window.createCommunicationInstruments = function(core,ctx) {
     '<label>CSV / TXT 或音频<input type="file" id="ciFile" accept=".csv,.txt,audio/*"></label></div>'+
     '<p>支持序号、时间（秒）和相邻的 I/Q 列。保留前 4 路，每路最多 200000 点。仪器 CSV 自动恢复采样率和判决设置。</p></details>'+
     '<button type="button" id="ciRefresh">刷新来源</button><button type="button" id="ciEvent">截取事件</button><output id="ciStatus" role="status"></output></div>'+
-    '<div class="ci-tools" aria-label="选择可见仪器">'+tools.map(([key,emoji,label])=>
-      '<button type="button" data-ci-tool="'+key+'" aria-pressed="true">'+emoji+' '+label+'</button>').join('')+'</div>'+
+    station.bar(select,tools)+
     '<div id="ciLegend"></div><div class="ci-linked"><div class="ci-cursors">'+['P','Q'].map(k=>'<label>游标 '+k+'<input type="range" id="ciCursor'+k+'" min="0" max="1" step="1"></label>').join('')+'</div>'+
     '<output id="ciRange"></output><button type="button" id="ciLinkedZoom">同步放大</button><button type="button" id="ciLinkedReset">还原</button>'+
     select('PinView','图表',Object.fromEntries(tools.filter(t=>t[0]!=='generator').map(([key,,label])=>[key,label])))+
@@ -262,6 +264,7 @@ window.createCommunicationInstruments = function(core,ctx) {
       else if(sources.has('values'))pair('values',sources.has('reference')?'reference':'');
       else pair('generator','ideal');
     }
+    return observations;
   }
   function descriptor(key) {
     const s=sources.get(key);
@@ -276,7 +279,9 @@ window.createCommunicationInstruments = function(core,ctx) {
       const bad=panel.querySelector('input:invalid');
       if(bad){panel.open=true;panel.hidden=false;bad.reportValidity();throw Error('请核对采集和发生器参数。');}
     }
-    return {...window.CommunicationBench.settings($),channels:specs,count:num('Count'),offset:num('Offset'),sps:num('Sps'),phase:num('Phase'),frame_size:num('Frame'),
+    const config=window.CommunicationBench.settings($);
+    config.analysis.protocol=$('Protocol').value;
+    return {...config,channels:specs,count:num('Count'),offset:num('Offset'),sps:num('Sps'),phase:num('Phase'),frame_size:num('Frame'),
       trigger:$('Trigger').value,level:num('Level'),scheme:$('Scheme').value,transform:$('Transform').value,
       generator:{kind:$('Shape').value,sample_rate:num('Rate'),frequency:num('Frequency'),frequency2:num('Frequency2'),
         amplitude:num('Amplitude'),phase:num('Angle'),sps:num('Sps'),snr:num('SNR'),seed:num('Seed'),offset_hz:num('Cfo'),text:$('UART').value,parity:$('Parity').value}};
@@ -303,6 +308,7 @@ window.createCommunicationInstruments = function(core,ctx) {
         const src=sources.get($('Source'+channels[i]).value);
         if(src.originalRate!==undefined)s.sample_rate=src.originalRate;
       });
+      desk.archive(snapshot,data);
       snapshot=data;
       const n=data.count;
       for(const name of ['P','Q'])$('Cursor'+name).max=n-1;
@@ -331,13 +337,13 @@ window.createCommunicationInstruments = function(core,ctx) {
       fields:Object.fromEntries([...dialog.querySelectorAll('select,input[type=number],input[type=text]')]
         .filter(e=>!/^ci(Source|Import|Pin)/.test(e.id)).map(e=>[e.id,e.value])),
       visible:tools.filter(([key])=>!dialog.querySelector('[data-ci-card="'+key+'"]').hidden).map(([key])=>key),
-      cursors:[num('CursorP'),num('CursorQ')],view:$('PinView').value
+      cursors:[num('CursorP'),num('CursorQ')],view:$('PinView').value,layout:desk.layout()
     };
   }
   function measurementSetup(){
     const config=setup();
     for(const [id,value] of Object.entries(measuredSetup.fields)){
-      if(!['ciAxis','ciSpectral','ciCross','ciChannelPlot','ciNoisePlot','ciSyncPlot','ciFilterPlot'].includes(id))
+      if(!/Plot$/.test(id) && !['ciAxis','ciSpectral','ciCross','ciLayout','ciMath','ciScale','ciPersistence','ciDecay','ciNote','ciBaseline','ciMarker','ciMathGain','ciJump'].includes(id))
         config.fields[id]=value;
     }
     return config;
@@ -357,6 +363,7 @@ window.createCommunicationInstruments = function(core,ctx) {
       b.setAttribute('aria-pressed',String(on));
     }
     $('PinView').value=config.view;
+    desk.restore(config.layout);
   }
   function setCursors(config){
     $('CursorP').value=config.cursors[0];$('CursorQ').value=config.cursors[1];render();
@@ -442,8 +449,8 @@ window.createCommunicationInstruments = function(core,ctx) {
       logic:{'UART 帧数':snapshot.logic.frames.length,'UART 异常帧数':snapshot.logic.frames.filter(f=>!f.stop||!f.parity).length},
       filter:{'直流增益 / dB':snapshot.filter.gain_db[0],'峰值增益 / dB':Math.max(...snapshot.filter.gain_db)}
     };
-    Object.assign(metrics,extra[key]);
-    const summary=info+'  '+snapshot.count+' 点  '+readout+'  '+$('Range').textContent;
+    Object.assign(metrics,extra[key],station.metrics(snapshot)[key]);
+    const summary=[info,snapshot.count+' 点',readout,$('Range').textContent,$('Note').value].filter(Boolean).join('  ');
     await window.communicationNotebook.add({kind:'instrument',title:labels[key]+'  '+snapshot.channels[0].label,
       summary,document:measuredDocument,details,
       metrics:Object.fromEntries(Object.entries(metrics).filter(([,v])=>Number.isFinite(v))),
@@ -454,20 +461,27 @@ window.createCommunicationInstruments = function(core,ctx) {
   $('Refresh').onclick=act(async()=>{await refresh();await measure();});
   $('Apply').onclick=act(async()=>{
     const s=sources.get('generator');
-    s.scheme=$('Shape').value==='uart'?'bits':$('Shape').value;
+    s.scheme=['uart','rs1'].includes($('Shape').value)?'bits':$('Shape').value;
     s.sps=num('Sps');
+    if($('Shape').value==='rs1'){
+      const size=new TextEncoder().encode($('UART').value).length;
+      const width=$('Parity').value==='none'?10:11;
+      $('Count').value=Math.min(8192,(4*(9+size)*width+3)*s.sps);
+      $('Protocol').value='rs1';$('Baud').value=0;
+    } else if($('Shape').value==='uart')$('Protocol').value='uart';
     pair('generator','ideal');
     await measure();
   });
   $('SourceA').onchange=sourceChanged;
   $('Sps').onchange=()=>setSps(num('Sps'));
-  $('Shape').onchange=()=>{
+  $('Shape').onchange=event=>{
     const kind=$('Shape').value;
     $('Frequency').parentNode.hidden=!['sine','dual','chirp','square'].includes(kind);
     $('Frequency2').parentNode.hidden=!['dual','chirp'].includes(kind);
     $('Cfo').parentNode.hidden=!(kind in formats) || kind==='bits';
-    $('UART').parentNode.hidden=kind!=='uart';
-    $('Scheme').value=kind==='uart'?'bits':kind in formats?kind:'analog';
+    $('UART').parentNode.hidden=!['uart','rs1'].includes(kind);
+    if(kind==='rs1' && event)$('SNR').value=120;
+    $('Scheme').value=['uart','rs1'].includes(kind)?'bits':kind in formats?kind:'analog';
   };
   $('Shape').onchange();
   $('Event').onclick=act(async()=>{
@@ -555,12 +569,16 @@ window.createCommunicationInstruments = function(core,ctx) {
       c.fillText(label(xmin+(xmax-xmin)*i/4),xx,y1+15,44);
     }
     c.strokeStyle='#cedff2';c.stroke();
-    const left=['scope','sync','logic','timefreq'].includes(key);
+    const left=['scope','sync','logic','timefreq','protocol'].includes(key);
     c.textAlign=left?'right':'left';c.fillText(yUnit,left?x0-6:x0,12,left?x0-6:x1-x0);
     c.textAlign='right';c.fillText(xUnit,x1,height-2);
     function path(xv,yv,color=colors[0],stroke=1.4) {
       c.beginPath();c.lineWidth=stroke;c.strokeStyle=color;
-      yv.forEach((v,i)=>c.lineTo(x(xv?xv[i]:i),y(v)));
+      yv.forEach((v,i)=>{
+        if(v===null)return;
+        if(i && yv[i-1]===null)c.moveTo(x(xv?xv[i]:i),y(v));
+        else c.lineTo(x(xv?xv[i]:i),y(v));
+      });
       c.stroke();
     }
     function dot(a,b,size,color) {
@@ -608,22 +626,28 @@ window.createCommunicationInstruments = function(core,ctx) {
     const data=snapshot, p=num('CursorP'), q=num('CursorQ');
     const mode=$('Axis').value;
     const list=data.channels.map(s=>mode==='magnitude'?s.i.map((v,k)=>Math.hypot(v,s.q[k])):mode==='q'?s.q:s.i);
-    const peak=Math.max(...data.channels.map(s=>s.peak))*1.07 || 1;
+    const overlay=desk.overlay(data,mode);
+    const auto=Math.max(...data.channels.map(s=>s.peak),...overlay.map(s=>s.max))*1.07 || 1;
+    const peak=num('Scale')>0?num('Scale'):auto;
     const x=list[0].map((_,i)=>time(i));
-    const ymin=mode==='magnitude'?0:-peak;
+    const ymin=mode==='magnitude' && !overlay.length?0:-peak;
     const view=graph('scope',[x[0],x.at(-1) || time(1)],[ymin,peak],data.sample_rate?'时间 / s':'采样序号','幅度');
     const {c}=view;
+    c.save();c.beginPath();c.rect(view.x0,view.y0,view.x1-view.x0,view.y1-view.y0);c.clip();
+    desk.history(view,x,mode);
     list.forEach((row,k)=>{
       view.path(x,row,colors[k],k===0?1.8:1.25);
       if(mode==='both') {
         c.setLineDash([3,3]);view.path(x,data.channels[k].q,colors[k]);c.setLineDash([]);
       }
     });
+    for(const row of overlay)view.path(x,row.values,row.color,1.8);
+    c.restore();
     link('scope',view);
     for(const i of [p,q])view.dot(time(i),list[0][i],3,'#b13b73');
     const delta=data.sample_rate?fmt((q-p)/data.sample_rate,' s'):fmt(q-p,' 点');
     info('scope','P → Q  Δ '+delta+'    '+list.map((row,i)=>channels[i]+'  '+fmt(row[p])+' → '+fmt(row[q])+'  Δ '+fmt(row[q]-row[p])).join('    ')+
-      (mode==='both'?'    实线 I  虚线 Q':''));
+      (mode==='both'?'    实线 I  虚线 Q':'')+'\n'+desk.scopeSummary(data,overlay,peak));
 
   }
   function spectrum() {
@@ -637,6 +661,7 @@ window.createCommunicationInstruments = function(core,ctx) {
       view.c.fillStyle='#9edfd95c';view.c.fillRect(lo,view.y0,hi-lo,view.y1-view.y0);
     }
     view.path(x,values,colors[1]);
+    desk.spectrum(view,x,values,unit);
     info('spectrum','峰值频率 '+fmt(data.peak_hz,' '+unit)+'    99% 占用带宽 '+fmt(data.bandwidth,' '+unit));
   }
   function constellation() {
@@ -729,9 +754,13 @@ window.createCommunicationInstruments = function(core,ctx) {
     link('timefreq',view,waterfall);
     info('timefreq','峰值 '+fmt(max,' dB')+'    深蓝 → 金色  '+fmt(max-65,' dB')+' → '+fmt(max,' dB')+'    '+frames.length+' 个时刻');
   }
+  const desk=station.install({$,dialog,render,measure,act,fmt,status,labels,
+    snap:()=>snapshot,source:()=>sources.get($('SourceA').value),frozen:()=>!!frozen});
   const plots={scope,spectrum,constellation,eye,errors,correlation,timefreq,
+    ...station.plots({$,graph,range,fmt,info,pct,colors,snap:()=>snapshot,time,timeUnit,link}),
     ...window.CommunicationBench.plots({$,graph,range,fmt,info,pct,colors,formats,snap:()=>snapshot,time,timeUnit,link})};
   const empty={
+    ...station.empty,
     modulation:'请选择数字调制判决，至少采集 8 个变化的符号。',
     channel:'A 接收、B 发送，至少采集 8 点变化的参考信号。',
     noise:'使用 A 路或 A − B 的 I 分量，请采集至少 8 点有变化的噪声。',
@@ -750,6 +779,7 @@ window.createCommunicationInstruments = function(core,ctx) {
       canvas.hidden=!!missing;
       if(key==='constellation')$('Groups').parentNode.hidden=!!missing;
       if(missing)info(key,empty[key]);else draw();
+      desk.decorate(key,missing);
     }
   }
   for(const id of ['CursorP','CursorQ'])$(id).oninput=render;
@@ -762,7 +792,9 @@ window.createCommunicationInstruments = function(core,ctx) {
   });
   for(const card of dialog.querySelectorAll('[data-ci-card]')){
     const key=card.dataset.ciCard;
-    if(key!=='generator')card.addEventListener('click',()=>$('PinView').value=key);
+    if(key!=='generator')card.addEventListener('click',()=>{
+      if($('PinView').value!==key){$('PinView').value=key;if($('Note').value)render();}
+    });
   }
   $('Transform').onchange=act(measure);
   dialog.querySelectorAll('[data-ci-tool]').forEach(button=>{
@@ -789,6 +821,38 @@ window.createCommunicationInstruments = function(core,ctx) {
   });
   byId('cmInstruments').onclick=open;
   window.openCommunicationInstruments=open;
+  window.openChannelSounder=async(outputId,referenceId)=>{
+    const {taps,spacing}=get().program.blocks.find(b=>b.id===outputId).params;
+    release();
+    const rows=await refresh();
+    const node=id=>{
+      const row=selected(id,rows).a;
+      if(!row)throw Error('请先运行多径链路，采集信道输入与输出。');
+      return 'node:'+rows.indexOf(row);
+    };
+    pair(node(outputId),node(referenceId));
+    $('Taps').value=Math.min(32,1+(taps.split(',').length-1)*spacing);
+    $('Trigger').value='free';
+    $('Count').value=Math.min(8192,sources.get($('SourceA').value).count);
+    $('SounderPlot').value='pdp';
+    if(!dialog.open)dialog.showModal();
+    await measure();
+    desk.jump('sounder');
+  };
+  window.communicationCapture=()=>snapshot?structuredClone({channels:snapshot.channels,sample_rate:snapshot.sample_rate,
+    offset:snapshot.offset,count:snapshot.count,frozen:!!frozen}):null;
+  window.receiveCommunicationCapture=async({sample_rate,channels:rows,scheme='analog',sps=1,phase})=>{
+    if(!rows?.length || rows.length>4)throw Error('请传入一至四路采样。');
+    if(pending)throw Error('请等待本次测量结束。');
+    imports=rows.map((row,index)=>({source:'data',group:'实验采样',label:row.label || '通道 '+channels[index],
+      i:row.i,q:row.q,count:row.i.length,sample_rate:row.sample_rate??sample_rate,sps,phase,scheme}));
+    if(!dialog.open)dialog.showModal();
+    release();await refresh();pair('file:0');
+    imports.forEach((s,k)=>$('Source'+channels[k]).value='file:'+k);
+    $('Trigger').value='free';$('Count').value=Math.min(8192,imports[0].count);
+    await measure();
+    desk.jump('scope');
+  };
   const whale=window.createCommunicationWhale?.(core,{...ctx,selected,open});
   return {open,measure,refresh,selected,observe:()=>whale?.observe()};
 };

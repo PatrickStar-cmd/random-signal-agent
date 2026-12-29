@@ -25,10 +25,11 @@ window.createCommunicationStudy=function(core,ctx,ui) {
   function notebook(){
     el('Research').innerHTML=`<div class="ca-archive">
       <label>${kind==='Optimize'?'优化':'实验'}记录<select id="caHistory"></select></label>
-      <div class="ca-row"><button id="caPairOpen">配对统计</button><button id="caAdaptiveOpen">自适应实验</button></div>
+      <div class="ca-row"><button id="caPairOpen">配对统计</button><button id="caAdaptiveOpen">自适应实验</button><button id="caResearchOpen">智能研究</button></div>
       <div class="ca-row"><button id="caRestoreStudy">打开记录</button><button id="caNewStudy">从画布新建</button>
       <button id="caImportStudy">导入 JSON</button><input type="file" id="caStudyFile" accept=".json,application/json" hidden></div>
       </div><div id="caEditor"></div>`;
+    el('ResearchOpen').onclick=()=>window.CommunicationResearch.open();
     el('PairOpen').onclick=()=>window.openCommunicationAnalysis('paired',{a:active()});
     el('AdaptiveOpen').onclick=()=>window.openCommunicationAnalysis('adaptive',{a:active(),limit_ber:plan?.settings.limit_ber});
     el('RestoreStudy').onclick=()=>task(async()=>{

@@ -1,0 +1,54 @@
+/* The sonogram and the notebook share one sample window. */
+#cmCapture {
+  --cc-ink:#123f58;--cc-paper:#fffef7;--cc-tint:#e9f5f3;--cc-rule:#9dc5cb;--cc-sea:#0e6579;
+  width:min(1280px,96vw);max-width:96vw;max-height:92dvh;padding:0;margin:auto;overflow:auto;
+  font:14px/1.55 "Microsoft YaHei",sans-serif;color:var(--cc-ink);background:var(--cc-paper);
+  border:2px solid #277587;border-radius:12px;box-shadow:0 15px 64px #0528385c;
+}
+[data-theme=dark] #cmCapture{--cc-ink:#daf5f5;--cc-paper:#103246;--cc-tint:#143e50;--cc-rule:#497887;--cc-sea:#106783}
+#cmCapture::backdrop{background:#072c436e}
+#cmCapture *{box-sizing:border-box;min-width:0}
+#cmCapture [hidden]{display:none!important}
+#cmCapture :is(header,.cc-row,nav,.cc-values,.cc-blocks){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cmCapture header{background:#105a70;color:#fff;position:sticky;z-index:3;top:0;padding:10px 16px}
+#cmCapture h3{font-size:18px;color:inherit;margin:0}
+#ccStatus{flex:1;min-width:120px;font-size:13px;color:#defcf9}
+#ccStatus.cc-error{color:#ffd5ad}
+#cmCapture .cc-layout{display:grid;grid-template-columns:minmax(265px,27%) minmax(0,1fr)}
+#cmCapture aside{padding:14px;background:var(--cc-tint);border-right:3px double var(--cc-rule)}
+#cmCapture .cc-sheet{padding:16px 21px;background:repeating-linear-gradient(transparent 0 26px,#48909113 26px 27px)}
+#cmCapture h4{color:inherit;font-size:16px;padding-bottom:6px;border-bottom:2px solid var(--cc-rule);margin:4px 0 10px}
+#cmCapture .cc-two{display:grid;grid-template-columns:1fr 1fr;gap:3px 9px}
+#cmCapture label{display:block;font-size:13px;font-weight:500;margin:5px 0;color:inherit}
+#cmCapture :is(input,select,textarea,button){color:var(--cc-ink);background:var(--cc-paper);padding:6px 8px;border-radius:6px;border:1.5px solid var(--cc-rule);font:inherit;min-height:34px;height:auto}
+#cmCapture :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;text-overflow:ellipsis;margin-top:3px}
+#cmCapture label.cc-check{display:flex;align-items:center;align-self:end;gap:5px}
+#cmCapture input[type=checkbox]{width:17px;accent-color:var(--cc-sea)}
+#cmCapture button{cursor:pointer;font-weight:600;padding:5px 10px;transition:none}
+#cmCapture .cc-layout button:is(.cc-primary,:hover,[aria-pressed=true]){color:white;background:var(--cc-sea);border-color:#185570}
+#cmCapture .cc-sheet nav button[aria-pressed=true]{background-color:#105e75;color:white}
+#cmCapture :is(nav,details,.cc-row,.cc-summary){margin:10px 0}
+#cmCapture .cc-primary{flex:1;min-width:115px}
+#cmCapture nav button{flex:1;min-width:100px}
+#cmCapture summary{font-weight:600;cursor:pointer}
+#cmCapture canvas{display:block;width:100%;height:auto;max-width:100%;border:2px solid #427b87;border-radius:7px}
+#cmCapture p{color:inherit;overflow-wrap:anywhere;margin:8px 0}
+#cmCapture .cc-values{font:500 13px/1.5 "Microsoft YaHei",sans-serif;gap:5px 16px;overflow-wrap:anywhere}
+#cmCapture .cc-values b{font-size:16px}
+#cmCapture .cc-table{max-width:100%;overflow:auto;max-height:340px;margin:8px 0 15px;border-bottom:1px solid var(--cc-rule)}
+#cmCapture table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;color:inherit;background:var(--cc-paper);font-variant-numeric:tabular-nums}
+#cmCapture :is(th,td){padding:5px 9px;border-bottom:1px solid var(--cc-rule);color:inherit;text-align:left}
+#cmCapture th{position:sticky;top:0;background:var(--cc-tint);z-index:1}
+#cmCapture code{display:block;max-width:50ch;overflow-wrap:anywhere;white-space:pre-wrap;color:inherit}
+#cmCapture meter{width:70px;accent-color:#218c8a}
+#cmCapture .cc-bars{display:flex;gap:2px;align-items:end;height:100px;background:#103f53}
+#cmCapture .cc-bars i{flex:1;background:#6de1d8}
+#cmCapture .cc-blocks span{color:white;background:#17698a;padding:9px 11px;border:2px solid #054d6d;border-radius:8px;font-weight:600}
+#cmCapture .cc-blocks span:not(:first-child,:last-child){background:#167967;border-color:#085e59}
+#cmCapture .cc-blocks span:last-child{background:#a85642;border-color:#7c3a2d}
+@media(max-width:850px){
+  #cmCapture .cc-layout{grid-template-columns:100%}
+  #cmCapture :is(aside,.cc-sheet){padding:12px;border:0}
+  #cmCapture header{padding:7px 10px}
+  #cmCapture h3{font-size:15px}
+}

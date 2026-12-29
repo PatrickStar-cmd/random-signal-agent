@@ -88,7 +88,7 @@ def ldpc_encode(bits):
     return np.concatenate((data, parity), axis=1).ravel().astype(np.uint8)
 
 
-def ldpc_decode(llr, iterations=30, scale=.8):
+def ldpc_decode(llr, iterations=30, scale=.8, *, observe=None):
     """Flooding normalized min-sum with syndrome termination, batched frames."""
     channel = np.clip(np.asarray(llr, dtype=float).reshape(-1, 128), -60, 60)
     h = ldpc_matrix(); rows, cols = np.nonzero(h)
@@ -108,6 +108,8 @@ def ldpc_decode(llr, iterations=30, scale=.8):
             posterior[:, col] += incoming[:, edge]
         hard = (posterior < 0).astype(np.uint8)
         syndrome = (hard @ h.T) % 2
+        if observe:
+            observe(used, posterior, syndrome)
         history.append({'iteration':used,'unsatisfied_checks':int(syndrome.sum()),'posterior':posterior[0,:32].tolist(),'hard_bits':hard[0,:32].tolist()})
         if not np.any(syndrome):
             break
@@ -115,7 +117,7 @@ def ldpc_decode(llr, iterations=30, scale=.8):
     return hard[:, :64].ravel(), {'iterations': used, 'failed_codewords': int(np.count_nonzero(np.any(syndrome, axis=1))), 'learning':{'kind':'ldpc','history':history}}
 
 
-def soft_viterbi(llr, trace=False):
+def soft_viterbi(llr, trace=False, *, window=(0, 64)):
     from src.communications import transition
     pairs = np.asarray(llr).reshape(-1, 2)
     scores = np.array([0., np.inf, np.inf, np.inf]); paths = np.zeros((len(pairs), 4), dtype=np.uint8);history=[]
@@ -129,11 +131,11 @@ def soft_viterbi(llr, trace=False):
                 if cost < updated[dest]:
                     updated[dest] = cost; paths[i, dest] = previous
         scores = updated - np.min(updated)
-        if i<64: history.append({'step':i+1,'received':pair.tolist(),'scores':[float(v) if np.isfinite(v) else None for v in scores],'predecessors':paths[i].tolist()})
+        if window[0] <= i < window[1]: history.append({'step':i+1,'received':pair.tolist(),'scores':[float(v) if np.isfinite(v) else None for v in scores],'predecessors':paths[i].tolist()})
     bits = np.zeros(len(pairs), dtype=np.uint8); state = 0;survivors=[]
     for i in range(len(pairs) - 1, -1, -1):
         bits[i] = state >> 1
-        if i<64: survivors.append({'step':i+1,'state':state,'bit':int(bits[i])})
+        if window[0] <= i < window[1]: survivors.append({'step':i+1,'state':state,'bit':int(bits[i])})
         state = int(paths[i, state])
     return (bits[:-2],{'kind':'viterbi','mode':'soft','history':history,'survivor':survivors[::-1]}) if trace else bits[:-2]
 

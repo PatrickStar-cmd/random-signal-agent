@@ -61,6 +61,9 @@ window.createCommunicationExperience = function (core) {
   const notebook=window.createCommunicationNotebook?.(core,lab);
   window.createCommunicationTrace?.(core,lab);
   window.createCommunicationAdaptive?.(core,lab);
+  window.createCommunicationDepth?.(core,lab);
+  window.createCommunicationCapture?.(core,lab);
+  window.createCommunicationResearch?.(core,lab);
   const savedFormIds=/^cm(?:Scan|Protocol|Packet|Retries|Feedback|HARQBudget|AMC|Breakpoint(?:Metric|Operator|Value)|ContinuousFrames|Sweep(?:Start|Stop|Step|Frames|Errors|Values|Name))/;
   function rememberForm(event){const e=event.target;if(e.id&&savedFormIds.test(e.id)&&['INPUT','SELECT','TEXTAREA'].includes(e.tagName)&&e.type!=='file'){(meta.formValues||(meta.formValues={}))[e.id]=e.value;persist();}}
   root.addEventListener('input',rememberForm,true);root.addEventListener('change',rememberForm,true);

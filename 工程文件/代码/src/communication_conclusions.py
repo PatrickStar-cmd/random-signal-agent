@@ -52,7 +52,7 @@ def _interpret(item,question):
         if hamming and m.get('coded_bit_count') and 'coded_bit_errors' in m:
             n,e=m['coded_bit_count'],m['coded_bit_errors']
             extra.append(f"Hamming 译码前码位误码 {e}/{n}，码位 BER {e/n:.5g}。译码后按信息位统计。")
-    if item['kind'] in ('trace','instrument','board','study') and item['summary']:
+    if item['kind'] in ('trace','instrument','board','study','research','capture','depth') and item['summary']:
         extra.append(item['summary'])
     if item['kind']=='diagnosis' and item['details'].get('causes'):
         extra.append(item['details']['causes']['summary'])
@@ -120,7 +120,7 @@ def draft(records,question):
             chain=' → '.join(c.BLOCKS[b['kind']]['label'] for b in p['blocks'])
             systems.append(f"图 {i}  {doc['name']}  {chain}")
             settings.append(f"图 {i}  种子 {p['seed']}  码元率 {p['symbol_rate']} Bd  "+'  '.join(
-                f"{k}={str(v)[:80]}" for b in p['blocks'] for k,v in b['params'].items()))
+                f"{k}={str(v)[:80]}" for b in p['blocks'] for k,v in b['params'].items() if k!='data'))
         procedure.append(_caption(i,item))
         observations.append(f"图 {i}  "+'  '.join(filter(None,(item['summary'],_numbers(item['metrics']),item['note']))))
         analysis.append(f"图 {i}  "+_interpret(item,question))

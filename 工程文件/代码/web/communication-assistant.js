@@ -330,6 +330,17 @@ window.createCommunicationAssistant=function(core,ctx) {
     const key=identity();
     if(!text.trim())throw Error('请描述实验要求。');
     log(text,true);el('Text').value='';
+    if(/工作区间|工作范围|工作区域|灵敏度|敏感度|正交实验|交互作用|拉丁超立方|多因素研究|鲁棒性|主动追加|响应面/.test(text)){
+      state('核对研究方案后开始测量。');return window.CommunicationResearch.open({prompt:text});
+    }
+    if(/整帧|误码地图|第\s*\d+\s*位.*(误|错|判决|恢复|译码|位置)|误纠|挽救|误码.*码字|纠错收益|置信度分析|误码分布|差异位/.test(text)){
+      const bit=Number(/第\s*(\d+)\s*位/.exec(text)?.[1]);
+      return window.CommunicationDepth.open({bit:bit||undefined,tab:'assistant',question:text});
+    }
+    if(/未知信号|自动接收|自主接收|分析.*I\/?Q|识别调制|调制识别/i.test(text)){
+      const data=window.communicationCapture();
+      return window.CommunicationCapture.open(data?{...data.channels[0],name:'仪器 A',sample_rate:data.sample_rate}:undefined);
+    }
     if(/验证故障|故障原因|排查原因|误码率为什么高/.test(text))return verifyCauses();
     if(/配对复验|配对统计|自适应扫描|编码增益扫描/.test(text)){
       state('已打开实验设置。');
