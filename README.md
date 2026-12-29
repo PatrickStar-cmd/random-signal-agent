@@ -17,7 +17,7 @@
 
 谛听面向电子科技大学（UESTC）随机信号与通信原理课程。你可以从一段实测数据开始，也可以从空白画布开始。保存实验参数和随机种子，方便同学复跑、教师演示和课后写报告。
 
-[🌊 界面预览](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 下载 v0.6.5](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-deploy.zip)　[🚀 快速开始](#zh-quick-start)　[🧪 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip)　[📖 实验指南](工程文件/代码/docs/communications-lab.md)　[更新日志](CHANGELOG.md)
+[🌊 界面预览](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 下载 v0.6.6](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip)　[🚀 快速开始](#zh-quick-start)　[🧪 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)　[📖 实验指南](工程文件/代码/docs/communications-lab.md)　[更新日志](CHANGELOG.md)
 
 [**253** 个积木](#zh-communications)　[**165** 个预设](#zh-experiments)　[**22** 台虚拟仪器](#zh-instruments)　[**12** 门实验课程](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** 个开发板预设](#zh-boards)
 
@@ -26,6 +26,10 @@
 ![用 2 dB 的 QPSK 链路追踪第 5 个信息位，查看鲸鱼探针、星座与判决采样](docs/images/communications-v062-trace.png)
 
 **从第 5 位开始**　上图中，发送端发出 1，信宿收到 0。用[同一份工程](#zh-bit)复跑，看看差错最先出现在哪一级。
+
+**🧭 v0.6.6 综合实验与实验室体验完善**  在海图上选择「浅海珊瑚区」，给海上浮标搭建收发链路。对比 QPSK 和 BPSK 的误码与吞吐率，沿联合仪器的游标追到出错的那一位。[六套综合设计与操作手册](工程文件/代码/docs/capstone-v066.md)
+
+[![谛听实验中心的七站海图与设计实验目录](docs/images/capstone-v066-center.png)](工程文件/代码/docs/capstone-v066.md)
 
 **🐳 v0.6.5 实验知识库与智能研究助手**  在「知识库」搜索 `QPSK 误码率低于 1%`，从课件页和实验测点追溯证据。通过 [161 个知识节点和 12 个研究专题](工程文件/代码/docs/knowledge-v065.md)，把一个问题变成可重复测量、独立复验和分享的积木实验。
 
@@ -36,7 +40,7 @@
 <a id="zh-quick-start"></a><a id="从零复现"></a>
 ## 🚀 快速开始
 
-解压[部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-deploy.zip)，或用 `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git` 获取源码。在项目的 `工程文件/代码` 目录打开终端。选择 Python 3.12 至 3.14 或 Docker Compose 启动。
+解压[部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip)，或用 `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git` 获取源码。在项目的 `工程文件/代码` 目录打开终端。选择 Python 3.12 至 3.14 或 Docker Compose 启动。
 
 **Windows PowerShell**
 
@@ -150,7 +154,7 @@ docker compose up -d --build --wait --wait-timeout 120
 
 ![助手收到中文指令，生成七块积木的预览，应用运行后显示误码率与星座](docs/images/diting-assistant.gif)
 
-继续发送 **追踪误码** 查看出错的信息位，或发送 **验证故障原因**，固定信源检查噪声影响。导入[样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip)中的 `projects/05-phase-noise.json` 还可以对照相移和噪声的组合影响。每项调整都能对照误码、吞吐率、帧时长和数组开销。
+继续发送 **追踪误码** 查看出错的信息位，或发送 **验证故障原因**，固定信源检查噪声影响。导入[样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)中的 `projects/05-phase-noise.json` 还可以对照相移和噪声的组合影响。每项调整都能对照误码、吞吐率、帧时长和数组开销。
 
 在「优化」页选择参数范围、约束和目标。可以收藏 Pareto 候选，用共同种子比较两套工程，再用独立种子复验。
 
@@ -185,7 +189,7 @@ docker compose up -d --build --wait --wait-timeout 120
 | Pico W、ESP32-S3 | C++、MicroPython | 上述实验，以及 Wi-Fi UDP、BLE |
 | STM32 Nucleo F446RE、Arduino Nano ESP32 | C++ | 单板、双板 UART、外接透传模块 |
 
-v0.6.5 已验证 43 个示例的源码生成、构建与桌面运行。另完成五种板型的 C++ 固件构建和三种板型的 MicroPython 字节码编译。真板烧录、接线与采集待实测。
+v0.6.6 已验证 43 个示例的源码生成、构建与桌面运行。另完成五种板型的 C++ 固件构建和三种板型的 MicroPython 字节码编译。真板烧录、接线与采集待实测。
 
 [逐位回读](工程文件/代码/docs/communications-v051.md)　[双板连续传输](工程文件/代码/docs/communications-v053.md)　[波形收发](工程文件/代码/docs/communications-v055.md)　[独立运行与工作台](工程文件/代码/docs/communications-v056.md)
 
@@ -213,7 +217,7 @@ v0.6.5 已验证 43 个示例的源码生成、构建与桌面运行。另完成
 <a id="zh-bit"></a>
 ### 512 位里，哪一位先出错？
 
-解压[实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip)，在「工程」中导入 `projects/02-low-snr.json`。点击 **Build → Run → 追踪**。本例种子为 42，发送端 Es/N₀ 为 2 dB，QPSK 调制器直接连接高斯白噪声信道。
+解压[实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)，在「工程」中导入 `projects/02-low-snr.json`。点击 **Build → Run → 追踪**。本例种子为 42，发送端 Es/N₀ 为 2 dB，QPSK 调制器直接连接高斯白噪声信道。
 
 ![鲸鱼跟随第 5 个信息位，从信源逐级走到信宿，再回到 QPSK 解调器检查判决](docs/images/diting-trace.gif)
 
@@ -229,7 +233,7 @@ v0.6.5 已验证 43 个示例的源码生成、构建与桌面运行。另完成
 | Hamming (7,4) | 4.16 dB | 0.59 dB |
 | 卷积码 | 3.63 dB | 1.12 dB |
 
-[查看仿真曲线](工程文件/代码/docs/v062-adaptive.png)　[配对统计与复验步骤](工程文件/代码/docs/communications-v062.md)　[下载工程与逐点数据](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip)
+[查看仿真曲线](工程文件/代码/docs/v062-adaptive.png)　[配对统计与复验步骤](工程文件/代码/docs/communications-v062.md)　[下载工程与逐点数据](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)
 
 <a id="zh-workflow"></a>
 ## 🏗️ 项目架构

@@ -15,10 +15,10 @@ body .app-header{display:flex;align-items:center;justify-content:space-between;m
 .app-header .header-meta{flex-direction:row;align-items:center;gap:16px}
 .header-meta .session{color:var(--o-muted);font:13px/1.4 Consolas,monospace;letter-spacing:.04em}
 #oceanTheme{background:transparent;border:1px solid var(--o-line);border-radius:20px;min-height:29px;padding:3px 11px;color:var(--o-ink)}
-body .workflow-nav{top:0;z-index:20;background:var(--o-surface);border:none;border-block:1px solid var(--o-line);box-shadow:0 2px 0 #1b4b6210;border-radius:0;margin:0 auto;gap:0;padding:0 12px;max-width:1680px;display:grid;grid-template-columns:repeat(9,minmax(0,1fr))}
-.workflow-nav :is(a,#cmInstrumentNav){background:none;box-shadow:none;border:none;border-bottom:3px solid transparent;border-radius:0;color:var(--o-muted);gap:6px;padding:9px 3px 7px;font-weight:500;min-height:40px;min-width:0}
+body .workflow-nav{top:0;z-index:20;background:var(--o-surface);border:none;border-block:1px solid var(--o-line);box-shadow:0 2px 0 #1b4b6210;border-radius:0;margin:0 auto;gap:0;padding:0 12px;max-width:1680px;display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}
+.workflow-nav :is(a,.ci-nav){background:none;box-shadow:none;border:none;border-bottom:3px solid transparent;border-radius:0;color:var(--o-muted);gap:6px;padding:9px 3px 7px;font-weight:500;min-height:40px;min-width:0}
 .workflow-nav :is(a,#cmInstrumentNav) span{font-size:14px}
-.workflow-nav :is(a,#cmInstrumentNav):hover{background:#6abdcf18;color:var(--o-ink)}
+.workflow-nav :is(a,.ci-nav):hover{background:#6abdcf18;color:var(--o-ink)}
 .workflow-nav a[data-view-link][aria-current=page]{color:var(--o-blue);font-weight:bold;background:#5abcc214;border-color:#289cab;box-shadow:none}
 /* The navigation hash selects a whole view, including its toolbar above the target. */
 :is(#layoutRoot,#workbenchPanel,#dataPanel,#comparisonPanel,#diagnosticPanel,#communicationsPanel,#modelPanel):target{scroll-margin-block-start:max(100vh,64rem)}
@@ -87,7 +87,7 @@ body[data-theme=dark] .workflow-nav a[aria-current=page]{background:#205069;colo
 body .workflow-nav a[aria-current=page]{border-bottom:3px solid #239b9e}
 body .workflow-nav :is(a,#cmInstrumentNav){justify-self:stretch;width:100%;border-radius:0}
 @media(max-width:1000px){
- body .workflow-nav{padding:0 5px;grid-template-columns:repeat(3,minmax(0,1fr))}
+ body .workflow-nav{padding:0 5px;grid-template-columns:repeat(5,minmax(0,1fr))}
  .workflow-nav :is(a,#cmInstrumentNav){min-height:30px;padding:5px 1px 3px;gap:4px}
  .workflow-nav :is(a,#cmInstrumentNav) span{font-size:13px}
  body .app-header{min-height:45px;padding:5px 13px}

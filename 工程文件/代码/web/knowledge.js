@@ -174,7 +174,7 @@ window.createKnowledge = function(core,lab) {
     if(point&&r.kind==='research')record.point=hit.point;
     const other=items.filter(h=>r.series&&h.series===r.series&&h.id!==r.id);
     const editable=!r.original&&!/^(study|project)_/.test(r.id);
-    const playable=r.document||['study','experiment','research'].includes(r.kind)||r.subtype==='board'||r.subtype==='analysis';
+    const playable=r.details.replay||r.document||['study','experiment','research'].includes(r.kind)||r.subtype==='board'||r.subtype==='analysis';
     $('Leaf').innerHTML=`<div class="kl-row"><small>${esc(r.source)}　${date(r.created)}</small>${btn('bookmark',r.star?'★ 已收藏':'☆ 收藏')}</div>
       <h3>${esc(r.title)} ${r.revision?'v'+Number(r.revision):''}</h3>
       <div class="kl-row">${playable?btn('resume',r.kind==='research'?'继续研究':'恢复实验','','kl-go'):''}
@@ -232,7 +232,9 @@ window.createKnowledge = function(core,lab) {
       const result=await api('open_signal',{id:r.id});
       navigate('templates');return window.openKnowledgeSignal(result.id,r.title);
     }
+    if(r.kind!=='training')await window.ditingCapstone?.suspend();
     navigate('communications');
+    if(r.kind==='training')return window.CommunicationTraining.replay(r.details.replay);
     if(r.kind==='study')return window.restoreCommunicationStudy(r.details);
     if(r.kind==='note')return window.communicationNotebook.restore({...r,kind:r.subtype});
     return lab.restoreDocument(r.document,true);
@@ -424,6 +426,14 @@ window.createKnowledge = function(core,lab) {
     return task(async()=>{await pending;await fn()});
   }
   window.ditingLibrary={
+    api,
+    study:topic=>enter(()=>show('Lab',{topic})),
+    graph:id=>enter(()=>show('Graph',id)),
+    returnPoint:(state,recordId,index)=>enter(async()=>{
+      await show('Lab',{state,recordId});
+      core.byId('ksPoint').value=String(index);core.byId('ksPoint').onchange();
+      core.byId('ksDetail').open=true;
+    }),
     block:kind=>enter(()=>show('Graph',catalog.atlas.nodes.find(n=>n.blocks.includes(kind))?.id)),
     open:id=>enter(()=>openRecord(id)),ask:q=>enter(()=>show('Ask',q)),
     collect:r=>enter(async()=>openRecord((await save(r)).id))

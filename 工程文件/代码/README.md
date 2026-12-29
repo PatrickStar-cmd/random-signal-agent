@@ -1,6 +1,6 @@
 # 🐳 谛听  开发与运行
 
-[项目首页](../../README.md)　[通信原理实验室](docs/communications-lab.md)　[实验知识库](docs/knowledge-v065.md)　[部署与升级](../../RELEASE.md)　[更新日志](../../CHANGELOG.md)
+[项目首页](../../README.md)　[通信原理实验室](docs/communications-lab.md)　[综合设计实验](docs/capstone-v066.md)　[实验知识库](docs/knowledge-v065.md)　[部署与升级](../../RELEASE.md)　[更新日志](../../CHANGELOG.md)
 
 这里是 Web 应用的运行目录。FastAPI 提供 HTTP 和 SSE 接口，浏览器直接加载 `web/` 中的 HTML、CSS 与 JavaScript。信号计算、通信仿真与实验报告均可在本机完成。
 
@@ -27,6 +27,8 @@ python3 -m venv .venv
 打开 [信号工作区](http://127.0.0.1:8000/) 或 [通信实验室](http://127.0.0.1:8000/#communicationsPanel)。在 [健康检查](http://127.0.0.1:8000/api/health) 查看服务状态。终端按 `Ctrl+C` 停止服务。
 
 ## 功能概览
+
+🧭 [实验中心](docs/capstone-v066.md)按海图索引 219 项资源。在 6 套综合设计中，使用 Scratch 画布、联合仪器、复验和项目手册完成设计与课堂提交。
 
 | 调试目标 | 操作与参考 |
 | --- | --- |

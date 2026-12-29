@@ -205,7 +205,12 @@ window.KnowledgeStudies = {
     $('Compare').onclick = ()=>ctx.compare([recordId]);
     $('Point').onchange = ()=>pointResult();
     $('Replay').onclick = ()=>exclusive(async()=>pointResult((await api({action:'replay',state,index:+$('Point').value})).point));
-    $('Project').onclick = ()=>exclusive(async()=>ctx.restore((await api({action:'project',state,index:+$('Point').value})).document));
+    $('Project').onclick = ()=>exclusive(async()=>{
+      const index=+$('Point').value;
+      const {document}=await api({action:'project',state,index});
+      await window.ditingCapstone?.leaveStudy(state,recordId,index);
+      await ctx.restore(document);
+    });
     controls();
     return {open};
   }

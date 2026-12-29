@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="760" viewBox="0 0 600 760" preserveAspectRatio="none">
+ <defs>
+  <pattern id="grid" width="75" height="76" patternUnits="userSpaceOnUse">
+   <path d="M75 0H0V76" fill="none" stroke="#275369" stroke-width=".75" opacity=".39"/>
+   <path d="M37 35v6m-3-3h6" stroke="#155771" opacity=".24"/>
+  </pattern>
+  <pattern id="paper" width="73" height="91" patternUnits="userSpaceOnUse">
+   <path d="M3 9h2m19 1h1m12 69h2M7 26h2M22 50h1M55 3h2m11 21h1M11 74h2m45 4h2M61 43h1M37 32h2M42 57h1" stroke="#344941" stroke-width="1.6" opacity=".13"/>
+   <path d="M4 43h4M19 62h1m36-8h2M7 82h2m46-50h1M10 17h1M34 18h1M20 30h2M28 80h2M62 66h1" stroke="white" stroke-width="2" opacity=".53"/>
+  </pattern>
+  <path id="shore" d="M-80-110H700V23L614 12L543 27L505 20L495 28L487 26L467 34L437 28L417 33L391 30L368 41L347 39L331 42L307 55L294 52L279 63L277 72L264 71L244 81L223 80L211 96L201 96L194 89L177 95L173 106L162 109L148 106L144 115L126 122L113 120L109 114L97 115L78 129L71 142L75 156L60 171L63 181L46 193L45 212L33 218L27 233L32 249L24 262L20 287L11 293L13 312L-5 330L-7 357L-80 380Z"/>
+  <path id="isle" d="M600 766L602 544L590 551L581 570L582 588L570 597L573 606L549 613L551 622L530 635L524 651L501 660L508 670L483 678L466 674L455 680L448 696L435 697L420 718L402 712L392 723L366 728L351 746L322 758L315 766Z"/>
+  <path id="trench" d="M-20 670C78 716 93 632 180 608S333 598 381 527S442 452 471 364S566 279 620 256V825H-20Z"/>
+  <g id="rock" fill="#f7edcf" stroke="#426e6d" stroke-width="1.3"><path d="M0 6L9 1L21 4L17 10L9 9L4 12L1 11Z"/><path d="M29 3L33 1L37 4L31 5Z"/></g>
+  <g id="swells" fill="none" stroke="#f2fffa" stroke-width="1.6" stroke-linecap="round"><path d="M0 0q6 4 12 0q6 4 12 0m-12 7q6 4 12 0q6 4 12 0M36-4h8"/></g>
+  <g id="mountains" fill="none" stroke="#7e9780" stroke-width="1.3"><path d="M0 13L9 3L14 9L21 0L31 13M10 14L22 1L24 11M25 6L31 2L43 14M14 14L21 6M18 14L22 9M30 5L32 13M7 9L8 13"/></g>
+  <g id="ticks"><path d="M0-46V-38M0-36V-34M0-30V-28M-6-43L-5-40M6-43L5-40" stroke="#184e60" stroke-width="1.2"/></g>
+  <g id="points"><use xlink:href="#ticks"/><use xlink:href="#ticks" transform="rotate(22.5)"/><use xlink:href="#ticks" transform="rotate(45)"/><use xlink:href="#ticks" transform="rotate(67.5)"/></g>
+  <g id="rose" stroke="#184e60" stroke-linejoin="round">
+   <circle r="41" fill="#eff5d8" fill-opacity=".35"/><circle r="32" fill="none"/>
+   <use xlink:href="#points"/><use xlink:href="#points" transform="rotate(90)"/><use xlink:href="#points" transform="rotate(180)"/><use xlink:href="#points" transform="rotate(270)"/>
+   <path d="M-21-21L0-7L21-21L7 0L21 21L0 7L-21 21L-7 0Z" fill="#f5e6bc"/>
+   <path d="M0-44L7-7L40 0L7 7L0 41L-7 7L-40 0L-7-7Z" fill="#fff9df"/>
+   <path d="M0-44L7-7L0 0Z" fill="#c85c37"/><path d="M40 0L7 7L0 0ZM0 41L-7 7L0 0ZM-40 0L-7-7L0 0Z" fill="#18556b"/>
+   <circle r="4" fill="#fae2ac"/>
+  </g>
+ </defs>
+ <path fill="#aee1dd" d="M0 0H600V760H0Z"/>
+ <g stroke="#7abebe" stroke-width="1.2" fill="#c5eae0" stroke-linejoin="round">
+  <path d="M-30 398Q32 380 38 336T123 256T226 181T359 131T467 91T608 69V-50H-30Z"/>
+  <path d="M-20 369Q22 370 34 316T112 243T207 168T329 121T454 80T609 61V-40H-20Z" fill="#dff1df"/>
+  <path d="M-30 349C40 322 25 243 72 229C154 207 134 146 193 154C242 162 260 105 346 104S485 36 610 52V-35H-30Z" fill="#eef4dd"/>
+  <use xlink:href="#shore" stroke-width="20" opacity=".55" stroke="#feffd9"/>
+  <use xlink:href="#shore" stroke="#64866e" fill="#f6eac9" stroke-width="1.5"/>
+ </g>
+ <g fill="none" stroke="#427f91" stroke-linejoin="round">
+  <use xlink:href="#trench" transform="translate(-135 -123)" stroke-dasharray="4 4" opacity=".48"/>
+  <use xlink:href="#trench" transform="translate(-89 -110)" fill="#93d3d4" opacity=".48"/>
+  <use xlink:href="#trench" transform="translate(-57 -81)" opacity=".45"/>
+  <use xlink:href="#trench" transform="translate(-15 -60)" fill="#7dc7cb" opacity=".56"/>
+  <use xlink:href="#trench" transform="translate(-6 -33)" opacity=".47"/>
+  <use xlink:href="#trench" fill="#71bccc" opacity=".6"/>
+  <use xlink:href="#trench" transform="translate(44 16)" opacity=".45"/>
+  <use xlink:href="#trench" transform="translate(54 34)" fill="#50a2b9" opacity=".52"/>
+  <use xlink:href="#trench" transform="translate(71 62)" opacity=".49"/>
+  <path d="M170 779Q213 699 372 663T545 485T630 333V796Z" fill="#47869e" opacity=".38"/>
+  <path d="M-15 605Q66 643 103 571T117 458T89 365T-20 400M-15 579Q60 628 88 568T100 463T77 376T-20 419M-15 556Q46 605 70 558T86 472T58 393T-20 438" opacity=".43"/>
+  <use xlink:href="#isle" stroke="#83bfc3" stroke-width="97"/><use xlink:href="#isle" stroke="#ace0d6" stroke-width="65"/><use xlink:href="#isle" stroke="#d5efdf" stroke-width="31"/><use xlink:href="#isle" stroke="#fff4d6" stroke-width="12"/>
+  <use xlink:href="#isle" fill="#f6eac9" stroke="#496f6a" stroke-width="1.5"/>
+ </g>
+ <path fill="url(#grid)" d="M0 0H600V760H0Z"/>
+ <path fill="url(#paper)" d="M0 0H600V760H0Z"/>
+ <use xlink:href="#mountains" x="310" y="15"/><use xlink:href="#mountains" x="138" y="77"/><use xlink:href="#mountains" x="534" y="674"/><use xlink:href="#mountains" x="507" y="690"/><use xlink:href="#mountains" x="468" y="712"/>
+ <use xlink:href="#rock" x="305" y="76"/><use xlink:href="#rock" x="274" y="87"/><use xlink:href="#rock" x="484" y="615"/><use xlink:href="#rock" x="453" y="624"/>
+ <use xlink:href="#swells" x="444" y="155"/><use xlink:href="#swells" x="98" y="283"/><use xlink:href="#swells" x="498" y="328"/><use xlink:href="#swells" x="520" y="405"/><use xlink:href="#swells" x="69" y="537"/><use xlink:href="#swells" x="389" y="696"/><use xlink:href="#swells" x="198" y="711"/>
+ <g transform="translate(527 106)" fill="#184e60"><use xlink:href="#rose"/><text y="-51" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="16">N</text></g>
+ <g transform="translate(69 119)" fill="#fff9df" stroke="#18455b" stroke-width="1.7" stroke-linejoin="round">
+  <path d="M-27 14L-13 9L-7 1H14L17 9L30 12L20 16H-14Z" fill="#608579"/>
+  <path d="M-10 7L-5-28H5L11 7Z"/><path fill="#d36a45" d="M-8-5L-7-13L7-16L9-8ZM-8-27H8V-23H-8Z"/>
+  <path d="M-5-27V-36H5V-27Z" fill="#ffce5c"/><path d="M-7-36L0-43L7-36Z" fill="#c04530"/><path d="M0-46V-42M0 6V0M-7-29V-33H7V-29"/>
+  <path d="M12-31L56-41V-25Z" stroke="none" fill="#ffffe8" opacity=".85"/>
+ </g>
+ <g transform="translate(50 418) rotate(-8)" stroke-linejoin="round" stroke="#134661" stroke-width="1.7" fill="#fff6d4">
+  <path d="M-29 24Q0 32 53 19M-20 29Q10 36 40 26" stroke="white" fill="none"/>
+  <path d="M-4-32V6M-12-22H7M-6-26H7M22 2V-18H11M-22 3V-14L-13-4" fill="none"/>
+  <path d="M-4-32L11-29L-4-25Z" fill="#d55735"/>
+  <path d="M-23 6V-4H-11V-14H14V-4H26V6Z"/>
+  <path d="M-7-10H-3M0-10H4M7-10H11M-8-1H16" stroke-width="3"/>
+  <path d="M-32 4L17 5L25 0L50-2L40 16Q11 23-26 16Z" fill="#194c65"/>
+  <path d="M-27 14L40 12L36 18L-24 19Z" fill="#df693e"/>
+  <path d="M-22 8H25" stroke="#ffedc1" stroke-dasharray="3 5" stroke-width="2.8"/>
+  <path d="M-53 16L-12 20L39 19L60 13" stroke="#f2fffa" fill="none"/>
+ </g>
+ <path d="M437 83q6-7 13 0q8-9 14-3m-39 14q4-5 8 0q5-6 10-2M70 352q7-7 13 1q5-8 12-4" stroke="#194c65" fill="none" stroke-width="1.7" stroke-linecap="round"/>
+ <g transform="translate(84 674)" stroke="#d4f3e8" stroke-width="2" fill="none" opacity=".8"><circle r="32" stroke-dasharray="1 5"/><circle r="17"/><circle r="9"/><path d="M0-42V42M-40 0H40" stroke-width="1"/></g>
+ <path d="M14 14H586V746H14Z M18 18H582V742H18Z" stroke="#1e5062" fill="none" opacity=".43"/>
+</svg>

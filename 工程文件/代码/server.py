@@ -80,7 +80,7 @@ class BodyLimit:
                 raise ValueError()
         except ValueError:
             return await JSONResponse({"error": "Invalid Content-Length"}, 400)(scope, receive, send)
-        limit = LIMITS["experiment_package_bytes"] if scope["path"] in ("/api/experiments/import","/api/knowledge/import") else MAX_BODY
+        limit = LIMITS["experiment_package_bytes"] if scope["path"] in ("/api/experiments/import","/api/knowledge/import","/api/capstone/import","/api/capstone/save","/api/capstone/export","/api/capstone/check","/api/capstone/classroom") else MAX_BODY
         if length > limit:
             return await JSONResponse({"error": f"Request exceeds {limit} byte limit"}, 413)(scope, receive, send)
         chunks, size = [], 0
@@ -176,6 +176,24 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
     def communication_catalog():
         from src import communication_learning
         return {**communications.catalog(), 'learning': communication_learning.catalog()}
+
+    @app.post('/api/capstone/{operation}')
+    async def capstone_action(operation: str, request: Request):
+        from src.capstone import handle
+        if operation=='import':
+            async with request.form(max_files=1,max_fields=1) as form:
+                session=session_key(form.get('session_id'))
+                if not getattr(form.get('file'),'filename',None):
+                    raise ValueError('请选择综合设计项目 ZIP。')
+                payload=dict(data=await form['file'].read())
+        else:
+            payload=await body(request)
+            session=session_key(payload.get('session_id'))
+        result=await run_in_threadpool(handle,library,session,operation,payload)
+        if operation=='export':
+            data,mime=result
+            return Response(data,media_type=mime)
+        return result
 
     @app.post('/api/knowledge/{operation}')
     async def knowledge(operation: str, request: Request):

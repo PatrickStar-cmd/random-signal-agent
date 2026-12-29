@@ -1,16 +1,18 @@
-# v0.6.5 Installation and deployment
+# v0.6.6 Installation and deployment
 
-**v0.6.5 实验知识库与智能研究助手** links 161 knowledge nodes to all 253 Scratch blocks. Import `research/12专题.zip` under **知识库 → 导入成果** to explore 12 completed studies and their 1,065 measurements. [Research guide](工程文件/代码/docs/knowledge-v065.md)
+**v0.6.6 综合实验与实验室体验完善** adds six design projects, linked instruments, a course atlas and a five-stage lab notebook. Extract the examples ZIP and open a project under `capstone/` via **实验中心 → 我的项目 → 导入项目 ZIP**. [Lab guide](工程文件/代码/docs/capstone-v066.md)
+
+The library links 161 knowledge nodes to all 253 Scratch blocks. Import `research/12专题.zip` under **知识库 → 导入成果** to explore 12 completed studies and their 1,065 measurements. [Research guide](工程文件/代码/docs/knowledge-v065.md)
 
 **v0.6.4 通信故障盲测与教学实训** adds 15 link faults, 12 blind exercises, a Scratch repair canvas and classroom grading. [Training guide](工程文件/代码/docs/communications-v064.md)
 
-Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-deploy.zip) for the complete application. The [lab examples ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip) includes 12 student tasks with a separate instructor key, 12 guided labs with report templates, five introductory Scratch projects, three reproducible studies, analysis data and a confusion matrix, CSV recordings, an exported report and a quick start guide. Use Python 3.12–3.14. [Previous release and board examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.6)
+Download the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip) for the complete application. The [lab examples ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip) includes 12 student tasks with a separate instructor key, 12 guided labs with report templates, five introductory Scratch projects, three reproducible studies, analysis data and a confusion matrix, CSV recordings, an exported report and a quick start guide. Use Python 3.12–3.14. [Previous release and board examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/tag/v0.5.6)
 
 Pico, Pico W and ESP32-S3 support C++ and MicroPython for waveform experiments. Pico W and ESP32-S3 support Wi-Fi UDP and BLE in both languages. For STM32 Nucleo F446RE and Arduino Nano ESP32, install PlatformIO Core and make the `platformio` command available to the application.
 
 Use the pinned packages when upgrading or rebuild the Docker image. The upgrade keeps existing saved projects and notebook entries.
 
-Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.6.5/工程文件/代码` in a deployment archive).
+Open a terminal in `random-signal-agent/工程文件/代码` (or `random-signal-agent-v0.6.6/工程文件/代码` in a deployment archive).
 
 ## Windows
 
@@ -53,11 +55,11 @@ Use `SHA256SUMS.txt` to verify both ZIP files. The deployment archive includes t
 
 ## 中文说明
 
-下载 [v0.6.5 部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-deploy.zip) 并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose，默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
+下载 [v0.6.6 部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip) 并解压，进入 `工程文件/代码` 后按上方命令启动。支持 Python 3.12–3.14，依赖版本在 `requirements-repro.txt` 固定。也可使用 Docker Compose，默认地址为 <http://127.0.0.1:8000>。实验可导出 ZIP，升级前停止服务并备份整个 `data/` 目录。
 
-升级至 v0.6.5 时重新安装运行依赖或重建 Docker 镜像。打开「知识库 → 导入成果」，加载样例包内的 `research/12专题.zip`。详见[实验知识库与智能研究助手](工程文件/代码/docs/knowledge-v065.md)。
+升级至 v0.6.6 时重新安装运行依赖或重建 Docker 镜像。在实验中心打开「我的项目 → 导入项目 ZIP」，从样例包的 `capstone/` 选择一套[综合设计](工程文件/代码/docs/capstone-v066.md)。打开「知识库 → 导入成果」，加载样例包内的 `research/12专题.zip`。详见[实验知识库与智能研究助手](工程文件/代码/docs/knowledge-v065.md)。
 
-打开 **通信实验室 → 实训**，按[教学手册](工程文件/代码/docs/communications-v064.md)从案例 05 开始。也可在主画布试跑 Hamming 编码与 QPSK 示例，拖动鲸鱼查看各级信号。下载[实验样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip)，按[实验指南](工程文件/代码/docs/communications-v063.md)复现整帧误码、智能研究、四路仪器测量和未知录波接收。板端实验可继续使用 [v0.5.6 工程与固件包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.6/random-signal-agent-v0.5.6-board-examples.zip)。
+打开 **通信实验室 → 实训**，按[教学手册](工程文件/代码/docs/communications-v064.md)从案例 05 开始。也可在主画布试跑 Hamming 编码与 QPSK 示例，拖动鲸鱼查看各级信号。下载[实验样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)，按[实验指南](工程文件/代码/docs/communications-v063.md)复现整帧误码、智能研究、四路仪器测量和未知录波接收。板端实验可继续使用 [v0.5.6 工程与固件包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.5.6/random-signal-agent-v0.5.6-board-examples.zip)。
 
 完整应用包含对话、分析、上传及音频处理，不需要外部模型密钥即可使用本地工具链。服务器部署、模型配置与日志查看见[部署说明](工程文件/代码/DEPLOY.md)。
 

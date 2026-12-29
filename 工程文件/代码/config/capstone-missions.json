@@ -1,0 +1,68 @@
+[
+  {
+    "id":"01", "title":"海洋环境监测系统", "hours":2, "stage":1, "rig":"modulation",
+    "goal":"从含传感器噪声的海况采样中恢复 8 Hz 主分量，控制量化开销。",
+    "objective":"峰频偏差 ≤ 1 Hz，低通后 RMSE ≤ 0.08，每样本 ≤ 6 位。",
+    "steps":["预测采样率、噪声强度与估计精度的关系。","拼接 8 Hz 正弦、高斯噪声和信源编译码，观察 1 秒数据。","对照量化位数、Welch 谱峰和低通前后误差。","用独立噪声记录检验海况变差时的估计误差。","说明哪种编码节省比特，并用读数解释低通带来的变化。"],
+    "guidance":["先观察功率谱中持续出现的峰。","比较采样率、记录时长和谱线间隔。","将压扩编码与 DPCM 的位宽设为相同，再观察信号。","同一秒采样做四阶 16 Hz 双向低通。核对每样本编码位数、主频和相对干净参考的 RMSE。"],
+    "questions":["量化误差与传感器噪声分别在哪里引入？","缩短记录会怎样改变主频估计？","怎样用均值和方差判断传感器的稳定性？"],
+    "nodes":["sampling","gaussian","psd","fir","dpcm","companding"],
+    "scenarios":[{"id":"normal","label":"平稳海况","description":"采用画布的高斯噪声标准差和传输信噪比。"},{"id":"stress","label":"风浪增强","description":"传感噪声标准差设为 0.16。"},{"id":"recovery","label":"探头校准","description":"传感噪声标准差回落到 0.04。"}],
+    "designs":[{"id":"baseline","label":"8 位压扩"},{"id":"alternative","label":"6 位差分 PCM"},{"id":"challenge","label":"4 位差分 PCM"}]
+  },
+  {
+    "id":"02", "title":"海上浮标短报文通信", "hours":3, "stage":2, "rig":"coding",
+    "goal":"用固定符号能量传送 512 位浮标数据，对照可靠性和速率。",
+    "objective":"信息位 BER ≤ 1%，有效吞吐率 ≥ 500 bit/s，512 位载荷，1000 Baud。",
+    "steps":["预估同一码率下两种调制的时长与误码率。","用 512 信息位、Hamming(7,4) 与 2 dB 白噪声搭建链路。","在种子 42 下对照 BPSK 与 QPSK，再尝试带 CRC 的 UTF-8 短报文。","换种子和噪声条件，汇总误码总数、总位数及总用时。","用复验结果判断方案是否同时满足误码和吞吐目标。"],
+    "guidance":["先看解调判决前的星座散布。","固定 Es/N₀ 时，星座阶数决定每符号承载的比特数。","把调制和相干解调一起换成 BPSK，保留编码与随机种子。","512 位经汉明码得到 896 码位。BPSK 和 QPSK 各需 896、448 个码元。按正确的信息位数除以秒数核算吞吐率。"],
+    "questions":["把固定 Es/N₀ 改为固定 Eb/N₀ 会怎样？","CRC 通过率与信息位 BER 分别反映什么？","增加冗余怎样影响每帧时长？"],
+    "nodes":["hamming","ber","qpsk","bpsk","crc","throughput"],
+    "scenarios":[{"id":"normal","label":"常规上报","description":"按画布运行，初始 Es/N₀ 为 2 dB。"},{"id":"stress","label":"低能量发送","description":"Es/N₀ 设为 1 dB。"},{"id":"recovery","label":"恢复发射功率","description":"Es/N₀ 设为 3 dB。"}],
+    "designs":[{"id":"baseline","label":"QPSK 汉明码"},{"id":"alternative","label":"BPSK 汉明码"},{"id":"challenge","label":"UTF-8 报文 CRC 与汉明码"}]
+  },
+  {
+    "id":"03", "title":"深海探测器遥测系统", "hours":4, "stage":3, "rig":"sync",
+    "goal":"在频偏、分数时延及低采样信噪比下恢复探测器遥测帧。",
+    "objective":"帧同步成功，信息位 BER ≤ 1%，有效吞吐率 ≥ 300 bit/s。",
+    "steps":["区分频偏引起的星座旋转与定时偏差。","连接成形、匹配、频偏估计、定时和帧同步。","比较仅跟踪、粗频偏补偿和卷积码软判决三条接收链。","提高频偏并改变时延，检查独立样本的帧检出和译码表现。","结合相关峰、估计频偏和净速率说明所选前导的代价。"],
+    "guidance":["检查前导相关峰及星座转动方向。","匹配滤波后的 Gardner 定时环负责跟踪最佳判决时刻。","在匹配滤波前加粗频偏补偿，再比较前导同步峰。","先用四次方法估频，再定时与载波跟踪，最后帧同步并使用软信息译码。分别记录同步失败和成功帧的误码。"],
+    "questions":["前导加倍会如何改变净速率？","为何在帧同步前补偿频偏？","软译码需要哪些可靠性信息？"],
+    "nodes":["frequency","timing","gardner","carrier","frame","viterbi","llr"],
+    "scenarios":[{"id":"normal","label":"下潜遥测","description":"按当前频偏、时延与噪声运行。"},{"id":"stress","label":"快速下潜","description":"频偏 38 Hz、时延 47.4 点、采样 SNR 2 dB。"},{"id":"recovery","label":"悬停","description":"频偏 4 Hz、时延 23.2 点、采样 SNR 6 dB。"}],
+    "designs":[{"id":"baseline","label":"仅载波跟踪"},{"id":"alternative","label":"粗估与跟踪"},{"id":"challenge","label":"卷积码软判决与 CRC"}]
+  },
+  {
+    "id":"04", "title":"水下多径通信系统", "hours":4, "stage":4, "rig":"equalizer",
+    "goal":"用带相位的回波模型比较时域自适应均衡与多载波抗多径方案。",
+    "objective":"信息位 BER ≤ 1%，EVM ≤ 25%，测量回波间隔与均衡开销。",
+    "steps":["解释直达径和反射径如何引起码间干扰。","使用训练序列和多径抽头，先运行线性均衡。","比较 LMS、NLMS、RLS 和判决反馈，或切换到带导频的 OFDM。","增大反射径并复验，核对抽头或循环前缀覆盖的延迟。","用 EVM、BER、训练开销和频谱效率说明设计取舍。"],
+    "guidance":["查看均衡前后的点云和训练误差。","回波间隔由抽头间距和所在采样域共同决定。","在自适应均衡积木中切换算法，检查步长与反馈抽头数。","固定同一波形输入比较均衡算法。转到 OFDM 后按采样间隔重算回波时延，单独说明导频和前缀开销。"],
+    "questions":["判决反馈在低信噪比时为何会传播错误？","怎样把采样点间隔换算成秒？","延长循环前缀怎样影响有效速率？"],
+    "nodes":["multipath","isi","nlms","rls","dfe","ofdm","prefix"],
+    "scenarios":[{"id":"normal","label":"双径传播","description":"采用积木指定的复数抽头。"},{"id":"stress","label":"强回波","description":"反射系数 0.75+0.18j，间距 2 点。"},{"id":"recovery","label":"弱回波","description":"反射系数 0.3+0.08j，间距 1 点。"}],
+    "designs":[{"id":"baseline","label":"线性 LMS"},{"id":"alternative","label":"NLMS 判决反馈"},{"id":"challenge","label":"OFDM 导频均衡"}]
+  },
+  {
+    "id":"05", "title":"海上高速数据传输系统", "hours":5, "stage":6, "rig":"ofdm",
+    "goal":"让双天线 OFDM 链路在衰落下交付完整数据帧，同时控制重传成本。",
+    "objective":"CRC 校验通过，信息位 BER ≤ 1%，计入重传的有效吞吐率 ≥ 20000 bit/s。",
+    "steps":["确定接收端可靠性要求和可接受的重传时延。","搭建双天线多径、MIMO-OFDM 与 CRC 校验链路。","对照 16QAM 与 QPSK、ZF 与 MMSE，再比较软判决译码。","首次 CRC 失败后自动改用 QPSK 软译码重传一次，计算两次合计开销。","结合交付率、时延、吞吐率和能量说明首传方案。"],
+    "guidance":["查看首传的 CRC、EVM 与吞吐率。","两个空间流提高速率，衰落会改变检测难度。","在相同信道上比较检测器和循环前缀。","记录每次发送时间和实际交付的信息位。首传失败后用原载荷重发，将失败的发送时间计入总时间。"],
+    "questions":["重传怎样影响有效吞吐率？","怎样判别频域均衡的噪声放大？","前缀长度应如何匹配最长时延？"],
+    "nodes":["mimo_ofdm","mmse","zf","qam16","crc","arq","throughput"],
+    "scenarios":[{"id":"normal","label":"海面回传","description":"采用画布中的空间信道与发送信噪比。"},{"id":"stress","label":"信道衰落","description":"两路发送 SNR 设为 19 dB。"},{"id":"recovery","label":"高增益回传","description":"发送 SNR 恢复至 30 dB。"}],
+    "designs":[{"id":"baseline","label":"16QAM MMSE"},{"id":"alternative","label":"QPSK ZF"},{"id":"challenge","label":"软 MIMO 卷积译码"}]
+  },
+  {
+    "id":"06", "title":"深海科考通信网络", "hours":6, "stage":6, "rig":"system",
+    "goal":"让监测数据、UTF-8 短报文和灰度图像经水下中继站与海面浮标送达岸站。",
+    "objective":"三类业务通过 CRC，总吞吐率 ≥ 6500 bit/s，端到端时延 ≤ 180 ms。",
+    "steps":["按业务重要性设计三个用户的子载波和功率分配。","在 OFDMA 画布编辑调度策略、子载波数、功率和信道参数。","对照轮询、加权公平和最长队列调度的时延与各业务交付结果。","关闭主中继模拟失联，切换备用中继重传，再以独立工况复验。","汇总三跳时延、能量、丢包和恢复能力，提交科考网络答辩记录。"],
+    "guidance":["跟踪三种业务分别在哪一跳出现校验失败。","每跳先解调再转发，分配给弱链路的功率影响重传。","分别调节调度权重和用户功率，检查各跳的延迟与交付情况。","同一载荷依次经过中继站、浮标和岸站。记录故障帧及备用路径重传，按最终交付比特除以含切换的总时间。"],
+    "questions":["最需要保障的是哪类业务？","中继失联时备用路径增加多少时延？","怎样在功率预算与用户公平性之间取舍？"],
+    "nodes":["ofdma","fairness","crc","packet","image","arq","latency","throughput"],
+    "scenarios":[{"id":"normal","label":"三跳回传","description":"水下中继站、海面浮标、岸站各接收并校验一次。"},{"id":"stress","label":"中继失联","description":"主中继失联，记录本次业务中断。"},{"id":"recovery","label":"备用中继接管","description":"复现中继失联，计入备用路径切换与重传时间。"}],
+    "designs":[{"id":"baseline","label":"轮询调度"},{"id":"alternative","label":"加权公平"},{"id":"challenge","label":"最长队列优先"}]
+  }
+]

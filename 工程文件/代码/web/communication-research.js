@@ -397,13 +397,15 @@ window.createCommunicationResearch=function(core,ctx){
     <div class="rsx-pages"><nav id="rsxList"></nav><article id="rsxLesson"></article></div>`;
   el('Done').onclick=()=>lessons.close();
   el('Examples').type='button';
+  let requestedLesson;
+  window.ditingLesson=n=>{requestedLesson=n;return el('Examples').onclick()};
   el('Examples').onclick=()=>task(async()=>{
     menu.open=false;lessons.showModal();
     const cards=await api({op:'lessons'});
     el('List').innerHTML=cards.map(c=>`<button>${String(c.number).padStart(2,'0')}　${esc(c.title)}</button>`).join('');
     [...el('List').children].forEach((button,i)=>button.onclick=()=>{
       for(const b of el('List').children)b.setAttribute('aria-pressed',b===button);
-      const c=cards[i];
+      const c=cards[i];localStorage.setItem('diting-lesson-'+ctx.session(),String(c.number));
       el('Lesson').innerHTML=`<small>谛听通信实验室　实验 ${c.number} / 12</small><h2>${esc(c.title)}</h2>
        <p>${esc(c.aim)}</p><h4>操作步骤</h4><p>${esc(c.steps)}</p><details><summary>查看参考结果</summary><p>${esc(c.expected)}</p></details>
        <h4>思考题</h4><p>${esc(c.question)}</p><div class="rsx-tools"><button id="rsxOpenLesson" class="rsx-primary">载入并开始</button><button id="rsxTemplate">下载报告模板</button></div><p id="rsxLessonState" role="status"></p>`;
@@ -428,6 +430,7 @@ window.createCommunicationResearch=function(core,ctx){
         finally{launch.disabled=false}
       };
     });
-    el('List').firstElementChild.click();
+    const number=requestedLesson||Number(localStorage.getItem('diting-lesson-'+ctx.session()))||1;
+    requestedLesson=null;el('List').children[number-1].click();
   });
 };

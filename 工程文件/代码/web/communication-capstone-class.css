@@ -1,0 +1,78 @@
+/* The classroom is a two-page spread in the existing laboratory manual. */
+#cc66Class {
+  --dt-cover:#336675;--dt-paper:#fffdf3;--dt-ink:#143f61;--dt-muted:#496377;
+  --dt-line:#93b1bf96;--dt-ruling:#568ca923;--dt-glass:#f7fcfcdf;--dt-red:#b9492a;
+  --cc-sea:#0c7168;--dt-grid:linear-gradient(var(--dt-ruling) 1px,transparent 1px) 0 0/20px 20px,
+    linear-gradient(90deg,var(--dt-ruling) 1px,transparent 1px) 0 0/20px 20px;
+  --cc-linen:repeating-linear-gradient(45deg,transparent 0 3px,#ffffff08 3px 4px),var(--dt-cover);
+  width:min(1120px,96vw);max-width:96vw;max-height:94dvh;padding:0;margin:auto;overflow:hidden;
+  background:var(--cc-linen);color:var(--dt-ink);font-size:14px;line-height:1.55;
+  border:2px solid var(--dt-cover);border-radius:10px;box-shadow:0 10px 44px #06203660;
+}
+body[data-theme=dark] #cc66Class {
+  --dt-cover:#153d4a;--dt-paper:#1c3440;--dt-ink:#eff5eb;--dt-muted:#bdd3d8;
+  --dt-line:#95bec180;--dt-ruling:#a6c2c815;--dt-glass:#0c233094;--dt-red:#ff9877;
+  --cc-sea:#82dfcf;color-scheme:dark;
+}
+#cc66Class[open]{display:flex;flex-direction:column}
+#cc66Class::backdrop{background:#0923398f}
+#cc66Class *{box-sizing:border-box;min-width:0}
+#cc66Class [hidden]{display:none!important}
+#cc66Class #cc66Body{padding:0 14px 22px;overflow:auto;overscroll-behavior:contain;scroll-padding:56px 0 10px}
+#cc66Class .cc-row{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+#cc66Class .cc-title{padding:12px 18px 4px;color:#fff}
+#cc66Class .cc-title strong{font-size:18px}
+#cc66State{font-size:13px;flex:1;overflow-wrap:anywhere}
+#cc66State.cc-warn{color:#ffe6b0;font-weight:700}
+#cc66Class nav{display:flex;align-items:end;flex-wrap:wrap;gap:4px;position:sticky;top:0;z-index:4;padding:8px 10px 0;background:var(--cc-linen)}
+#cc66Class :is(button,select,input,textarea){font:inherit}
+#cc66Class button{box-shadow:none;background:var(--dt-glass);border:1px solid var(--dt-line);color:var(--dt-ink);font-size:13px;font-weight:600;border-radius:5px;padding:7px 12px;cursor:pointer}
+#cc66Class button:hover{border-color:var(--cc-sea)}
+#cc66Class button:disabled{opacity:.55;cursor:default}
+#cc66Class button.cc-go{background:#126e69;color:#fff;border-color:#126e69}
+#cc66Class button.cc-go:hover{background:#16596b}
+#cc66Class #cc66Close{background:#16485a;border-color:#7dc6ce;color:#fff}
+#cc66Class nav button{padding:8px 15px;background:#acd0d0;color:#254e5d;border:none;border-radius:7px 7px 0 0;box-shadow:inset 0 -3px 4px #18384030}
+#cc66Class nav button[aria-pressed=true]{background:var(--dt-paper);color:var(--dt-ink);box-shadow:none}
+#cc66Class .dt-book{overflow-wrap:anywhere}
+#cc66Class .dt-leaf{padding-block:20px}
+#cc66Class :is(.dt-title,.dt-heading){margin-bottom:12px}
+#cc66Class .cc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+#cc66Class .cc-strip{background:var(--dt-paper);padding:10px 20px;border-bottom:1px solid var(--dt-line)}
+#cc66Class .cc-strip>label{flex:1 1 220px}
+#cc66Class label{display:grid;gap:4px;font-size:13px;margin-block:5px;color:var(--dt-ink)}
+#cc66Class label:has(input[type=checkbox]){display:flex;align-items:baseline;gap:5px;cursor:pointer}
+#cc66Class input[type=checkbox]{width:15px;height:15px;flex:none;accent-color:#14736b}
+#cc66Class :is(select,textarea,input:not([type=checkbox])){width:100%;font-size:14px;color:var(--dt-ink);padding:6px 8px;border:1px solid var(--dt-line);border-radius:4px;background:var(--dt-glass);min-height:34px}
+#cc66Class :is(input,textarea)::placeholder{color:var(--dt-muted)}
+#cc66Class option{background:var(--dt-paper)}
+#cc66Class textarea{resize:vertical}
+#cc66Class p{white-space:pre-wrap;margin:7px 0;color:var(--dt-ink)}
+#cc66Class h4{font-size:15px;margin:16px 0 5px;color:var(--cc-sea)}
+#cc66Class details{border:none;border-block:1px solid var(--dt-line);border-radius:0;padding:6px 0;margin:7px 0;background:none;box-shadow:none}
+#cc66Class summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--cc-sea)}
+#cc66Class .cc-phase{padding:8px 0;border-bottom:1px solid var(--dt-line)}
+#cc66Class .dt-book .cc-row{margin-block:10px}
+#cc66Class :is(#cc66Blocks,.cc-picks){max-height:min(320px,42dvh);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#cc66Class small{display:block;color:var(--dt-muted)}
+#cc66Class img{width:100%;height:auto}
+@media(max-width:780px){
+  #cc66Class #cc66Body{padding-inline:7px}
+  #cc66Class .dt-book{grid-template-columns:minmax(0,1fr)}
+  #cc66Class .dt-leaf{padding:16px}
+  #cc66Class .dt-record{border-top:2px dashed var(--dt-line)}
+  #cc66Class .dt-record::before{display:none}
+  #cc66Class nav{padding-inline:0}
+  #cc66Class nav button{flex:1 1 115px;padding:8px 2px}
+  #cc66Class .cc-strip{padding:10px}
+}
+@media(max-width:520px){
+  #cc66Class .cc-title{padding:8px 10px 4px}
+  #cc66Class .cc-title strong{font-size:16px}
+  #cc66State{order:3;flex-basis:100%;max-height:62px;overflow:auto}
+  #cc66Class #cc66Close{margin-left:auto}
+  #cc66Class #cc66Body{scroll-padding-top:94px}
+  #cc66Class nav button{flex-basis:40%}
+  #cc66Class :is(select,textarea,input:not([type=checkbox])){font-size:16px}
+  #cc66Class #cc66Blocks{grid-template-columns:1fr}
+}

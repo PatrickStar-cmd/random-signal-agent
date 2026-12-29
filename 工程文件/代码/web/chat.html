@@ -41,6 +41,9 @@
   <link rel="stylesheet" href="knowledge-atlas.css">
   <link rel="stylesheet" href="knowledge-studies.css">
   <link rel="stylesheet" href="knowledge-evidence.css">
+  <link rel="stylesheet" href="communication-capstone.css">
+  <link rel="stylesheet" href="communication-rigs.css">
+  <link rel="stylesheet" href="communication-capstone-class.css">
 </head>
 <body>
   <a class="skip-link" href="#layoutRoot">跳到工作区</a>
@@ -54,6 +57,7 @@
     <a href="#dataPanel" data-view-link="data"><span class="nav-emoji" aria-hidden="true">📥</span><span>导入数据</span></a>
     <a href="#comparisonPanel" data-view-link="comparison"><span class="nav-emoji" aria-hidden="true">📊</span><span>对比与报告</span></a>
     <a href="#diagnosticPanel" data-view-link="diagnostics"><span class="nav-emoji" aria-hidden="true">🔎</span><span>诊断实验室</span></a>
+    <a href="#capstonePanel" data-view-link="center"><span class="nav-emoji" aria-hidden="true">🧭</span><span>实验中心</span></a>
     <a href="#communicationsPanel" data-view-link="communications"><span class="nav-emoji" aria-hidden="true">📡</span><span>通信实验室</span></a>
     <button type="button" class="ci-nav" id="cmInstrumentNav" aria-haspopup="dialog"><span class="nav-emoji" aria-hidden="true">📟</span><span>虚拟仪器</span></button>
     <a href="#knowledgePanel" data-view-link="knowledge"><span class="nav-emoji" aria-hidden="true">📚</span><span>知识库</span></a>
@@ -521,6 +525,7 @@
   </fieldset></form>
   <dialog id="cmReplaceDialog" class="cm-replace-dialog" aria-labelledby="cmReplaceTitle" aria-describedby="cmReplaceMessage"><form method="dialog"><h3 id="cmReplaceTitle">更新通信链路</h3><p id="cmReplaceMessage"></p><div><button value="cancel" autofocus>取消</button><button value="replace">确认替换</button></div></form></dialog>
 </section>
+<section data-view="center" id="capstonePanel" class="tool-view" aria-label="实验中心" hidden></section>
 <section data-view="knowledge" id="knowledgePanel" class="tool-view" aria-label="实验知识库" hidden></section>
 <section data-view="settings" class="tool-view" aria-label="模型与设置"><div class="view-heading"><div><span class="eyebrow">SIGNAL LAB / SETTINGS</span><h2>模型与设置</h2><p>管理本地工具和对话模型。</p></div><a href="#layoutRoot" data-view-link="workspace">查看工作区 →</a></div>
   <section class="studio studio-grid" aria-label="数据和任务管理">
@@ -603,6 +608,11 @@
   <script src="knowledge-studies.js"></script>
   <script src="knowledge-evidence.js"></script>
   <script src="communication-training.js"></script>
+  <script src="communication-center.js"></script>
+  <script src="communication-rigs.js"></script>
+  <script src="communication-capstone-class.js"></script>
+  <script src="communication-portfolio.js"></script>
+  <script src="communication-capstone.js"></script>
   <script src="communication-experience.js"></script>
   <script src="communications.js"></script>
 </body>

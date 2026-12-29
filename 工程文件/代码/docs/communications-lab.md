@@ -1,10 +1,14 @@
 # 🐳 谛听  通信原理实验室
 
-[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.5 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.5/random-signal-agent-v0.6.5-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
+[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.6 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
 
 在海底画布拼接一条收发链路，跟随鲸鱼探针查看每级信号。打开实验手册，将调整前后的星座、误码和吞吐率放在两页对照。
 
-**v0.6.5** 提供 253 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+**v0.6.6** 提供 253 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+
+打开[实验中心](http://127.0.0.1:8000/#capstonePanel)，按七个学习阶段选课，或按 `Ctrl+K` 检索实验。按[综合实验指南](capstone-v066.md)选择引导学习、自主实验、综合设计或考核模式。六套项目共 24 学时，覆盖环境监测、浮标短报文、探测器遥测、水下多径、高速数据传输和科考通信网络。
+
+**先试浮标链路**　选择「海上浮标短报文通信」，固定种子 42、512 个信息位、1000 Baud 和 Es/N₀ 为 2 dB。测量 QPSK 汉明码方案，再载入 BPSK 汉明码方案测量。错误位从 29 个降至 3 个，有效吞吐率从 1078.13 降至 568.08 bit/s。用「独立复验」判断方案能否同时满足 BER ≤ 1% 和吞吐率 ≥ 500 bit/s。把[联合仪器](capstone-rigs.md)测点记入手册，补充图注，导出报告或完整项目 ZIP。
 
 从「📚 知识库」进入[研究手册](knowledge-v065.md)，查询 161 个知识节点和 12 个研究专题。实验助手的「原理」按当前积木定位，观测档案的「知识库」按当前记录定位。
 
@@ -86,6 +90,8 @@
 
 | 想验证的问题 | 推荐实验与指南 |
 | --- | --- |
+| 如何取舍可靠性、速率和时延？ | [六套综合设计](capstone-missions.md)提供 18 套起始方案，结合[联合仪器](capstone-rigs.md)复核关键测点。 |
+| 如何组织一次课程设计？ | 按[课堂操作](capstone-classroom.md)编排任务、发放题包、批量复验和评阅学生的修改。 |
 | 如何分辨上下边带和角调制？ | [模拟调制](analog-modulation.md) 比较 SSB、VSB、FM 和 PM 的频谱与恢复波形。 |
 | 哪些因素会让眼图闭合？ | [线路码与基带信道](baseband-coding.md) 改变带宽和码间干扰，再按[同步与均衡](receiver-recovery.md)比较 Gardner、ZF、MMSE、DFE、LMS、NLMS 和 RLS。 |
 | 如何接收带频偏和相噪的信号？ | [数字收发](communications-v043.md) 搭建复基带链路，按[先进接收算法](communications-v049-receiver.md)和[自主接收](communications-v0410-receiver.md)观察同步、估计与检测。 |
@@ -110,7 +116,7 @@
 - **入门**  [源码与回环](communications-v050.md) → [文本、PN、Hamming、QPSK](communications-v051.md) → [双板 UART](communications-v052.md)。
 - **连续收发**  [多帧与重传](communications-v053.md) → [在线数字基带](communications-v054.md) → [波形与多平台](communications-v055.md) → [独立运行与采集](communications-v056.md)。
 
-v0.6.5 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
+v0.6.6 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
 
 ## 如何理解结果
 
@@ -159,6 +165,8 @@ v0.6.5 已完成 43 个板端示例的源码生成、构建和桌面运行验证
 ![双页对照运行星座与诊断记录](../../../docs/images/communications-v062-notebook.png)
 
 ## 配置、接口与验证
+
+综合实验的项目定义见 [capstone-missions.json](../config/capstone-missions.json)，实验中心使用 `/api/capstone/` 下的独立接口。详见[启动、接口与测试](exec.md)。
 
 [通信配置](../config/communications.json)默认单条线性程序最多 32 块积木，合并数字信源最多 32768 位，模拟信源最多 8192 点，中间数据与波形上限均为 262144 点或位，仿真并发数为 2。
 

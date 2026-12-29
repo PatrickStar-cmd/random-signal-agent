@@ -214,14 +214,16 @@
   };
   byId('cmReset').onclick=async()=>{if(program.blocks.length>1&&!await confirmReplace('清空当前链路？信宿将保留，可通过“撤销”恢复。'))return;byId('cmPreset').value='';setProgram(empty(),'信宿已就位，从积木箱添加信源。')};
   byId('cmForm').onsubmit=async event=>{
+    if(window.ditingCapstone?.blocked()){event.preventDefault();return}
     event.preventDefault();if(busy||!catalog)return;
     busy=true;compiled=null;result=null;showResult();buttons();status('Build：正在检查信号类型、参数与收发配对…');
     try{const resolved=await studio?.prepare();if(resolved){program=resolved;renderProgram()}if(!validateFields())return;compiled=await api('build',{program:clone(program)});program=compiled.program;persist();renderProgram();showTrace();status(`Build 完成：${compiled.summary}。点击 Run 开始传输。`)}
     catch(error){compiled=null;status(error.message,true);studio?.markError(error.message)}finally{busy=false;buttons()}
   };
   byId('cmRun').onclick=async()=>{
+    if(window.ditingCapstone?.blocked())return;
     if(busy||!compiled)return;busy=true;result=null;showResult();buttons();const rev=revision,built=compiled;status('Run：正在生成信源、传输并译码…');
-    try{const received=studio?await studio.runJob('run',{program:built.program,token:built.token}):await api('run',{program:built.program,token:built.token});if(rev!==revision)return;result=received;showResult();status(result.uart?.batch?`Run 完成，交付 ${result.metrics.received_frames} / ${result.metrics.expected_frames} 帧，重传 ${result.metrics.retransmissions} 次，比较 ${result.metrics.compared_bits} 位。`:result.transport==='iq'?`Run 完成：已回放 ${result.advanced.iq.samples} 个复采样，恢复 ${result.sink.count} ${result.sink.kind==='analog'?'个采样点':'个比特'}。`:result.transport==='analog'?`Run 完成：${result.analog.scheme} 恢复 ${result.sink.count} 个模拟样本，RMSE ${result.metrics.rmse.toPrecision(4)}。`:`Run 完成：信宿收到 ${result.sink.count} ${result.sink.kind==='analog'?'个样本':'个比特'}，错误比特 ${result.metrics.bit_errors} / ${result.metrics.bit_count}。`)}
+    try{const received=studio?await studio.runJob('run',{program:built.program,token:built.token}):await api('run',{program:built.program,token:built.token});if(rev!==revision)return;result=received;showResult();root.dispatchEvent(new Event("cm-primary-run"));status(result.uart?.batch?`Run 完成，交付 ${result.metrics.received_frames} / ${result.metrics.expected_frames} 帧，重传 ${result.metrics.retransmissions} 次，比较 ${result.metrics.compared_bits} 位。`:result.transport==='iq'?`Run 完成：已回放 ${result.advanced.iq.samples} 个复采样，恢复 ${result.sink.count} ${result.sink.kind==='analog'?'个采样点':'个比特'}。`:result.transport==='analog'?`Run 完成：${result.analog.scheme} 恢复 ${result.sink.count} 个模拟样本，RMSE ${result.metrics.rmse.toPrecision(4)}。`:`Run 完成：信宿收到 ${result.sink.count} ${result.sink.kind==='analog'?'个样本':'个比特'}，错误比特 ${result.metrics.bit_errors} / ${result.metrics.bit_count}。`)}
     catch(error){status(error.message,true)}finally{busy=false;buttons()}
   };
   function download(name,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}

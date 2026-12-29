@@ -1,5 +1,38 @@
 # 代码执行与日志阅读
 
+## v0.6.6 综合实验与实验室体验完善
+
+按[快速运行](../README.md#快速运行)安装依赖。在代码目录启动服务，打开[实验中心](http://127.0.0.1:8000/#capstonePanel)。
+
+```sh
+python server.py --host 127.0.0.1 --port 8000
+```
+
+1. 按 `Ctrl+K` 检索「海上浮标短报文通信」。选择引导学习，测量默认 QPSK 链路，保存检查点，再载入 BPSK 汉明码方案测量。
+2. 在任务栏执行独立复验。打开「联合仪器」并记入手册，添加图注。按[综合实验指南](capstone-v066.md)完成五阶段记录，导出项目 ZIP，再从「实验中心 → 我的项目 → 导入项目 ZIP」载入，核对方案、游标和复验种子。
+3. 按[课堂操作](capstone-classroom.md)分别导出学生任务与教师验收包。使用学生任务提交作业，再用教师验收包批阅并导出成绩。
+
+另开终端，在代码目录运行四组综合实验单测、前端检查和在线部署检查。
+
+```sh
+python -m unittest discover -s scripts -p "test_capstone*.py"
+node scripts/verify_communications_ui.js
+python scripts/smoke_deployment.py --base-url http://127.0.0.1:8000
+```
+
+单测在终端输出用例数和结果。前端检查查看 `logs/communications-v0412/verification-ui.json` 的 `status` 与 `checks`。服务验收查看 `logs/deployment/latest.log` 的 `capstone` 检查项，发布包验证过程见 `logs/release/latest.log`。
+
+**配置**　[capstone-missions.json](../config/capstone-missions.json) 中每道题用 `id` 和 `title` 标识。`stage`、`hours`、`rig` 指定学习阶段、学时和仪器组合。`goal`、`objective` 分别说明任务和验收目标。`steps` 存五步任务，`guidance` 存四级提示，`questions` 和 `nodes` 提供追问和知识点。`designs`、`scenarios` 分别列出方案与工况的编号和名称，工况另含说明。实际链路、工况注入及数值判据见 [capstone_missions.py](../src/capstone_missions.py)。
+
+**接口**　向 `/api/capstone/{operation}` 发送 POST，请求体用 JSON 携带 `session_id`。导入项目时使用 multipart 的 `file` 与 `session_id` 字段。
+
+| operation | 用法 |
+|---|---|
+| `catalog`、`mission` | 先取目录。用 `mission` 编号和 `action=start` 取得工程，再传 `document`，将 `action` 设为 `measure` 或 `verify`。自建工程用空编号和可选 `rule`。 |
+| `rig`、`coach`、`check`、`classroom` | 分别执行联合测量、生成提示、核对报告和处理课堂文件。 |
+| `save`、`list`、`get` | 写入 `project`，列出当前会话项目，按 `id` 恢复完整项目。 |
+| `export`、`import` | 导出时传 `project` 和 `format`，支持 `pdf`、`docx`、`html`、`md`、`zip`。导入 ZIP 后返回新项目编号。 |
+
 ## v0.6.5 实验知识库与智能研究助手
 
 按[启动说明](../README.md#快速运行)安装固定依赖。打开「知识库」使用[研究手册](knowledge-v065.md)，或在代码目录执行以下检查。

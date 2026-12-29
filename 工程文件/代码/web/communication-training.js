@@ -528,8 +528,12 @@ window.createCommunicationTraining = function(core, lab) {
       case 'Reveal':case 'Submit':return submit(key==='Reveal');
       case 'Collect':{
         const {feedback,repaired,baseline,reference,score,passed}=active.review;
-        await window.ditingLibrary.collect({kind:'training',title:active.task.title,source:'实训复盘',
-          summary:feedback,metrics:{...repaired,score},details:{repaired,baseline,reference,score,passed}});
+        const {id,task,caseId,frame,tool,plans,tips}=active;
+        const replay={id,task,caseId,frame,tool,plans,tips,answer:{...active.answer,student:''}};
+        const row={kind:'training',title:task.title,source:'实训复盘',summary:feedback,
+          metrics:{...repaired,score},details:{repaired,baseline,reference,score,passed,replay}};
+        if(window.ditingCapstone?.active())await window.ditingCapstone.collect(row);
+        await window.ditingLibrary.collect(row);
         box.close();return;
       }
       case 'Report':return report(active.review);
@@ -549,6 +553,9 @@ window.createCommunicationTraining = function(core, lab) {
     else if(b.dataset.kind)run(()=>insert(b.dataset.kind,active.answer.blocks.length));
     else if(b.dataset.place)run(()=>mark(b.dataset.place));
   });
-  window.CommunicationTraining={open:page=>run(()=>show(page||'Library'))};
+  window.CommunicationTraining={open:page=>run(()=>show(page||'Library')),
+    pick:id=>run(async()=>{await show('Library');selectCase(id)}),
+    replay:entry=>run(async()=>{await show('Library');await resume({...clone(entry),preview:true})})
+  };
 
 };
