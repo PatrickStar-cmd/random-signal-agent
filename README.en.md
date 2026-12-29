@@ -27,7 +27,7 @@ Diting brings the Random Signals and Communication Principles courses at UESTC i
 
 **Start with bit 5.** The transmitter sent a 1. The receiver delivered a 0. [Run the same project](#en-bit) and find the first stage where the bit changed.
 
-**🧭 v0.6.6 Integrated experiments and lab workspace**  Choose the coastal buoy on the nautical chart. Compare QPSK with BPSK at the same symbol energy and follow the instrument cursor from a bit error to the received waveform. [Six design projects and lab guide](工程文件/代码/docs/capstone-v066.md)
+**🧭 v0.6.6 Integrated experiments and lab workspace**  Open the buoy experiment at station 02. Compare QPSK with BPSK at the same symbol energy and follow the instrument cursor from a bit error to the received waveform. [Six design projects and lab guide](工程文件/代码/docs/capstone-v066.md)
 
 [![Diting lab chart and experiment index](docs/images/capstone-v066-center.png)](工程文件/代码/docs/capstone-v066.md)
 

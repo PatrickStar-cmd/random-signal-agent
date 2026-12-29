@@ -64,7 +64,7 @@ window.createCapstonePortfolio=function(core,lab,ctx){
       ${canMerge&&diffs.length?button('merge','应用勾选参数','','cp-go'):!canMerge?'<p>多支路工程可整份恢复。</p>':''}`;
   }
   function timeline(p){
-    return `<h3>航海日志</h3>${memo('Journal','写下本轮观察或下一步计划','')}${button('entry','写入日志')}
+    return `${memo('Journal','写下本轮观察或下一步计划','')}${button('entry','写入日志')}
       ${(p.questions||[]).map((q,i)=>`<h4>${ctx.steps[q.step]}  ${esc(q.question)}</h4><p>${esc(q.advice)}</p>${memo('Answer'+i,'我的回答',q.answer)}`).join('')}
       <h3>操作轨迹</h3>${p.log.slice().reverse().map(l=>`<article><small>${when(l)}　${ctx.steps[l.step]}</small><p>${esc(l.text)}</p></article>`).join('')}`;
   }

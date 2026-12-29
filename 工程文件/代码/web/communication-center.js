@@ -11,7 +11,7 @@ window.createExperimentCenter=function(core,lab,ctx){
   const stations=[[115,150],[400,225],[203,310],[432,394],[168,475],[386,562],[159,650]];
   const route=ctx.stages.map((name,i)=>{
     const [x,y]=stations[i];
-    return `<button type="button" data-cp="station" data-id="${i+1}" style="--x:${x/6}%;--y:${y/7.6}%"><em>0${i+1}</em><span><b>${sites[i]}</b><small>${name}</small></span></button>`;
+    return `<button type="button" data-cp="station" data-id="${i+1}" style="--x:${x/6}%;--y:${y/7.6}%"><em>0${i+1}</em><span title="${sites[i]}"><b>${name}</b></span></button>`;
   }).join('');
   const options=(items,selected)=>Object.entries(items).map(([k,v])=>option(k,v,selected)).join('');
   const path='M115 150C115 237 400 130 400 225S192 227 203 310S443 310 432 394S159 371 168 475S395 469 386 562S155 543 159 650';
@@ -27,12 +27,11 @@ window.createExperimentCenter=function(core,lab,ctx){
   panel.innerHTML=`<input type="file" hidden id="cpImport" accept=".zip"><div id="cpNotice" role="status"></div>
     <div class="cp-folio">
       <section id="cpSea">
-        <div class="cp-chart"><strong>谛听海域图</strong>${button('map','阶段列表')}</div>
-        <nav id="cpRoute" aria-label="七个学习阶段">
+        <div class="cp-chart"><strong id="cpPageTitle">海图</strong>${button('map','列表')}</div>
+        <nav id="cpRoute" aria-label="学习路线">
           <svg viewBox="0 0 600 760" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="#fff8d8" stroke-width="4.5"/><path d="${path}" fill="none" stroke="#c4492c" stroke-width="2.3" stroke-dasharray="6 5"/></svg>
           ${route}
         </nav>
-        <div class="cp-legend"><span id="cpVoyage"></span>${button('filter','全海域')}</div>
       </section>
       <div class="cp-spine" aria-hidden="true"></div>
       <section class="cp-leaf">
@@ -45,9 +44,9 @@ window.createExperimentCenter=function(core,lab,ctx){
           <nav class="cp-filters">${button('filter','全部')}${button('filter','综合设计','mission')}${button('filter','收藏','fav')}${button('filter','最近打开','recent')}<span id="cpResult"></span></nav>
           <div id="cpList"></div>
         </div>
-        <div id="cpArchive" class="cp-page" hidden><div class="cp-top"><h3>航海日志</h3>${button('import','导入项目 ZIP')}</div><div id="cpRecent"></div></div>
+        <div id="cpArchive" class="cp-page" hidden><div id="cpRecent"></div></div>
         <div id="cpInstruments" class="cp-page" hidden><div class="cp-instruments">${Object.entries(ctx.rigs).map(([k,v])=>`<button type="button" data-cp="rig" data-id="${k}">${trace(k)}<span><b>${v}</b><small>${({modulation:'波形、星座、眼图与误码',sync:'相关峰、定时与相位',equalizer:'训练序列、抽头与残差',coding:'比特、软信息与校验',ofdm:'信道估计、子载波与 EVM',system:'误码、吞吐率与时延'})[k]}</small></span><em>↗</em></button>`).join('')}</div></div>
-        <div class="cp-foot">${button('import','导入项目')}${button('kb','研究档案')}${button('canvas','自由拼接 ↗')}<span id="cpHelp"></span></div>
+        <div class="cp-foot">${button('import','导入项目')}${button('kb','研究档案')}${button('canvas','自由拼接 ↗')}</div>
       </section>
     </div>
     <dialog id="cpNew" class="cp-dialog" aria-label="自定义实验"><header><h3>新建实验</h3>${button('close','关闭')}</header>
@@ -68,11 +67,11 @@ window.createExperimentCenter=function(core,lab,ctx){
       terms.every(t=>(r.search+' '+types[r.type]+' '+ctx.stages[r.stage-1]).toLowerCase().includes(t)));
     if(which==='recent')rows.sort((a,b)=>recent.indexOf(ref(a))-recent.indexOf(ref(b)));
     $('Sea').classList.toggle('cp-flat',list);
-    $('Sea').querySelector('[data-cp=map]').textContent=list?'查看海图':'阶段列表';
+    $('PageTitle').textContent=list?'列表':'海图';
+    $('Sea').querySelector('[data-cp=map]').textContent=list?'海图':'列表';
     $('Route').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',stage===i+1));
     panel.querySelectorAll('[data-cp=filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===which&&!stage&&!target));
-    $('Voyage').textContent=stage?ctx.stages[stage-1]:'七个学习阶段';
-    $('Result').textContent=(stage?sites[stage-1]+'  ':'')+rows.length+' 项';
+    $('Result').textContent=rows.length+' 项';
     $('List').innerHTML=rows.slice(0,limit).map((r,i)=>{
       const k=ref(r),star=fav.includes(k),m=r.type==='mission'?ctx.missions.find(m=>m.id===r.key):null;
 
@@ -81,7 +80,7 @@ window.createExperimentCenter=function(core,lab,ctx){
         <span class="cp-meta">${m?trace(m.rig)+m.hours+' 学时':types[r.type]}</span></button>
         <button type="button" data-cp="star" data-id="${esc(k)}" aria-label="${star?'取消收藏':'收藏'} ${esc(r.title)}" aria-pressed="${star}">${star?'★':'☆'}</button></article>`;
     }).join('')+(rows.length>limit?button('more','再看 16 项'):rows.length?'':'<p>试试调整关键词或阶段</p>'+button('filter','显示全部'));
-    $('Help').textContent={guided:'观察、原理、操作与讲解',independent:'观察、原理与操作提示',design:'观察与原理提示',exam:'独立完成设计与答辩'}[$('Mode').value];
+    $('Mode').title={guided:'观察、原理、操作与讲解',independent:'观察、原理与操作提示',design:'观察与原理提示',exam:'独立完成设计与答辩'}[$('Mode').value];
   }
   function leaf(name){
     for(const b of panel.querySelectorAll('[data-cp=leaf]')){
@@ -99,7 +98,7 @@ window.createExperimentCenter=function(core,lab,ctx){
     projects=(await api('list')).items;
     panel.querySelector('[data-id=Archive]').textContent='我的项目'+(projects.length?'  '+projects.length:'');
     $('Recent').innerHTML=projects.map(p=>`<button type="button" data-cp="resume" data-id="${esc(p.id)}"><b>${esc(p.title)}</b>
-      <span>${ctx.steps[p.step]}　${p.count} 份证据</span><progress max="5" value="${p.completed.length}"></progress><small>${esc(ctx.modes[p.mode])}　${new Date(p.updated).toLocaleString()}</small></button>`).join('')||'<p>选择综合设计或新建实验后，可以在这里继续上次的项目。</p>';
+      <span>${ctx.steps[p.step]}　${p.count} 份证据</span><progress max="5" value="${p.completed.length}"></progress><small>${esc(ctx.modes[p.mode])}　${new Date(p.updated).toLocaleString()}</small></button>`).join('')||'<p>暂无项目</p>';
   }
   async function launch(r){
     const k=ref(r);
