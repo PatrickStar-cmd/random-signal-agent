@@ -178,12 +178,15 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
     @app.post('/api/communications/{action}')
     async def communication_action(action: str, request: Request):
         if action in ('copilot','link-diagnose','study-plan','instruments','bit-trace','lab-analysis','lab-notes','lab-report','link-causes',
-                      'depth','research','capture'):
+                      'depth','research','capture','training'):
             if request.headers.get('content-type','').split(';')[0]!='application/json':
                 raise ValueError('实验工具使用 JSON 请求。')
             payload=await body(request)
             session=session_key(payload.get('session_id'))
             document=payload.get('document')
+            if action=='training':
+                from src import communication_training
+                return await run_in_threadpool(communication_training.run,payload,store.root)
             if action=='lab-notes':
                 return await run_in_threadpool(communication_notebook.handle,session,payload)
             if action=='lab-report':

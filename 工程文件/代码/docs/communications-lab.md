@@ -1,10 +1,12 @@
 # 🐳 谛听  通信原理实验室
 
-[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.3 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.3/random-signal-agent-v0.6.3-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
+[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.4 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.4/random-signal-agent-v0.6.4-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
 
 在海底画布拼接一条收发链路，跟随鲸鱼探针查看每级信号。打开实验手册，将调整前后的星座、误码和吞吐率放在两页对照。
 
-**v0.6.3** 提供 253 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+**v0.6.4** 提供 253 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+
+打开「🐙 实训」进入[通信故障盲测与教学实训](communications-v064.md)，在 12 套实训中测量、定位和维修。教师可编排 15 类故障，并对每批最多 64 份提交进行复验。
 
 从「🧭 探究」打开 [12 个综合实验](communications-v063.md)，查看 [整帧误码](communications-v063-depth.md)、[自主接收](communications-v063-receiver.md) 或 [22 台虚拟仪器](communications-v063-instruments.md)。在智能研究中绘制可靠工作区域，选取测点回放。
 
@@ -106,7 +108,7 @@
 - **入门**  [源码与回环](communications-v050.md) → [文本、PN、Hamming、QPSK](communications-v051.md) → [双板 UART](communications-v052.md)。
 - **连续收发**  [多帧与重传](communications-v053.md) → [在线数字基带](communications-v054.md) → [波形与多平台](communications-v055.md) → [独立运行与采集](communications-v056.md)。
 
-v0.6.3 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
+v0.6.4 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
 
 ## 如何理解结果
 

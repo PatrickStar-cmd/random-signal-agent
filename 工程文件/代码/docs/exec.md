@@ -1,5 +1,20 @@
 # 代码执行与日志阅读
 
+## v0.6.4 通信故障盲测与教学实训
+
+从代码目录启动服务并按[实训手册](communications-v064.md)演练课堂流程。
+
+```sh
+python scripts/test_communication_faults.py
+python scripts/test_communication_training.py
+node scripts/verify_communications_ui.js
+python server.py --host 127.0.0.1 --port 8000
+```
+
+另开终端运行 `python scripts/smoke_deployment.py --base-url http://127.0.0.1:8000`。测试摘要在终端和 logs/communications-v0412/verification-ui.json。
+
+接口 `POST /api/communications/training` 接收 JSON。action 取 catalog 获取目录，convert 接收 program 提取数字链，create / publish 接收 config，发布可加 count。config 通过 case_id、level、mode、frames、seed 选择题目、难度、模式、帧数和复现种子，faults 每项含 id、value 或 min 与 max、start 与 end。allowed_blocks、locked_params、instruments、hints、max_attempts、weights 控制权限与分值。check 核对 task，measure 接收 task、blocks、frame（0 为整段），hint 增加 level 和 answer，submit / reveal 接收 task、answer 和自练 token，grade 按 key 和 submissions 批阅。
+
 ## v0.6.3 智能通信分析与自主接收实验室
 
 按[实验指南](communications-v063.md)从「通信实验室 → 探究」开始。新接口均使用 JSON，前缀为 `/api/communications/`。在代码目录运行核心回归。

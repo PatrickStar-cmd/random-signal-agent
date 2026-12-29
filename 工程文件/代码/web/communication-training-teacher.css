@@ -1,0 +1,88 @@
+/* Teacher notes share the two leaves and binding of the experiment manual. */
+#trTeacher {
+  --tt-cover:#346c7b;
+  --tt-linen:repeating-linear-gradient(45deg,transparent 0 3px,#ffffff08 3px 4px),var(--tt-cover);
+  background:var(--tt-linen);
+  --dt-paper:#fffdf3;
+  --dt-ink:#143f61;
+  --dt-muted:#506a7b;
+  --dt-line:#a0b9c477;
+  --dt-ruling:#568ca925;
+  --dt-glass:#f4fbfcbe;
+  --dt-red:#be4729;
+  --dt-grid:linear-gradient(var(--dt-ruling) 1px,transparent 1px) 0 0/20px 20px,
+    linear-gradient(90deg,var(--dt-ruling) 1px,transparent 1px) 0 0/20px 20px;
+  --tt-ink:#14736b;
+  container-type:inline-size;
+  font-size:14px;
+  line-height:1.55;
+  padding:0 12px 20px;
+  scroll-padding-block:60px 16px;
+}
+body[data-theme=dark] #trTeacher {
+  --tt-cover:#153d4a;
+  --dt-paper:#1c3440;
+  --dt-ink:#eff5eb;
+  --dt-muted:#aec9cf;
+  --dt-line:#92bbc654;
+  --dt-ruling:#a6c2c815;
+  --dt-glass:#0c233094;
+  --dt-red:#ff9877;
+  --tt-ink:#82dfcf;
+  color-scheme:dark;
+}
+#trTeacher [hidden]{display:none!important}
+#trTeacher .tt-tabs {position:sticky;top:0;z-index:3;display:flex;gap:4px;flex-wrap:wrap;align-items:end;margin:0 -12px;padding:10px 20px 0;background:var(--tt-linen)}
+#cmTraining #trTeacher .tt-tabs button {background:#acd0d0;color:#254e5d;border:none;border-radius:7px 7px 0 0;box-shadow:inset 0 -3px 4px #18384030}
+#cmTraining #trTeacher .tt-tabs button[aria-pressed=true] {background:var(--dt-paper);color:var(--dt-ink);box-shadow:none}
+#trTeacher .dt-book {line-height:1.55;overflow-wrap:anywhere}
+#trTeacher .dt-leaf {padding-block:20px}
+#trTeacher :is(.dt-heading,.dt-title){margin-bottom:12px}
+#trTeacher .tt-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin-block:10px}
+#trTeacher .tt-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:10px}
+#trTeacher .tt-row>label {flex:1;min-width:96px}
+#trTeacher .tt-line {grid-column:1/-1}
+#trTeacher p {margin:8px 0;white-space:pre-wrap}
+#trTeacher label {display:grid;gap:3px;font-size:13px;min-width:0}
+#trTeacher .dt-book small {color:var(--dt-muted)}
+#trTeacher :is(input:not([type=checkbox]),textarea,select,option) {
+  font:inherit;padding:6px 8px;width:100%;min-height:32px;box-sizing:border-box;
+  background-color:var(--dt-glass);color:var(--dt-ink);border:1px solid var(--dt-line);border-radius:4px;
+}
+#trTeacher option {background:var(--dt-paper)}
+#trTeacher textarea {resize:vertical}
+#trTeacher label:has(input[type=checkbox]) {display:flex;align-items:baseline;gap:6px;cursor:pointer}
+#trTeacher input[type=checkbox] {width:15px;height:15px;accent-color:#13755c;flex:none;margin:0;align-self:center}
+#trTeacher details {padding:8px 0;border-bottom:1px solid var(--dt-line)}
+#trTeacher summary {font-weight:650;color:var(--dt-ink);cursor:pointer}
+#trTeacher :is(h4,legend) {font:700 16px/1.4 STZhongsong,"Songti SC",SimSun,serif;color:var(--dt-ink);margin:16px 0 8px}
+#trTeacher .tt-note {font-size:13px;line-height:1.5;color:var(--dt-muted)}
+#trTeacher output {color:var(--tt-ink);font-weight:650}
+#trTeacher [data-alert] {color:var(--dt-red)}
+#trTeacher .dt-book button {
+  color:var(--dt-ink);background:var(--dt-glass);border:1px solid var(--dt-line);
+  padding:6px 10px;border-radius:5px;font-size:13px;box-shadow:none;line-height:1.45
+}
+#trTeacher .dt-book button:not(:disabled):hover {border-color:var(--tt-ink);background:var(--dt-ruling);color:var(--tt-ink)}
+#trTeacher .dt-book button.tt-go:not(:disabled) {color:white;background:#16755f;border-color:#165c50}
+#trTeacher .dt-book button.tt-go:hover {background:#145549}
+#trTeacher .dt-book button:disabled {opacity:.55;cursor:default}
+#trTeacher .tt-event {border-left:3px solid var(--tt-ink);padding:0 0 0 12px;margin:12px 0}
+#trTeacher .tt-event svg {display:block;width:100%;max-height:240px;background:#fafefb;border:1px solid var(--dt-line);padding:4px}
+#trTeacher .tt-scroll {overflow:auto;max-height:340px;margin:8px 0}
+#trTeacher table {width:100%;border-collapse:collapse;text-align:left;font-size:13px;font-variant-numeric:tabular-nums}
+#trTeacher :is(th,td) {color:var(--dt-ink);padding:5px;border-bottom:1px solid var(--dt-line);text-align:inherit;white-space:nowrap}
+#trTeacher thead th {position:sticky;top:0;background:var(--dt-paper)}
+#trTeacher tbody th {position:sticky;left:0;background:var(--dt-paper)}
+#trTeacher .tt-matrix td {text-align:center}
+#trTeacher .tt-bar {display:grid;grid-template-columns:minmax(7em,1fr) 1fr minmax(3em,auto);gap:8px;align-items:center;margin:4px 0;font-size:13px}
+#trTeacher .tt-bar span:last-child {text-align:right;font-variant-numeric:tabular-nums}
+#trTeacher .tt-bar i {height:9px;background:var(--dt-ruling)}
+#trTeacher .tt-bar i::after {content:"";height:100%;display:block;background:var(--tt-ink);width:var(--amount)}
+#trTeacher .tt-chain {padding:8px 12px;border-left:3px solid var(--tt-ink);background:var(--dt-ruling);font-size:13px}
+#trTeacher .tt-count {font-size:13px;color:var(--tt-ink);font-variant-numeric:tabular-nums}
+@container (max-width:460px) {
+  #trTeacher .tt-grid {grid-template-columns:1fr}
+  #trTeacher .tt-row>label {flex-basis:35%}
+  #trTeacher .tt-tabs {padding-inline:10px;gap:2px}
+}

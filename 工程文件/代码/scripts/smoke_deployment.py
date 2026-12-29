@@ -129,8 +129,22 @@ def check(base_url):
     assert scanned['complete'] and len(scanned['points'])==2 and scanned['confidence']==.95
     session = 'deployment-' + uuid.uuid4().hex
 
-    def lab(action, **params):
-        return json.loads(request('/api/communications/'+action, {'session_id':session, **params}))
+    def lab(endpoint, **params):
+        return json.loads(request('/api/communications/'+endpoint, {'session_id':session, **params}))
+
+    def training(op, **fields):
+        return lab('training', action=op, **fields)
+
+    exercise = training('create', config={'case_id':'02', 'seed':42, 'mode':'practice'})
+    task = exercise['task']
+    assert 'faults' not in task and 'seed' not in task and 'solution' not in task
+    repaired = [{'kind':'rx_frequency'}]
+    observation = training('measure', task=task, blocks=repaired)
+    assert observation['metrics']['crc_rate'] == 1 and 'ber' not in observation['metrics']
+    answer = dict(blocks=repaired, guesses=[dict(id='frequency',location='channel')],
+                  evidence=[dict(instrument='phase',frame=1,blocks=[])])
+    review = training('submit', **exercise, answer=answer)['review']
+    assert review['passed'] and review['validation']['passed'] == 2
 
     def run_job(kind, **payload):
         job=lab('job-start',kind=kind,payload=payload)
@@ -279,7 +293,7 @@ def check(base_url):
     return {'status': 'passed', 'session_id':session, 'saved_experiment':saved['id'], 'csv_sha256':hashlib.sha256(data).hexdigest(),
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
             'study_id':restored['id'],'lab_note_id':note['id'],
-            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab',
+            'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'blind_training',
                        'measurement_views', 'bit_trace', 'link_causes', 'lab_analysis', 'lab_notes', 'lab_report',
                        'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study', 'diagnostic_costs', 'study_history', 'study_import',
                        'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}
