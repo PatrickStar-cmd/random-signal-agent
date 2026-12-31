@@ -51,7 +51,7 @@ window.createCommunicationExperience = function (core) {
   const board=window.createCommunicationBoard?.(core,nextContext);
   const record=()=>board?.currentRecord?.();
   const instruments=window.createCommunicationInstruments?.(core,{...nextContext,observations:()=>observations,record});
-  const copilot=window.createCommunicationAssistant?.(core,{...nextContext,record,instruments,
+  const copilot=window.createCommunicationAssistant?.(core,{...nextContext,record,instruments,board,
     cancelStudy:()=>activeJob?.kind==='workbench-study' && request('job-control',{id:activeJob.id,control:'cancel'})});
   const enhancements=[copilot,window.createCommunicationReceiverV0410(core,nextContext),window.createCommunicationFramingV0410(core,nextContext),window.createCommunicationExperimentV0410(core,nextContext),window.createCommunicationFlowV0410(core,nextContext),window.createCommunicationViewsV0410(core,nextContext),graphEditor,workbench,delivery,board].filter(Boolean);
   const report=window.createCommunicationReport(core,{meta:()=>meta,persist,documentValue,request,session});

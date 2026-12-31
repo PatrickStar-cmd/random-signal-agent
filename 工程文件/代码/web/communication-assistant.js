@@ -335,6 +335,15 @@ window.createCommunicationAssistant=function(core,ctx) {
     const key=identity();
     if(!text.trim())throw Error('请描述实验要求。');
     log(text,true);el('Text').value='';
+    if(/联合验证|板端偏差|实物对照|同一采样|同一输入|时钟漂移|前端模型|固件回放|判决翻转|哪一?级.*(差异|偏差|超差)|采样.*(固件|算法)|(零误码|没有误码).*(异常|纠错)|为什么.*(没有误码|误码为零)|C\+\+.*MicroPython/i.test(text)){
+      const joint=ctx.board.joint;
+      log(joint.explain(text));
+      const link=document.createElement('button');
+      link.textContent='查看联合验证 ↗';
+      link.onclick=()=>{open(false);joint.open()};
+      el('Messages').append(link);link.scrollIntoView({block:'nearest'});
+      state('联合验证');return;
+    }
     if(/误差.*(集中|分布|最大|哪[个里些段]|位置)|残差.*(集中|分布|最大|哪[个里些段]|位置)|最大残差|高幅值误差|哪.*(误差|残差).*(高|大|集中)/.test(text)){
       const lab=ctx.instruments.identification, answer=lab.explain();
       log(answer?.text||'在系统辨识中拟合模型并冻结验证，或从观测档案恢复一次验证。');

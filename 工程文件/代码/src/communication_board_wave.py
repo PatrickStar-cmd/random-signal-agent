@@ -41,28 +41,53 @@ def result(rows, fields, trace, info, valid):
 
 
 def reference(compiled, fields):
+    return replay(compiled, fields, None)
+
+
+def nominal_frontend(sent, fields, *, quantized=False):
+    """PWM duty, RC low-pass and ADC quantization at sub-symbol instants."""
+    analog, raw = 0j,[]
+    swing = fields[4]/100
+    alpha = np.exp(-1/(.0001*fields[1]*fields[5]))
+    for z in sent:
+        duty = z*swing if quantized else complex(round(z.real*swing*512),round(z.imag*swing*512))/512
+        analog = duty+(analog-duty)*alpha
+        raw.append(complex(round(analog.real*2048),round(analog.imag*2048))/(2048*swing))
+    return raw
+
+
+def replay(compiled, fields, samples):
+    """Repeat reception starting at the normalized ADC, before software impairments."""
     program = compiled['program']
     steps = online.steps(program)
     start = next(i for i,s in enumerate(steps) if s[1]=='wave_link')
     stop = next(i for i,s in enumerate(steps) if s[1].startswith('demod_'))
-    rrc = steps[start-1][1]=='board_rrc'
-    symbols,tx,_ = dsp.run_steps(steps[:start-int(rrc)],fields,0,1,[])
+    model = steps[start-1][1]=='tx_identified_model'
+    end = start-int(model)
+    rrc = steps[end-1][1]=='board_rrc'
+    symbols,tx,_ = dsp.run_steps(steps[:end-int(rrc)],fields,0,1,[])
     sent = wave.transmit(symbols,fields)
     if rrc:
-        tx['nodes'][steps[start-1][0]] = wave.pairs(sent)
-    # Model the PWM duty, an RC low-pass and ADC quantization at sub-symbol instants.
-    analog, raw = 0j,[]
-    swing = fields[4]/100
-    sps = fields[5]
-    alpha = np.exp(-1/(.0001*fields[1]*sps))
-    for z in sent:
-        duty = complex(round(z.real*swing*512),round(z.imag*swing*512))/512
-        analog = duty+(analog-duty)*alpha
-        raw.append(complex(round(analog.real*2048),round(analog.imag*2048))/(2048*swing))
+        tx['nodes'][steps[end-1][0]] = wave.pairs(sent)
+    if model:
+        from src.identification import apply_model
+        prediction = apply_model(program['blocks'][end]['params'],sent,{}).tolist()
+        tx['nodes'][steps[end][0]] = wave.pairs(prediction)
+    if samples is None:
+        raw = prediction if model else nominal_frontend(sent, fields)
+    else:
+        pairs = np.asarray(samples, dtype=float)
+        if pairs.shape != (len(sent),2) or not np.isfinite(pairs).all():
+            raise ValueError('回放需要完整的归一化 ADC 双通道样本。')
+        raw = [complex(i,q) for i,q in pairs]
     nodes,_,info = wave.process_wave(steps[start:stop],fields,raw,0,dsp.random_stream(fields,0,1,2))
     sink,rx,valid = dsp.run_steps(steps[stop:],fields,0,1,nodes[steps[stop-1][0]])
     trace = {'index':1,'attempt':1,'nodes':{**tx['nodes'],**nodes,**rx['nodes']},'timings_us':{},
              'syndromes':rx['syndromes'],'viterbi':rx['viterbi']}
+    bridge = steps[start][0]
+    trace['endpoints'] = {
+        'tx':{'index':1,'attempt':1,'nodes':{**tx['nodes'],bridge:wave.pairs(sent)},'origin':'reference'},
+        'rx':{'index':1,'attempt':1,'nodes':{**nodes,**rx['nodes']},'origin':'reference'}}
     report = result(program['blocks'],fields,trace,info,valid)
     return report,trace,(1,tx['source'],sink)
 
@@ -87,7 +112,16 @@ def adapt(files, entry, board, cpp):
                           ('                if (!port_open', '                run(nonce, cfg);')):
             text = text[:text.index(begin)]+text[text.index(end):]
         text = text[:text.index('struct Session {')]+(TEMPLATES/'wave_run.cpp.in').read_text('utf8')+text[text.index('static bool hex_field('):]
-        text = text.replace('    bool port_open = false;\n','').replace('                session = nonce;', '                wave_open();\n                session = nonce;')
+        text = text.replace('    bool port_open = false;\n','').replace('                session = nonce;',
+            '                playback.clear(); replay_crc=0xffffffffu;\n'
+            '                if (cfg[Probe]!=2) wave_open();\n                session = nonce;')
+        text = text.replace('        } else if (!std::strcmp(command, "RUN")) {',
+            '        } else if (!std::strcmp(command,"PART")) {\n'
+            '            const char *key=next_field();\n'
+            '            if (!key || token!=key || session!=nonce || !upload(nonce,cfg)) {\n'
+            '                session.clear();\n'
+            '                std::printf("RS050 {\\"type\\":\\"error\\",\\"nonce\\":\\"%s\\"}\\n",nonce);\n'
+            '            }\n        } else if (!std::strcmp(command, "RUN")) {')
         text = text.replace('#include "board_uart.hpp"\n','')
         del files[Path(entry).with_name('board_uart.hpp').as_posix()]
         clock = Path(entry).with_name('batch_clock.hpp').as_posix()
@@ -97,7 +131,16 @@ def adapt(files, entry, board, cpp):
         text = text[:text.index('def open_uart(')]
         text += Path(__file__).with_name('communication_wave_dsp.py').read_text('utf8').split('# The device generator')[0]
         text += (TEMPLATES/'wave.py.in').read_text('utf8')+'\n\n'
-        config = config.replace('            session = nonce','            wave_open()\n            session = nonce')
+        config = config.replace('            session = nonce',
+            '            playback.clear()\n            crc = 0xffffffff\n'
+            '            if cfg[26]!=2:\n                wave_open()\n            session = nonce')
+        config = config.replace("        elif command == 'RUN':",
+            "        elif command == 'PART':\n"
+            "            if cfg is None or cfg[26]!=2 or len(fields)!=5 or nonce!=session or fields[2]!=token:\n"
+            "                send(nonce,'error')\n                continue\n"
+            "            try:\n                crc = upload(nonce,cfg,crc,fields)\n"
+            "            except ValueError:\n                cfg=None\n                send(nonce,'error')\n"
+            "        elif command == 'RUN':")
         config = config.replace("            if ROLE != 'single' and port is None:\n                port = open_uart()\n",'')
         text += config
     files[entry] = text

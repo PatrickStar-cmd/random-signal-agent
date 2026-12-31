@@ -10,6 +10,7 @@ from src import communication_board_device as device
 from src import communication_board_online as online
 from src import communication_online_run as reference
 from src import communication_board_radio as radio
+from src import communication_wave_capture as capture
 
 
 def commands(ep, nonce, probe=False):
@@ -29,10 +30,11 @@ def _record(stream, kind):
     return reply
 
 
-def _collect(stream, ep):
+def _collect(stream, ep, calibrate=False):
     fields = ep['wire_config']
     events, trace = [], None
     indices = {step['id']:step for step in ep['steps']}
+    acquisition = capture.Acquisition(ep,calibrate) if ep.get('hardware',{}).get('medium')=='wave' else None
     for row in stream:
         kind = row.get('type')
         if kind=='error' and row.get('reason') in ('radio_config','radio_link'):
@@ -40,9 +42,19 @@ def _collect(stream, ep):
         if kind == 'done':
             if type(row.get('ms')) is not int or row['ms'] < 0 or type(row.get('ok')) is not bool:
                 raise ValueError('开发板回读的结束状态异常。')
+            if acquisition:
+                if any(acquisition.parts.values()):
+                    raise ValueError('硬件采集缺少结束回执。')
+                row['captures'] = acquisition.data
             return events, trace, row
+        if kind in ('samples','acquisition') and acquisition:
+            acquisition.add(row)
+            continue
         if kind=='wave' and trace and ep.get('hardware',{}).get('medium')=='wave':
+            if not device._valid_samples(row.get('injected'),range(acquisition.count),'iq'):
+                raise ValueError('注入后的 I/Q 波形长度或采样值异常。')
             trace['wave'] = {k:row[k] for k in ('offset','score','locked','clipped','gain','phase_deg','frequency_hz','taps')}
+            trace['wave'].update(base=row.get('base',0),injected=row['injected'])
             rate = row.get('measured_sample_rate')
             if rate:
                 trace['wave'].update(measured_sample_rate=rate,measured_symbol_rate=rate/fields[5])
@@ -87,51 +99,79 @@ def _item(label, ok, detail):
     return {'label':label,'ok':bool(ok),'detail':detail}
 
 
-def _wave(project,request,probe,checks,cancel):
+def _wave(project,request,probe,checks,cancel,replay,calibrate):
     from src.communication_board_wave import result
-    if 'endpoints' in project:
+    seconds = 60 if calibrate else 30
+    if replay is not None and 'endpoints' in project:
+        _,trace,done = _collect(request('rx',2,30),project['endpoints']['rx'])
+        info = trace.pop('wave') if trace else None
+        if trace:
+            reference_tx = project['expected']['trace']['endpoints']['tx']
+            trace = reference.merge_traces(dict(reference_tx,timings_us={},syndromes={},viterbi={}),trace)
+    elif 'endpoints' in project:
         endpoints = project['endpoints']
-        stream = request('rx',2,30)
+        stream = request('rx',2,seconds)
         _record(stream,'ready')
         with ThreadPoolExecutor(max_workers=1) as pool:
-            rx = pool.submit(_collect,stream,endpoints['rx'])
+            rx = pool.submit(_collect,stream,endpoints['rx'],calibrate)
             try:
-                _,sent,tx_done = _collect(request('tx',2,30),endpoints['tx'])
+                _,sent,tx_done = _collect(request('tx',2,seconds),endpoints['tx'],calibrate)
                 _,trace,done = rx.result()
             finally:
                 cancel.set()
-        if not tx_done['ok'] or not sent:
+        if not tx_done['ok'] or (not calibrate and not sent):
             raise ValueError('发送端 PWM 输出失败。')
+        done['captures'].update(tx_done['captures'])
         if trace:
-            info = trace.get('wave')
+            info = trace.pop('wave')
             trace = reference.merge_traces(sent,trace)
     else:
-        _,trace,done = _collect(request('single',2,30),project)
-        info = trace.get('wave') if trace else None
-    if not done['ok'] or not trace:
+        _,trace,done = _collect(request('single',2,seconds),project,calibrate)
+        info = trace.pop('wave',None) if trace else None
+    if not done['ok'] or (not calibrate and not trace):
         raise ValueError('ADC 等待训练序列超时，请核对 PWM、滤波电路、ADC 引脚与共地。')
+    if calibrate:
+        return capture.calibration(done['captures'])
     if not info or set(trace['nodes'])!=set(project['source_map']):
         raise ValueError('波形捕获或接收机节点回读不完整。')
     if probe:
         checks.append(_item('PWM 与 ADC 训练序列',info['locked'],f"同步相关度 {info['score']:.3f}  削顶 {info['clipped']} 点"))
         return {'ok':info['locked'],'checks':checks}
+    if done['captures']:
+        if set(done['captures'])!={'tx','rx'}:
+            raise ValueError('请重新采集 PWM 与 ADC 两侧的完整记录。')
+        info.update(acquisition=done['captures']['rx'],tx_acquisition=done['captures']['tx'])
     report = result(project['steps'],project['wire_config'],trace,info,done['valid'])
     report['metrics']['elapsed_ms'] = done['ms']
     sink = project['steps'][-1]['id']
     matches = info['locked'] and report['nodes'][sink]==project['expected']['nodes'][sink]
     return {**report,'status':'ok' if info['locked'] else 'unlocked','matches_reference':matches,
+            'source':'board_replay' if replay is not None else 'device',
             'artifact_id':project['artifact_id']}
 
 
-def run_ports(project, ports, nonce, probe=False):
+def _targets(project,probe,replay,calibrate):
     endpoints = project.get('endpoints',{'single':project})
-    sequence = {r:commands(ep,nonce,probe) for r,ep in endpoints.items()}
+    if replay is not None or calibrate:
+        if project.get('hardware',{}).get('medium')!='wave' or probe or (calibrate and replay is not None):
+            raise ValueError('请选择波形工程，分别运行 ADC 回放或时钟校准。')
+        if replay is not None and 'rx' in endpoints:
+            return {'rx':endpoints['rx']}
+    return endpoints
+
+
+def run_ports(project, ports, nonce, probe=False, *, replay=None, calibrate=False):
+    endpoints = _targets(project,probe,replay,calibrate)
+    action = 2 if replay is not None else 3 if calibrate else int(probe)
+    sequence = {r:commands(ep,nonce,action) for r,ep in endpoints.items()}
+    receipts = {}
     cancel = Event()
     checks = []
 
     def request(role, step, seconds=8):
         port = ports[role]
-        port.write((sequence[role][step]+'\n').encode('ascii'))
+        line = step if isinstance(step,str) else sequence[role][step]
+        port.write((line+'\n').encode('ascii'))
         port.flush()
         return device._records(port,nonce,seconds,cancel)
 
@@ -147,11 +187,21 @@ def run_ports(project, ports, nonce, probe=False):
         configured = _record(request(role,1,25 if wireless else 8),'configured')
         if configured.get('token')!=sequence[role][2].split()[-1]:
             raise ValueError(role.upper()+' 运行参数回读不一致。')
+        ep = endpoints[role]
+        fields = list(ep['wire_config'])
+        fields[26] = action
+        receipts[role] = dict(role=role,board=ep['board'],language=ep['language'],nonce=nonce,protocol=3,
+                              artifact_id=ep['artifact_id'],token=configured['token'],wire_config=fields)
+        if replay is not None:
+            receipts[role]['replay'] = capture.upload(ep,replay,nonce,configured['token'],
+                                                      lambda line:_record(request(role,line),'part'))
     checks.append(_item('运行参数',True,'配置已确认'))
     if medium=='wave':
-        return _wave(project,request,probe,checks,cancel)
+        result = _wave(project,request,probe,checks,cancel,replay,calibrate)
+        return {**result,'receipts':receipts,'nonce':nonce}
     if 'single' in endpoints:
-        return {'ok':True,'checks':checks} if probe else _single(project,request('single',2,30))
+        return {'ok':True,'checks':checks} if probe else {
+            **_single(project,request('single',2,30)),'receipts':receipts,'nonce':nonce}
     cfg = project['batch_config']
     fields = project['wire_config']
     per_try = cfg['delay_ms']+cfg['jitter_ms']+cfg['timeout_ms']+batch.read_ms(cfg,fields[28])+500
@@ -182,14 +232,14 @@ def run_ports(project, ports, nonce, probe=False):
         return [(f['source_hex'],f.get('sink_hex'),f['attempts'],f['confirmed'],
                  [e['event'] for e in f['events']]) for f in frames]
 
-    return {**report,'status':'ok' if success else 'idle','nonce':nonce,'artifact_id':project['artifact_id'],
+    return {**report,'status':'ok' if success else 'idle','nonce':nonce,'artifact_id':project['artifact_id'],'receipts':receipts,
             'matches_reference':success and outcomes(report['frames'])==outcomes(project['batch_reference']['frames']),
             'endpoints':{r:{k:ep[k] for k in ('board','language','artifact_id')} for r,ep in endpoints.items()}}
 
 
-def measure(project, ids, probe=False):
+def measure(project, ids, probe=False, *, replay=None, calibrate=False):
     import serial
-    endpoints = project.get('endpoints',{'single':project})
+    endpoints = _targets(project,probe,replay,calibrate)
     checks = []
     if probe:
         tools = device.devices()['tools']
@@ -208,11 +258,11 @@ def measure(project, ids, probe=False):
                 raise ValueError('收发两端需要独立的 USB 串口。')
             ports = {r:stack.enter_context(device._usb_port(d,endpoints[r]['board'])) for r,d in selected.items()}
             checks.append(_item('USB 串口',True,'已连接'))
-            result = run_ports(project,ports,secrets.token_hex(6),probe)
+            result = run_ports(project,ports,secrets.token_hex(6),probe,replay=replay,calibrate=calibrate)
     except (serial.SerialException,ValueError) as exc:
         if probe:
             return {'ok':False,'checks':checks+[_item('连接检查',False,str(exc))]}
         raise ValueError(str(exc)) from exc
     if probe:
         return {**result,'ok':result['ok'] and all(c['ok'] for c in checks),'checks':checks+result['checks']}
-    return {**result,'device_ids':ids}
+    return {**result,'device_ids':{r:ids[r] for r in endpoints}}

@@ -67,10 +67,6 @@ static IQ read_axes() {
     const double i = sample(0);
     return IQ(i,sample(1));
 }
-static void set_axes(IQ point, double swing) {
-    duty(0,unsigned(std::lround(512+512*swing*point.real())));
-    duty(1,unsigned(std::lround(512+512*swing*point.imag())));
-}
 static void wait_us(uint32_t deadline) {
     while (int32_t(clock_us()-deadline)<0) {}
 }
@@ -83,41 +79,135 @@ static void wave_open() {
     initialized=true;
 }
 
-static bool exchange(Symbols &samples, unsigned sps, unsigned rate, double swing, unsigned &clipped) {
-    bool tx = std::strcmp(role,"rx"), rx = std::strcmp(role,"tx");
+// A compact record keeps the 4096-sample calibration independent of the DSP trace limit.
+#define RS_SAMPLER
+struct Reading { uint32_t us; uint16_t i,q; };
+struct Capture {
+    std::vector<Reading> values;
     IQ baseline;
-    if (rx) {
-        for (int i=0;i<32;i++) baseline += read_axes();
-        baseline /= 32.;
-    }
-    unsigned first = 0;
-    const uint32_t interval = 1000000u/(rate*sps);
-    uint32_t start = clock_us();
-    if (!tx) {
-        for (;;) {
-            if (clock_us()-start>3000000u) return false;
-            if (std::abs(read_axes()-baseline)>800*swing) break;
+    unsigned start=0, rate=0, missed=0;
+    uint32_t edges[9]={}, widths[9]={};
+};
+static Capture rx_capture,tx_capture;
+static const char *rx_nonce;
+static uint32_t target_us(unsigned k,unsigned hz) {
+    return (uint64_t(k)*1000000u+hz/2)/hz;
+}
+
+static bool sample_axes(Symbols *samples,unsigned count,unsigned hz,double swing,unsigned &clipped,unsigned sps) {
+    const bool tx=std::strcmp(role,"rx"),rx=std::strcmp(role,"tx"),cal=!samples;
+    rx_capture=Capture();
+    tx_capture=Capture();
+    auto &r=rx_capture;
+    auto &t=tx_capture;
+    r.rate=t.rate=hz;
+    if (tx) {
+        t.values.resize(count);
+        t.baseline=IQ(512,512);
+        for (unsigned k=0;k<count;k++) {
+            double level=((k+192)/448)%2?-.75:.75;
+            IQ point=cal?IQ(level,-level):(*samples)[k];
+            t.values[k].i=uint16_t(std::lround(512+512*swing*point.real()));
+            t.values[k].q=uint16_t(std::lround(512+512*swing*point.imag()));
         }
-        first=(1+guard_symbols)*sps;
+    }
+    if (rx) {
+        r.start=(tx||cal)?0:(1+guard_symbols)*sps;
+        r.values.resize(count-r.start);
+        for (int i=0;i<32;i++) r.baseline+=read_axes();
+        r.baseline/=32.;
+    }
+    if (!tx) {
+        std::printf("RS050 {\"type\":\"ready\",\"nonce\":\"%s\"}\n",rx_nonce);
+        std::fflush(stdout);
+    }
+    uint32_t start=clock_us();
+    if (!tx) {
+        while (std::abs(read_axes()-r.baseline)<=800*swing)
+            if (clock_us()-start>3000000u) return false;
         start=clock_us();
     }
-    uint32_t begin=0;
-    for (unsigned k=first;k<samples.size();k++) {
-        uint32_t target = start+(k-first)*interval;
-        wait_us(target);
-        if (tx) set_axes(samples[k],swing);
-        if (rx) {
-            wait_us(target+interval/2);
-            const IQ raw = read_axes();
-            if (k==first) begin=clock_us();
-            if (k==samples.size()-1) {
-                uint32_t elapsed=clock_us()-begin;
-                if (elapsed) measured_rate=(k-first)*1e6/elapsed;
+    uint32_t previous_us=0;
+    bool positive=true;
+    for (unsigned k=r.start;k<count;k++) {
+        const unsigned j=k-r.start;
+        const uint32_t target=start+target_us(j,hz), next=start+target_us(j+1,hz);
+        const uint32_t middle=target+(next-target+1)/2;
+        const unsigned edge=k/448;
+        const bool poll=cal && rx && edge<9 && k%448>=224 && k%448<=288 && !r.edges[edge];
+        // Read I continuously around each sign reversal. Both readings bounding the edge
+        // share this capture's clock, including when two separate boards are used.
+        auto until=[&](uint32_t deadline){
+            if (poll) {
+                while (!r.edges[edge] && int32_t(clock_us()-deadline)<0) {
+                    bool high=sample(0)>r.baseline.real();
+                    uint32_t now=clock_us()-start;
+                    if (previous_us && high!=positive && high==bool(edge%2)) {
+                        r.edges[edge]=(now+previous_us)/2;
+                        r.widths[edge]=now-previous_us;
+                    }
+                    positive=high;
+                    previous_us=now;
+                }
             }
-            if (raw.real()<=1 || raw.imag()<=1 || raw.real()>=4094 || raw.imag()>=4094) clipped++;
-            samples[k] = (raw-baseline)/(2048*swing);
+            wait_us(deadline);
+        };
+        until(target);
+        if (tx) {
+            auto &p=t.values[k];
+            p.us=clock_us()-start;
+            duty(0,p.i);
+            duty(1,p.q);
+            if (int32_t(clock_us()-middle)>0) ++t.missed;
+            if (cal && edge<9 && k%448==256) t.edges[edge]=p.us;
+        }
+        if (rx) {
+            until(middle);
+            auto &p=r.values[j];
+            p.us=clock_us()-start;
+            p.i=sample(0);
+            p.q=sample(1);
+            if (int32_t(clock_us()-next)>0) ++r.missed;
+            if (p.i<=1 || p.q<=1 || p.i>=4094 || p.q>=4094) ++clipped;
+            if (samples) (*samples)[k]=(IQ(p.i,p.q)-r.baseline)/(2048*swing);
         }
     }
-    if (tx) set_axes({},swing);
+    if (tx) { duty(0,512); duty(1,512); }
+    if (rx) {
+        const uint32_t elapsed=r.values.back().us-r.values.front().us;
+        if (elapsed) measured_rate=(r.values.size()-1)*1e6/elapsed;
+    }
     return true;
+}
+
+static bool exchange(Symbols &samples,unsigned sps,unsigned rate,double swing,unsigned &clipped) {
+    return sample_axes(&samples,samples.size(),sps*rate,swing,clipped,sps);
+}
+
+static bool calibration(double swing) {
+    unsigned clipped=0;
+    return sample_axes(nullptr,4096,800,swing,clipped,0);
+}
+
+static void print_capture(const char *nonce) {
+    for (auto *c:{&tx_capture,&rx_capture}) {
+        if (c->values.empty()) continue;
+        const char *side=c==&rx_capture?"rx":"tx";
+        for (unsigned k=0;k<c->values.size();k+=64) {
+            std::printf("RS050 {\"type\":\"samples\",\"nonce\":\"%s\",\"side\":\"%s\",\"offset\":%u,\"values\":[",nonce,side,k);
+            for (unsigned i=k;i<k+64 && i<c->values.size();++i) {
+                auto &p=c->values[i];
+                std::printf("%s[%u,%u,%u]",i==k?"":",",unsigned(p.i),unsigned(p.q),unsigned(p.us));
+            }
+            std::printf("]}\n");
+        }
+        std::printf("RS050 {\"type\":\"acquisition\",\"nonce\":\"%s\",\"side\":\"%s\","
+                    "\"baseline32\":[%u,%u],\"valid_start\":%u,\"sample_rate\":%u,\"missed_deadlines\":%u,\"edge_us\":[",
+                    nonce,side,unsigned(c->baseline.real()*32),unsigned(c->baseline.imag()*32),c->start,c->rate,c->missed);
+        for (int i=0;i<9;i++) std::printf("%s%u",i?",":"",unsigned(c->edges[i]));
+        std::printf("],\"edge_bracket_us\":[");
+        for (int i=0;i<9;i++) std::printf("%s%u",i?",":"",unsigned(c->widths[i]));
+        std::printf("]}\n");
+        *c=Capture();
+    }
 }

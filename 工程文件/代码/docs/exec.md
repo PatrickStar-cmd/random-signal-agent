@@ -1,5 +1,17 @@
 # 代码执行与日志阅读
 
+## v0.7.1 仿真与实物联合验证
+
+按[操作手册](joint-v071.md)从开发板的实验分析进入。在运行目录激活 Python 环境后执行以下验证。C++ 桌面运行使用支持 C++17 的 g++。
+
+```powershell
+python -B -m unittest scripts.test_joint_validation scripts.test_joint_calibration scripts.test_joint_desktop scripts.test_joint_recording scripts.test_communication_wave_capture
+node scripts/verify_communications_ui.js
+python -B scripts/verify_reproduction.py
+```
+
+在 `/api/communications/` 下向 `board-joint` 提交 JSON。用 `op=demo` 和 `case=front` 取得样例。将返回的 record 交给 check、regression 或 rerun，rerun 同时传入当前 program。timing、model 和 sigmf 分别处理时钟校准、前端复验与录波。board-desktop 在本机编译或执行生成程序，board-adc-replay 和 board-calibration 使用选定设备。检查结果与日志说明见[实现原理](principle.md)。
+
 ## v0.7.0 实测信号分析与水声通信实验室
 
 先按[实验指南](measurements-v070.md)运行四项实验。命令以应用运行目录为起点。外部数据按需下载，默认用合成样例。

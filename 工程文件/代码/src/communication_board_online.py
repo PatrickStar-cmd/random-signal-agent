@@ -139,7 +139,7 @@ def build(program):
         def require(ok, message):
             if not ok:
                 raise ValueError(f"第 {i+1} 块「{c.BLOCKS[kind]['label']}」：{message}")
-        require(kind in KINDS, '请选择支持在线实验的板端积木。')
+        require(kind in KINDS or wave and kind=='tx_identified_model', '请选择支持在线实验的板端积木。')
         before = count
         if kind in SOURCES:
             require(phase=='source','信源须放在链路开头。')
@@ -180,14 +180,22 @@ def build(program):
             count = math.ceil(count/WIDTHS[scheme]) + int(scheme.startswith('d'))
             phase = 'symbols'
         elif kind=='board_rrc':
-            require(phase=='symbols' and kinds[i+1:i+2]==['wave_link'],'请在调制与 PWM 输出之间放置成形积木。')
+            require(phase=='symbols' and kinds[i+1:i+2] in (['wave_link'],['tx_identified_model']),'请在调制与 PWM 输出之间放置成形积木。')
             symbol_count = count
             count = (count+35+extra)*wave['sps']
+        elif kind=='tx_identified_model':
+            from src.identification import coefficients
+            require(phase=='symbols' and kinds[i+1:i+2]==['wave_link'], '请将前端模型放在 PWM 与 ADC 前一位。')
+            require(math.isclose(p['rate_hz'], wave['rate']*wave['sps']), '模型采样率须与发送采样率一致。')
+            coefficients(p)
+            if kinds[i-1]!='board_rrc':
+                symbol_count = count
+                count = (count+35+extra)*wave['sps']
         elif kind=='wave_link':
             require(phase=='symbols' and not wave_stage,'PWM 输出前请接入调制器。')
             require(abs(p['frequency_hz']) < p['rate']/32,'频偏绝对值须小于符号速率的 1/32。')
             wave_stage = 'samples'
-            if kinds[i-1]!='board_rrc':
+            if kinds[i-1] not in ('board_rrc','tx_identified_model'):
                 symbol_count = count
                 count = (count+35+extra)*p['sps']
             require(count<=800,'波形采样上限为 800 点，请缩短信源或减少每符号采样点数。')
@@ -245,6 +253,8 @@ def build(program):
     if kinds[-1]!='sink':
         raise ValueError('链路末端需要信宿。')
     model = 'PWM 与 ADC 基带波形' if wave else hw.LABELS[cfg['medium']] if paired else '单板'
+    if 'tx_identified_model' in kinds:
+        model = '前端模型预测'
     token = hashlib.sha256(json.dumps(program, sort_keys=True, ensure_ascii=False, separators=(',',':')).encode()).hexdigest()
     return {'program':program,'plan':plan,'token':token,'source_kind':'digital','transport':'uart' if paired else 'board','online':True,
             'summary':f'{len(items)} 个积木   每帧 {count} 位   {cfg["frames"]} 帧',

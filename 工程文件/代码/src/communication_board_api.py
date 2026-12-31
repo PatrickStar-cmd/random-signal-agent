@@ -90,11 +90,18 @@ def source_zip(generated,teaching=False):
 
 
 async def dispatch(action, request, payload):
-    if action not in ('generate', 'export', 'devices', 'build', 'deploy', 'run', 'check','records'):
+    if action=='joint':
+        from src.joint_lab import analyze
+        return await run_in_threadpool(analyze,payload)
+    if action not in ('generate', 'export', 'devices', 'build', 'deploy', 'run', 'check','records',
+                      'desktop','adc-replay','calibration'):
         raise ValueError('请选择有效的开发板操作。')
     if action not in ('generate', 'export') and not local_device_request(request):
         return JSONResponse({'error': '请在连接开发板的电脑上通过 localhost 或 127.0.0.1 打开工作台。'}, 403)
     from src import communication_board_device as device
+    if action=='desktop':
+        from src.joint_desktop import run
+        return await run_in_threadpool(run,payload.get('program'),payload.get('samples'),payload.get('language'))
     if action == 'devices':
         return await run_in_threadpool(device.devices)
     try:
@@ -110,6 +117,17 @@ async def dispatch(action, request, payload):
     if action == 'generate':
         return generated
     ids = payload.get('device_ids') if 'endpoints' in generated else {'single':payload.get('device_id')}
+    if action in ('calibration','adc-replay'):
+        if generated['preflight']['medium']!='wave':
+            raise ValueError('请选择 PWM 与 ADC 实验并部署对应工程。')
+        if action=='calibration':
+            return await run_in_threadpool(ports.measure,generated,ids,calibrate=True)
+        from src.joint_validation import record
+        samples = payload.get('samples')
+        if not isinstance(samples,list) or len(samples)!=generated['preflight']['samples']:
+            raise ValueError('请选择与当前工程长度相同的 ADC 记录。')
+        actual = await run_in_threadpool(ports.measure,generated,ids,replay=samples)
+        return {**record(generated,actual,origin='replay'),'replay_samples':samples}
     if action=='records' or (generated.get('autonomous') and action in ('check','run')):
         if not generated.get('autonomous'):
             raise ValueError('请先选择独立运行实验。')

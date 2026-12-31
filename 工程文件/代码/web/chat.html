@@ -47,6 +47,8 @@
   <link rel="stylesheet" href="communication-identification.css">
   <link rel="stylesheet" href="communication-ocean.css">
   <link rel="stylesheet" href="prediction.css">
+  <link rel="stylesheet" href="communication-joint.css">
+  <link rel="stylesheet" href="communication-joint-measure.css">
 </head>
 <body>
   <a class="skip-link" href="#layoutRoot">跳到工作区</a>
@@ -408,6 +410,7 @@
           </div>
         </section>
         <section id="cmBoardObservePane" aria-label="数据观察" hidden>
+          <div class="jv-open"><button type="button" id="cmBoardVerify">联合验证</button><span id="cmBoardVerifyHint"></span></div>
           <section id="cmBoardCaptures" class="cm-board-group" hidden>
             <h4 id="cmBoardCaptureSummary"></h4><dl id="cmBoardCaptureStats" class="cm-board-metrics"></dl>
             <div id="cmBoardCaptureGrid" class="cm-batch-frames"></div>
@@ -470,6 +473,42 @@
           </section>
         </section>
         <section id="cmBoardAnalysisPane" aria-label="实验分析" hidden>
+          <details id="cmBoardJoint" class="jv">
+            <summary>联合验证 <span id="jvTag">逐级核对</span></summary>
+            <div id="jvNote" role="status"></div>
+            <div id="jvBook">
+              <div class="jv-row">
+                <select id="jvCases" aria-label="选择联合实验">
+                  <option value="current">当前记录</option>
+                  <option value="qpsk">双板 QPSK 单错纠正</option>
+                  <option value="loop">单板 BPSK 回环</option>
+                  <option value="language">跨语言接收</option>
+                  <option value="uart">UART 丢帧与重传</option>
+                  <option value="timing">时钟校准</option>
+                  <option value="model">前端模型复验</option>
+                </select>
+                <button type="button" id="jvCurrent">取当前帧</button>
+                <button type="button" id="jvImport">导入</button>
+                <input type="file" accept=".json" id="jvInput" hidden>
+              </div>
+              <nav id="jvViews" aria-label="联合验证视图">
+                <button type="button" data-jv="frame">逐级</button>
+                <button type="button" data-jv="timing">校准</button>
+                <button type="button" data-jv="model">模型</button>
+                <button type="button" data-jv="runs">复验</button>
+              </nav>
+              <div id="jvFrame"></div>
+              <div id="jvMeasure" hidden></div>
+              <div id="jvRuns" hidden></div>
+              <footer class="jv-row" id="jvFiles" hidden>
+                <button type="button" id="jvSave">记入手册</button>
+                <button type="button" id="jvExport">复验包</button>
+                <button type="button" id="jvCSV">CSV</button>
+                <button type="button" id="jvSigMF" hidden>SigMF</button>
+                <button type="button" id="jvReport">实验报告</button>
+              </footer>
+            </div>
+          </details>
           <details class="cm-board-group" id="cmBoardCompare"><summary>🔍 A/B 对照与历史</summary>
             <div class="cm-board-fields"><label>实验 A<select id="cmBoardSlotA"></select></label><label>实验 B<select id="cmBoardSlotB"></select></label></div>
             <div class="cm-board-actions"><button type="button" id="cmBoardShowA">回放 A</button><button type="button" id="cmBoardShowB">回放 B</button><button type="button" id="cmBoardABReport">导出对照报告</button></div>
@@ -590,6 +629,8 @@
   <script src="communication-board-lab.js"></script>
   <script src="communication-board-workspace.js"></script>
   <script src="communication-board-experiments.js"></script>
+  <script src="communication-joint-measure.js"></script>
+  <script src="communication-joint.js"></script>
   <script src="communication-board.js"></script>
   <script src="communication-measurements.js"></script>
   <script src="communication-instruments-v063.js"></script>

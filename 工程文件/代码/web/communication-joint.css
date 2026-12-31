@@ -1,0 +1,81 @@
+/* A page in the existing board notebook. The plot and word share sample coordinates. */
+.jv-open{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px;font-size:12px;color:var(--o-muted)}
+#cmBoardVerify{border-color:var(--o-blue);color:var(--o-blue);background:var(--o-surface)}
+#cmBoardJoint{
+  --j-ink:var(--o-ink,#153d58);--j-muted:var(--o-muted,#47637a);--j-rule:var(--o-line,#a9c1cc);
+  --j-paper:var(--o-paper,#fffdf4);--j-sea:#006c70;--j-coral:#ac4226;
+  --j-wash:color-mix(in srgb,var(--j-sea) 8%,var(--j-paper));
+  color:var(--j-ink);background:var(--j-paper);font:13px/1.55 var(--ui-font,system-ui);border-block:1px solid var(--j-rule);
+  margin:5px 0 12px;container-type:inline-size;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+body[data-theme=dark] #cmBoardJoint{
+  --j-ink:#def6fa;--j-muted:#afcddc;--j-paper:#143446;--j-rule:#518095;--j-sea:#83e2d3;--j-coral:#ffab81;color-scheme:dark
+}
+#cmBoardJoint>summary{font:700 17px/1.5 var(--book-font,serif);padding:10px 12px;cursor:pointer;color:var(--j-ink);border-left:4px solid var(--j-sea)}
+#cmBoardJoint>summary::marker{font-size:12px;color:var(--j-sea)}
+#cmBoardJoint>summary span{font:12px/1.8 var(--ui-font,system-ui);color:var(--j-muted);margin-left:9px}
+#cmBoardJoint details{margin-block:7px;padding:7px 0;border-top:1px solid var(--j-rule);background:transparent}
+#cmBoardJoint details summary{cursor:pointer;color:var(--j-ink);font:600 13px/1.6 var(--ui-font,system-ui);padding:2px 0 6px}
+#jvBook{padding:2px 13px 12px}
+#cmBoardJoint #jvNote:not(:empty){padding:4px 12px 8px;color:var(--j-coral);font-size:13px}
+#cmBoardJoint :is(p,small,.jv-caption){font-size:12px;line-height:1.65;color:var(--j-muted);margin:5px 0}
+.jv-counts{display:flex;gap:0 12px;flex-wrap:wrap}
+#cmBoardJoint h4{font:700 18px/1.5 var(--book-font,serif);color:var(--j-ink);margin:4px 0}
+#cmBoardJoint .jv-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#cmBoardJoint .jv-row>select{flex:1 1 130px;min-width:0;width:auto}
+#cmBoardJoint .jv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));align-items:end;gap:8px;margin-bottom:7px}
+#cmBoardJoint :is(input:not([type=range],[type=checkbox]),button,select){
+  color:var(--j-ink);box-shadow:none;border-radius:4px;border:1px solid var(--j-rule);background:var(--j-paper);
+  font:500 12px/1.3 var(--ui-font,system-ui);padding:5px 8px;min-height:32px;max-width:100%;height:auto
+}
+#cmBoardJoint label{color:var(--j-muted)}
+#cmBoardJoint input[type=range]{display:block;width:100%;accent-color:var(--j-sea);margin:6px 0 10px}
+#cmBoardJoint button:hover:not(:disabled),#cmBoardJoint button[aria-pressed=true]{background:var(--j-wash);color:var(--j-sea);border-color:var(--j-sea)}
+#cmBoardJoint button[aria-pressed=true]{font-weight:700}
+#cmBoardJoint #jvViews{display:flex;gap:10px;border-bottom:1px solid var(--j-rule);margin:10px 0 13px}
+#cmBoardJoint #jvViews button{flex:1;border:0;border-radius:0;padding:5px 4px 8px;background:transparent;position:relative;font-size:14px}
+#cmBoardJoint #jvViews button[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--j-sea)}
+.jv-pair>*{min-width:0}
+#cmBoardJoint .jv-word{display:grid;gap:3px;max-width:435px;margin:9px 0 5px;font-size:12px}
+.jv-word>div{display:grid;grid-template-columns:6em;grid-auto-flow:column;grid-auto-columns:1fr;align-items:center;background:linear-gradient(90deg,transparent 6em,var(--j-wash) 6em)}
+.jv-word span:not(:first-child){font:500 15px/1.45 ui-monospace,Consolas,monospace;text-align:center;min-width:0}
+.jv-word .jv-mark{background:color-mix(in srgb,var(--j-coral) 12%,var(--j-paper));color:var(--j-coral);border-inline:1px solid currentColor}
+.jv-word>div:nth-child(3) .jv-mark{font-weight:800;text-decoration:underline}
+#cmBoardJoint .jv-line{margin:12px 0 4px;display:flex;justify-content:space-between;align-items:baseline;gap:3px 8px;flex-wrap:wrap}
+.jv-line b{font-size:12px;color:var(--j-sea)}
+.jv-plot{width:100%;display:block;background-image:linear-gradient(to right,color-mix(in srgb,var(--j-rule) 21%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,var(--j-rule) 21%,transparent) 1px,transparent 1px);background-size:5% 14%}
+#cmBoardJoint .jv-stages button{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto 4em;align-items:baseline;gap:6px;text-align:left;border:0;border-radius:0;border-bottom:1px solid color-mix(in srgb,var(--j-rule) 45%,transparent);padding:5px 3px}
+#cmBoardJoint .jv-stages small{margin:0;font:12px var(--ui-font,system-ui)}
+.jv-stages b{color:var(--j-sea);font-size:12px;text-align:right;font-weight:500}
+.jv-stages [data-status=fail] b{color:var(--j-coral);font-weight:700}
+.jv-stages [data-status=missing] b{color:var(--j-muted)}
+#cmBoardJoint .jv-constellation{display:block;max-width:280px;margin:0 auto}
+#cmBoardJoint .jv-plot text{paint-order:stroke;stroke:var(--j-paper);stroke-width:3px}
+#cmBoardJoint .jv-table{overflow:auto;margin:8px 0 10px}
+#cmBoardJoint table{width:100%;border-collapse:collapse;font-size:12px;color:var(--j-ink)}
+#cmBoardJoint :is(td,th){padding:6px 5px;text-align:right;border:0;border-bottom:1px solid var(--j-rule);background:transparent;color:inherit}
+#cmBoardJoint :is(td,th):first-child{text-align:left}
+#cmBoardJoint #jvIdentity th:first-child{width:25%}
+#cmBoardJoint #jvIdentity td:last-child{font:11px/1.5 ui-monospace,Consolas,monospace;word-break:break-all}
+#jvCode{max-height:245px;overflow:auto;padding:10px;white-space:pre-wrap;background:var(--j-wash);color:var(--j-ink)}
+#cmBoardJoint #jvFiles{border-top:1px solid var(--j-rule);margin:10px 0 0;padding-top:10px;justify-content:flex-start}
+#cmBoardJoint #jvSave{background:var(--j-sea);color:var(--j-paper);border-color:var(--j-sea)}
+@container (min-width:635px){
+  .jv-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:26px;align-items:start}
+  #jvStageList{grid-area:1/1}
+  .jv-read{position:sticky;top:4px}
+  #cmBoardJoint .jv-pair details{border-top:0;padding:0;margin:0}
+  #cmBoardJoint #jvViews button{flex:0 1 90px}
+  #cmBoardJoint .jv-row>select{max-width:320px}
+  #cmBoardJoint .jv-stages button{font-size:13px}
+  #jvBook{padding-inline:22px}
+  #cmBoardJoint .jv-scenarios{float:right;max-width:47%;justify-content:flex-end;margin:0}
+  #cmBoardJoint .jv-pair{clear:both}
+}
+@container (max-width:360px){
+  #jvBook{padding-inline:8px}
+  #cmBoardJoint .jv-row{gap:4px}
+  #cmBoardJoint button{padding:4px 6px}
+  #cmBoardJoint .jv-word>div{grid-template-columns:5em;background:linear-gradient(90deg,transparent 5em,var(--j-wash) 5em)}
+  #cmBoardJoint #jvCases{flex-basis:100%}
+}

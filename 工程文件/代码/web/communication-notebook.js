@@ -128,6 +128,7 @@ window.createCommunicationNotebook=function(core,ctx){
     if(item.kind==='prediction'){dlg.close();return window.openPredictionLab(null,d)}
     if(item.kind==='instrument'){dlg.close();if(d?.rig)await window.ditingCapstone.ensure();return window.restoreCommunicationInstrument(d,item.document)}
     if(item.kind==='board'){dlg.close();return ctx.board.replay(d)}
+    if(item.kind==='joint'){dlg.close();return ctx.board.joint.restore(d)}
     if(item.kind==='study'){dlg.close();return window.restoreCommunicationStudy(d)}
     if(item.kind==='capture'){dlg.close();return window.CommunicationCapture.restore(d,item.document)}
     if(item.kind==='research'){dlg.close();return window.CommunicationResearch.restore(d,item.document)}

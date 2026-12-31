@@ -174,7 +174,7 @@ window.createCommunicationBoardHardware = function(core, field) {
         svg+='<polyline '+(ghost?'stroke-dasharray="4 3" opacity="0.65"':'')+' fill="none" stroke="'+color+'" stroke-width="1.4" points="'+points+'"/>';
       }
     }
-    signal(top,56,delta?'实测 ADC':overlay?'电脑参考':'发送 PWM');
+    signal(top,56,delta?'实测 ADC':overlay?'电脑参考':'PWM 参考');
     signal(bottom,164,delta?'实测减参考':overlay?'实线实测  虚线参考':'接收 ADC');
     if(overlay)signal(top,164,'',true);
     if (position && locked && offset>=start && offset<=end) {

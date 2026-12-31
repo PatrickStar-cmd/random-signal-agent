@@ -196,7 +196,7 @@ window.createCommunicationBoardLab = function (core, board) {
   }
   const recordName = 'randomsign-board-experiment';
   function record(project, actual, context, includeSource = true) {
-    const keys = ['artifact_id','board','language','experiment','steps','entry_file','source_map','batch_config','online','controls','hardware','preflight','algorithms','autonomous'];
+    const keys = ['artifact_id','board','language','experiment','steps','entry_file','source_map','batch_config','online','controls','hardware','preflight','algorithms','autonomous','wire_config'];
     const info = Object.fromEntries(keys.filter(k=>k in project).map(k=>[k,project[k]]));
     if (includeSource) info.files = project.files;
     if (project.endpoints) info.endpoints = Object.fromEntries(Object.entries(project.endpoints).map(([role,ep])=>

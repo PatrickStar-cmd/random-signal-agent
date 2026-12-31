@@ -26,6 +26,7 @@ window.createCommunicationBoard = function (core, ctx) {
   let firmware = '', previousArtifact = '', synced = '', lastContext = null;
   let boundDevices = '';
   let batchIndex = 0, focusTimeline = false;
+  let joint;
   const paired = hardware.pair;
   const choice = (role = '') => ({language:field(role+'Language').value, board:field(role+'Target').value});
   const target = () => paired() ? {targets:{tx:choice('tx'), rx:choice('rx')}} : choice();
@@ -113,7 +114,7 @@ window.createCommunicationBoard = function (core, ctx) {
     for (const id of ['Language','Target','Load','Preset','File','Generate','Device','Refresh']) field(id).disabled = locked;
     field('Refresh').disabled = locked || !local;
     field('Export').disabled = locked || !generated;
-    field('Generate').disabled = locked || pending;
+    field('Generate').disabled = locked || pending || get().program.blocks.some(b=>b.kind==='tx_identified_model');
     const pair = paired();
     const targets = pane==='Code' || pane==='Device';
     field('SingleTargets').hidden = !targets || pair;
@@ -176,7 +177,7 @@ window.createCommunicationBoard = function (core, ctx) {
     field('CaptureRef').disabled=locked || !generated?.online;
     field('CaptureRun').disabled=field('Measure').disabled;
     const replay=playback && pane==='Observe';
-    workspace.endpoints(!replay,locked,local);
+    workspace.endpoints(!replay && pane!=='Analysis',locked,local);
     lab.buttons(locked || auto, !field('Measure').disabled);
     field('ToLive').hidden ||= auto;
   }
@@ -364,6 +365,7 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   function showBatch() {
     const project = currentProject(), actual = currentMeasurement();
+    if (pane==='Observe') joint.observe(currentRecord());
     const offline = !!playback && pane==='Observe';
     field('ReplayBanner').hidden = !offline;
     field('ReplayNodes').hidden = !offline || !project.steps?.length;
@@ -621,6 +623,7 @@ window.createCommunicationBoard = function (core, ctx) {
       clearProject();
       status('正在检查当前积木链路…');
       if (get().program?.blocks.every(b=>b.kind==='sink')) status('载入开发板示例，或从积木工坊添加信源。');
+      else if (kinds.includes('tx_identified_model')) status('辨识模型用于电脑仿真。回到模型复验，选“载入原工程”继续采集。');
       else timer = setTimeout(generate, 250);
     } else if (issueIds.length) {
       for (const id of issueIds) cardFor(id)?.classList.add('cm-board-issue');
@@ -947,10 +950,16 @@ window.createCommunicationBoard = function (core, ctx) {
   }
   field('Check').onclick=()=>operation('正在检查环境和连接…',checkPorts);
   function currentRecord() {
-    if (playback && pane==='Observe') return playback.record;
+    if (playback && pane==='Observe') return selectedRecord(playback.record);
     if (!generated || !lastContext) return null;
     const useMeasured = field('BatchSource').value==='device' || (!generated.online && !generated.batch_reference);
-    return lab.record(generated,useMeasured?measured:null,lastContext);
+    return selectedRecord(lab.record(generated,useMeasured?measured:null,lastContext));
+  }
+  function selectedRecord(item) {
+    const data=item.result||item.reference;
+    const row=data?.frames?.[batchIndex];
+    if(!item.project?.online||!row||row.index===data.trace?.index)return item;
+    return {...item,selection:{index:row.index,attempt:row.delivery_attempt||row.attempts}};
   }
   function openReplay(item,fromCapture=false) {
     field('Captures').hidden=!fromCapture;
@@ -961,7 +970,7 @@ window.createCommunicationBoard = function (core, ctx) {
     const project = {...item.project,steps,expected:item.reference || {nodes:{}},
       batch_reference:item.reference?.frames?item.reference:null,online:!!item.project?.online || !!data.trace};
     playback = {...item,project,record:item};
-    field('ReplayTitle').textContent='离线回放  '+(item.source==='device'?'板端回读':'电脑参考');
+    field('ReplayTitle').textContent='离线回放  '+(item.runtime||({simulation:'电脑仿真',desktop:'桌面固件',replay:'真板回放'})[item.origin]||(item.source==='device'?'板端回读':'电脑参考'));
     field('ReplayNode').innerHTML=steps.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label || s.id)+'</option>').join('');
     field('ReplayValues').innerHTML=Object.entries(item.settings || {}).map(([key,value])=>{
       const spec=project.controls?.find(c=>c.key===key);
@@ -1045,5 +1054,10 @@ window.createCommunicationBoard = function (core, ctx) {
     field,lab,currentRecord,openReplay,operation,request,payload,synchronized,status,switchPane,
     project:()=>generated,deviceIds
   });
-  return {render, invalidate, buttons, currentRecord, replay(item){togglePanel(true);openReplay(item);}, replaceProgram(){online=false;previousArtifact='';field('Trigger').value='';}};
+  joint=window.createCommunicationJoint(core,ctx,{
+    field,request,currentRecord:()=>playback?selectedRecord(playback.record):currentRecord(),
+    project:()=>generated,deviceIds,payload,switchPane,togglePanel,local,
+    history:experiments.history,slot:experiments.slot
+  });
+  return {render, invalidate, buttons, joint, currentRecord, replay(item){togglePanel(true);openReplay(item);}, replaceProgram(){online=false;previousArtifact='';field('Trigger').value='';}};
 };

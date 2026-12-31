@@ -320,7 +320,7 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
             if action=='classroom-submission-validate':
                 from src.communication_experiments import validate_submission
                 return await run_in_threadpool(validate_submission,payload.get('submission'))
-            if action=='iq-import': return await run_in_threadpool(iq.import_recording,payload.get('data'),payload.get('metadata'),payload.get('name','录波'),payload.get('datatype','cf32_le'),payload.get('sample_rate',8000))
+            if action=='iq-import': return await run_in_threadpool(iq.import_recording,payload.get('data'),payload.get('metadata'),payload.get('name','录波'),payload.get('datatype','cf32_le'),payload.get('sample_rate',8000),segment=payload.get('segment',0))
             job=communication_jobs.get(session,payload.get('id'));bid=payload.get('block_id')
             if job.ctx is None or bid not in job.ctx.values: raise ValueError('选择本次运行中已记录的复采样观察点。')
             observation=next(o for o in job.ctx.observations if o['id']==bid)

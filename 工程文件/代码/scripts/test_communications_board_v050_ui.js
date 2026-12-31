@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = ['communication-board-hardware.js','communication-board-lab.js','communication-board-workspace.js','communication-board-experiments.js','communication-board.js']
+const source = ['communication-board-hardware.js','communication-board-lab.js','communication-board-workspace.js','communication-board-experiments.js','communication-joint-measure.js','communication-joint.js','communication-board.js']
   .map(file=>fs.readFileSync(path.join(__dirname, '../web',file), 'utf8')).join('\n');
 
 function fixture(hostname = 'localhost') {
@@ -269,6 +269,30 @@ function onlineFixture() {
   f.setResponse(async(_,body)=>f.online(body));
   return f;
 }
+
+test('joint inspection uses the selected attempt and retains the original probe',async()=>{
+  const f=onlineFixture(),el=f.field;
+  await f.generate();
+  await el('Reference').onclick();
+  el('BatchGrid').onclick({target:{closest:()=>({dataset:{batchIndex:'1'}})}});
+  assert.match(el('VerifyHint').textContent,/第 2 帧/);
+  const captured=f.ui.currentRecord();
+  assert.equal(captured.selection.index,2);
+  assert.equal(captured.selection.attempt,1);
+  assert.equal(captured.reference.trace.index,1);
+  el('TraceFrame').onclick();
+  assert.equal(f.ui.currentRecord().selection,undefined);
+  assert.equal(captured.selection.index,2);
+});
+
+test('the front-end model keeps the board panel in simulation mode',()=>{
+  const f=fixture();
+  f.state.program.blocks.splice(1,0,{id:'model',kind:'tx_identified_model'});
+  f.ui.render();
+  assert.match(f.field('Status').textContent,/载入原工程/);
+  assert.equal(f.field('Generate').disabled,true);
+  assert.equal(f.field('Source').hidden,true);
+});
 
 test('online controls use the captured frame and preserve probe detail and source in an offline record',async()=>{
   const f=onlineFixture(), el=f.field;

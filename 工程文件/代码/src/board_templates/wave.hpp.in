@@ -1,6 +1,7 @@
 #pragma once
 static double measured_rate;
 static unsigned guard_symbols;
+static Symbols playback;
 #include "wave_io.hpp"
 
 static const Symbols training = []() {
@@ -12,7 +13,7 @@ static const Symbols training = []() {
 }();
 
 struct Receiver {
-    Symbols data, taps;
+    Symbols data, taps, injected;
     unsigned clipped=0, offset=0, base=0;
     bool filtered=false,pending=false;
     double score=-1, hz=0, phase=0, gain=1;
@@ -121,6 +122,12 @@ static void sample_wave(Symbols &iq, const Config &cfg, unsigned count) {
     const unsigned sps=cfg[Fault];
     guard_symbols=cfg[Loss];
     receiver.pending=true;
+    if (cfg[Probe]==2) {
+        wave_ok=playback.size()==count;
+        iq.clear();
+        iq.swap(playback);
+        return;
+    }
     Symbols samples(count);
     if (cfg[Attenuation] && std::strcmp(role,"rx")) samples.swap(iq);
     else if (std::strcmp(role,"rx")) {
@@ -141,6 +148,7 @@ static void impair(Symbols &iq, const Config &cfg, RandomStream &noise) {
         iq[k] *= std::polar(1.,angle+(k-int(sps))*delta);
     }
     if (cfg[Snr]<6000) add_noise(iq,cfg[Snr],noise);
+    receiver.injected=iq;
     receiver.pending=false;
 }
 

@@ -179,9 +179,11 @@ def process_wave(steps,cfg,raw,clipped,draws):
         if kind=='wave_link':
             output = raw
             x = impair(raw,cfg,draws)
+            info['injected'] = pairs(x)
         elif kind=='board_frame':
             pos,_ = frame_search(x,sps,cfg[22],False)
             base = max(0,min(pos-sps,cfg[22]*sps))
+            info['base'] = base
             output = x = x[base:base+len(x)-cfg[22]*sps]
         elif kind=='board_clock':
             ratio = 1+a/1e6

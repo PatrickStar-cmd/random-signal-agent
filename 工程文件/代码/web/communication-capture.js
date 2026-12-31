@@ -164,7 +164,7 @@ window.createCommunicationCapture=function(core,lab){
         const values=trace?.nodes?.[step.id];
         if(!(values?.length>=32))continue;
         const wave=trace.wave,complex=Array.isArray(values[0]),label=group+'  '+step.label;
-        const rate=wave && (/rrc|wave|adc|dac/.test(step.kind)?wave.measured_sample_rate||wave.rate*wave.sps:wave.measured_symbol_rate||wave.rate);
+        const rate=wave && (['board_rrc','wave_link','board_frame','board_clock','board_dc','board_iq','board_agc','board_fir','board_match'].includes(step.kind)?wave.measured_sample_rate||wave.rate*wave.sps:wave.measured_symbol_rate||wave.rate);
         add(label,{recording:{i:complex?values.map(v=>v[0]):values,q:complex?values.map(v=>v[1]):undefined,sample_rate:rate,name:label}});
       }
     }

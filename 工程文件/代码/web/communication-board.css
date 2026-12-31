@@ -246,6 +246,8 @@
   #cmBoardResize,#cmBoardExpand{display:none}
 }
 body:has(.cm-board-full){overflow:hidden}
+.cm-board-full #communicationsPanel{isolation:auto}
+#cmBoardPanel:has(#cmBoardAnalysisPane:not([hidden]) #cmBoardJoint[open]) :is(#cmBoardBasis,#cmBoardStatus,#cmBoardIssues,.cm-board-guidebar,#cmBoardTargetHint,#cmBoardLinkConfig){display:none}
 .cm-board-full .cm-lab .cm-board-panel{position:fixed;inset:10px;width:auto;height:auto;margin:0;overflow:hidden;z-index:1000;box-shadow:0 0 0 100vmax #06295266}
 .cm-board-full .cm-board-panel .cm-board-body{overflow:auto;padding-inline:clamp(10px,calc((100% - 1100px)/2),25%)}
 .cm-board-full #cmBoardRoles{padding-inline:clamp(10px,calc((100% - 1100px)/2),25%)}

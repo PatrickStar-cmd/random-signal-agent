@@ -60,6 +60,10 @@ def main():
         assert (code / 'web/communications.css').is_file()
         assert (code / 'web/communication-experience.js').is_file()
         assert (code / 'web/communication-analysis.js').is_file()
+        for name in ('communication-joint','communication-joint-measure'):
+            for ext in ('js','css'):
+                assert (code / 'web' / f'{name}.{ext}').is_file()
+        assert (code / 'docs/joint-v071.md').is_file()
         assert (code / 'web/communication-layout.js').is_file()
         assert (code / 'web/communication-layout.css').is_file()
         assert (code / 'web/communication-learning.js').is_file()
@@ -183,6 +187,8 @@ def main():
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_capstone*.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_knowledge*.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_communication_board*.py'])
+            run([python, '-m', 'unittest', 'scripts.test_joint_validation', 'scripts.test_joint_calibration',
+                 'scripts.test_joint_desktop', 'scripts.test_joint_recording', 'scripts.test_communication_wave_capture'])
             for name in ('copilot', 'link_diagnosis', 'study', 'instruments', 'bit_trace', 'analysis', 'measurements', 'notebook',
                          'research', 'instruments_v063', 'depth', 'capture', 'faults', 'training'):
                 run([python, 'scripts/test_communication_'+name+'.py'])
@@ -237,7 +243,8 @@ def main():
                                     'communication_copilot','link_diagnosis','study_plan','workbench_study','virtual_instruments',
                                     'measurement_views','bit_trace','link_causes','lab_analysis','lab_notes','lab_report',
                                     'research','instruments_v063','depth','capture','faults','training','knowledge','capstone',
-                                    'prediction','identification','capture_v070','ocean_replay']
+                                    'prediction','identification','capture_v070','ocean_replay',
+                                    'joint_validation','joint_calibration','joint_desktop','joint_recording','wave_capture']
             finally:
                 if process is not None and process.poll() is None:
                     if os.name == 'nt':

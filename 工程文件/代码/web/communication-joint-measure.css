@@ -1,0 +1,57 @@
+.jv .jvm {
+  min-width: 0;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.jv .jvm section, .jv .jm-extra {
+  border-top: 1px solid var(--j-rule);
+  margin-top: 12px;
+  padding: 10px 0 1px;
+  min-width: 0;
+}
+#cmBoardJoint .jvm .jv-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); align-items:start; gap: 6px 18px}
+#cmBoardJoint .jvm .jv-table td {white-space: nowrap}
+#cmBoardJoint .jvm fieldset input {min-height: 28px}
+.jv .jm-extra summary {cursor: pointer; color: var(--j-sea); font-weight: 650}
+.jv .jvm .jm-options label {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 3px;
+  min-width: 0;
+  margin: 4px 0;
+  color: var(--j-muted);
+}
+.jv .jvm .jm-options .jv-row label {flex: 1 1 98px}
+.jv .jvm .jm-options .jm-check {display: flex; align-items: center; gap: 5px}
+.jv .jm-options input:not([type=checkbox]), .jv .jm-options select {box-sizing: border-box; width: 100%; min-width: 0}
+.jv .jm-options input[type=checkbox] {accent-color: var(--j-sea); width: auto; min-height: 0}
+.jv .jvm select {min-width: 0; max-width: 100%}
+.jv .jvm .jm-origin {margin: 12px 0 4px; color: var(--j-sea); font-weight: 650}
+.jv .jvm .jm-facts {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  column-gap: 10px;
+  margin: 5px 0 12px;
+}
+.jv .jvm .jm-facts > div {display: block; padding: 5px 0; border-bottom: 1px solid var(--j-rule)}
+@container (min-width:600px) {
+  .jv .jvm .jm-facts {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.jv .jvm .jm-facts dt, .jv .jvm small {font-size: .9em; color: var(--j-muted)}
+.jv .jvm .jm-facts dd {margin: 0; font-weight: 600; color: var(--j-ink)}
+.jv .jvm .jm-figure {margin: 6px 0 0}
+.jv .jm-figure svg {display: block; width: 100%; max-height: 245px; height: auto}
+.jv .jm-figure figcaption {display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: .92em}
+.jv .jm-figure figcaption span::before {content: ""; display: inline-block; width: 14px; vertical-align: middle; border-top: 2px solid; margin-right: 5px}
+.jv .jm-figure figcaption .jm-s0::before {border-top-style: dashed}
+.jv .jm-figure .jm-s0 {color: var(--j-muted)}
+.jv .jm-figure .jm-s1 {color: var(--j-sea)}
+.jv .jm-figure .jm-s2 {color: var(--j-coral)}
+.jv .jm-figure path {vector-effect: non-scaling-stroke}
+.jv .jvm fieldset {min-width: 0; border: 1px solid var(--j-rule); margin: 6px 0; padding: 6px}
+.jv .jvm fieldset label {display: grid; flex: 1 1 100px; min-width: 0}
+.jv .jvm fieldset input {min-width: 0; width: 100%; box-sizing: border-box}
+.jv .jvm [data-jm="cursor"] {display: block; width: 100%; box-sizing: border-box; padding: 0; margin: 0; accent-color: var(--j-sea)}
+.jv .jvm output {display: block; margin: 4px 0 8px; color: var(--j-ink); white-space: pre-wrap}
+.jv .jvm small {display: block; margin: 6px 0}

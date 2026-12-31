@@ -30,59 +30,148 @@ def wait_us(target):
         time.sleep_us(delta)
 
 
+playback = []
+captures = {}
+
+
+def upload(nonce,cfg,crc,fields):
+    count = cfg[30+next(s[4] for s in STEPS if s[1]=='wave_link')]
+    part = unhexlify(fields[4])
+    if (int(fields[3])!=len(playback) or not 0<len(part)<=256 or len(part)%8
+            or len(playback)+len(part)//8>count or count>800):
+        raise ValueError('Invalid sample chunk')
+    for value in part:
+        crc ^= value
+        for _ in range(8):
+            crc = (crc>>1)^(0xedb88320 if crc&1 else 0)
+    for pos in range(0,len(part),8):
+        i,q = struct.unpack('<ff',part[pos:pos+8])
+        if not math.isfinite(i) or not math.isfinite(q):
+            raise ValueError('Invalid I/Q value')
+        playback.append(complex(i,q))
+    send(nonce,'part',count=len(playback),crc32=crc^0xffffffff)
+    return crc
+
+
+def send_capture(nonce):
+    for side,c in captures.items():
+        counts = c.pop('counts')
+        times = c.pop('times')
+        for k in range(0,len(times),64):
+            part = [[counts[2*i],counts[2*i+1],times[i]] for i in range(k,min(k+64,len(times)))]
+            send(nonce,'samples',side=side,offset=k,values=part)
+        send(nonce,'acquisition',side=side,**c)
+    captures.clear()
+
+
 def exchange(samples,count,sps,rate,swing,guard):
     import gc
     from array import array
+    cal = samples is None
+    first = 0 if outputs or cal else (1+guard)*sps
+    hz = rate*sps
+    captures.clear()
+
+    def capture(side,offset):
+        data = array('H',(0 for _ in range((count-offset)*2)))
+        times = array('I',(0 for _ in range(count-offset)))
+        captures[side] = dict(counts=data,times=times,valid_start=offset,sample_rate=hz,
+                              missed_deadlines=0,edge_us=[0]*9,edge_bracket_us=[0]*9)
+        return data,times,captures[side]
+
     if outputs:
-        duty = array('H')
-        for p in samples:
-            duty.append(round(32768+32767*swing*p.real))
-            duty.append(round(32768+32767*swing*p.imag))
+        duty,tx_times,tx = capture('tx',0)
+        tx['baseline32'] = [32768*32]*2
+        for k in range(count):
+            if cal:
+                level = -.75 if ((k+192)//448)%2 else .75
+                p = complex(level,-level)
+            else:
+                p = samples[k]
+            duty[2*k] = round(32768+32767*swing*p.real)
+            duty[2*k+1] = round(32768+32767*swing*p.imag)
     if inputs:
-        values = array('H',[0]*(2*count))
-        baseline = sum(axes() for _ in range(32))/32
+        values,rx_times,rx = capture('rx',first)
+        total = sum(axes() for _ in range(32))
+        baseline = total/32
+        rx['baseline32'] = [int(total.real),int(total.imag)]
     gc.collect()
-    first = 0
-    period = 1000000//(rate*sps)
+    if not outputs:
+        send(rx_nonce,'ready')
     start = time.ticks_us()
     if not outputs:
         while abs(axes()-baseline)<12800*swing:
             if time.ticks_diff(time.ticks_us(),start)>3000000:
+                captures.clear()
                 return None,0,None
         start = time.ticks_us()
-        first = (1+guard)*sps
+    previous = 0
+    positive = True
+    # Carry the division remainder so the deadline never drifts by more than half a tick.
+    remainder = hz//2
+    target = start
     for k in range(first,count):
-        target = time.ticks_add(start,(k-first)*period)
+        j = k-first
+        period,remainder = divmod(1000000+remainder,hz)
+        middle = time.ticks_add(target,(period+1)//2)
+        deadline = time.ticks_add(target,period)
+        edge = k//448
         wait_us(target)
         if outputs:
+            tx_times[k] = time.ticks_diff(time.ticks_us(),start)
             outputs[0].duty_u16(duty[2*k])
             outputs[1].duty_u16(duty[2*k+1])
+            if time.ticks_diff(time.ticks_us(),middle)>0:
+                tx['missed_deadlines'] += 1
+            if cal and edge<9 and k%448==256:
+                tx['edge_us'][edge] = tx_times[k]
         if inputs:
-            wait_us(time.ticks_add(target,period//2))
-            values[k*2] = inputs[0].read_u16()
-            values[k*2+1] = inputs[1].read_u16()
-            if k==first:
-                begin = time.ticks_us()
-            if k==count-1:
-                end = time.ticks_us()
+            # Poll the I crossing on both sides of the scheduled ADC read.
+            poll = cal and edge<9 and 224<=k%448<=288 and not rx['edge_us'][edge]
+            for stop in ((middle,deadline) if poll else (middle,)):
+                if poll:
+                    while not rx['edge_us'][edge] and time.ticks_diff(time.ticks_us(),stop)<0:
+                        high = inputs[0].read_u16()>baseline.real
+                        now = time.ticks_diff(time.ticks_us(),start)
+                        if previous and positive!=high and high==bool(edge%2):
+                            rx['edge_us'][edge] = (now+previous)//2
+                            rx['edge_bracket_us'][edge] = now-previous
+                        positive,previous = high,now
+                if stop==middle:
+                    wait_us(middle)
+                    rx_times[j] = time.ticks_diff(time.ticks_us(),start)
+                    values[2*j] = inputs[0].read_u16()
+                    values[2*j+1] = inputs[1].read_u16()
+                    if time.ticks_diff(time.ticks_us(),deadline)>0:
+                        rx['missed_deadlines'] += 1
+        target = deadline
     if outputs:
         for pwm in outputs:
             pwm.duty_u16(32768)
-    clipped = 0
+    if cal:
+        return [],0,None
+    clipped,measured = 0,None
     if inputs:
         samples = [0j]*first
-        for k in range(first,count):
-            i,q = values[2*k],values[2*k+1]
+        for j in range(count-first):
+            i,q = values[2*j],values[2*j+1]
             clipped += int(min(i,q)<32 or max(i,q)>65503)
             samples.append((complex(i,q)-baseline)/(32768*swing))
-    measured = (count-first-1)*1e6/max(1,time.ticks_diff(end,begin)) if inputs else None
+        measured = (count-first-1)*1e6/max(1,rx_times[-1]-rx_times[0])
     return samples,clipped,measured
 
 
 def run_experiment(port,nonce,cfg):
+    global rx_nonce
+    rx_nonce = nonce
     start = time.ticks_ms()
     link = next(i for i,s in enumerate(STEPS) if s[1]=='wave_link')
     count = cfg[30+STEPS[link][4]]
+    if cfg[26]==3:
+        raw,_,_ = exchange(None,4096,1,800,cfg[4]/100,0)
+        send_capture(nonce)
+        send(nonce,'done',ok=raw is not None,ms=time.ticks_diff(time.ticks_ms(),start))
+        return
     trace = {'nodes':{},'syndromes':{},'timings_us':{},'viterbi':{},'index':1,'attempt':1}
     samples = []
     valid = True
@@ -96,15 +185,20 @@ def run_experiment(port,nonce,cfg):
             trace['timings_us'][STEPS[link-1][0]] = elapsed_us(clock_us(),shape_start)
         trace['nodes'].update(t['nodes'])
         trace['timings_us'].update(t['timings_us'])
-    else:
+    elif cfg[26]!=2 and not inputs:
         send(nonce,'ready')
     sample_start = clock_us()
-    raw,clipped,measured = exchange(samples,count,cfg[5],cfg[1],cfg[4]/100,cfg[22])
+    if cfg[26]==2:
+        raw,clipped,measured = (playback[:] if len(playback)==count else None),0,None
+        playback.clear()
+    else:
+        raw,clipped,measured = exchange(samples,count,cfg[5],cfg[1],cfg[4]/100,cfg[22])
     del samples
     if raw is None:
         send(nonce,'done',ok=False,ms=time.ticks_diff(time.ticks_ms(),start))
         return
     elapsed = elapsed_us(clock_us(),sample_start)
+    send_capture(nonce)
     if ROLE=='tx':
         trace['nodes'][STEPS[link][0]] = pairs(raw)
     else:

@@ -20,13 +20,14 @@ def trace_record(t, index, attempt):
 
 
 def merge_traces(tx, rx):
-    if not tx:
-        return rx
-    if not rx:
-        return tx
-    if (tx['index'],tx['attempt']) != (rx['index'],rx['attempt']):
-        return min((rx,tx),key=lambda t:(t['index'],t['attempt']))
+    endpoints = {role:t for role,t in [('tx',tx),('rx',rx)] if t}
+    if not endpoints:
+        return None
+    if len({(t['index'],t['attempt']) for t in endpoints.values()}) != 1 or len(endpoints)<2:
+        first = min(endpoints.values(),key=lambda t:(t['index'],t['attempt']))
+        return {**first,'endpoints':endpoints}
     return {'index':rx['index'],'attempt':rx['attempt'],
+            'endpoints':endpoints,
             **{k:{**tx[k],**rx[k]} for k in ('nodes','syndromes','viterbi','timings_us')}}
 
 
@@ -198,7 +199,11 @@ def desktop_result(compiled):
             runtime.enter(b)
             values = np.asarray(nodes[b['id']])
             data = values[:,0]+1j*values[:,1] if values.ndim==2 else values.astype(np.uint8)
-            runtime.record(b,data)
+            rate = None
+            if 'wave' in first and values.ndim==2:
+                is_sample = b['kind'] in online.hw.SAMPLE_KINDS | {'board_rrc','tx_identified_model','wave_link'}
+                rate = fields[1]*(fields[5] if is_sample else 1)
+            runtime.record(b,data,rate)
     idx, source, sink = sample or (None,[],[])
     n = CONFIG['plot_points']
     link = online.link_config(blocks)

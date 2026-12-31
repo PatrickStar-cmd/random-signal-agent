@@ -1,12 +1,58 @@
+static char *next_field();
+static bool number(const char *,int &);
+static bool hex_field(const char *,size_t);
+static uint32_t replay_crc;
+
+static bool upload(const char *nonce,const Config &cfg) {
+    int offset;
+    if (cfg[Probe]!=2 || !number(next_field(),offset) || unsigned(offset)!=playback.size()) return false;
+    const char *data=next_field();
+    if (!data || next_field()) return false;
+    const size_t length=std::strlen(data);
+    if (!length || length>512 || length%32 || !hex_field(data,length)) return false;
+    unsigned count=0;
+    for (const auto &step:program) if (!std::strcmp(step.kind,"wave_link")) count=cfg.length(step);
+    if (playback.size()+length/32>count || count>800) return false;
+    for (size_t i=0;i<length;i+=32) {
+        uint8_t word[16];
+        for (unsigned j=0;j<16;j++) {
+            const char part[]={data[i+2*j],data[i+2*j+1],0};
+            word[j]=uint8_t(std::strtoul(part,nullptr,16));
+            replay_crc^=word[j];
+            for (unsigned k=0;k<8;k++) replay_crc=(replay_crc>>1)^((replay_crc&1)?0xedb88320u:0);
+        }
+        double axis[2];
+        std::memcpy(axis,word,16);
+        if (!std::isfinite(axis[0]) || !std::isfinite(axis[1])) return false;
+        playback.emplace_back(axis[0],axis[1]);
+    }
+    std::printf("RS050 {\"type\":\"part\",\"nonce\":\"%s\",\"count\":%u,\"crc32\":%u}\n",
+                nonce,unsigned(playback.size()),unsigned(~replay_crc));
+    return true;
+}
+
 static void run(const char *nonce,const Config &cfg) {
     wave_ok=true;
     measured_rate=0;
     receiver=Receiver();
-    if (!std::strcmp(role,"rx")) {
+#ifdef RS_SAMPLER
+    rx_nonce=nonce;
+#else
+    if (cfg[Probe]!=2 && !std::strcmp(role,"rx")) {
         std::printf("RS050 {\"type\":\"ready\",\"nonce\":\"%s\"}\n",nonce);
         std::fflush(stdout);
     }
+#endif
     uint32_t start=clock_ms();
+#ifdef RS_SAMPLER
+    if (cfg[Probe]==3) {
+        bool ok=calibration(cfg[Timeout]/100.);
+        if (ok) print_capture(nonce);
+        std::printf("RS050 {\"type\":\"done\",\"nonce\":\"%s\",\"ms\":%u,\"ok\":%s}\n",
+                    nonce,unsigned(clock_ms()-start),ok?"true":"false");
+        return;
+    }
+#endif
     Signal signal;
     Bytes source;
     Trace trace;
@@ -15,6 +61,9 @@ static void run(const char *nonce,const Config &cfg) {
     if (wave_ok) {
         trace.frame=trace.attempt=1;
         print_trace(nonce,trace);
+#ifdef RS_SAMPLER
+        if (cfg[Probe]!=2) print_capture(nonce);
+#endif
         if (receiver.acquired) {
             std::printf("RS050 {\"type\":\"wave\",\"nonce\":\"%s\",\"offset\":%u,\"clipped\":%u,\"locked\":%s,\"score\":",
                 nonce,receiver.offset,receiver.clipped,receiver.locked?"true":"false");
@@ -30,6 +79,9 @@ static void run(const char *nonce,const Config &cfg) {
             std::printf(",\"taps\":");
             Signal filter;
             filter.iq.swap(receiver.taps);
+            print_node(filter);
+            std::printf(",\"base\":%u,\"injected\":",receiver.base);
+            filter.iq.swap(receiver.injected);
             print_node(filter);
             std::printf("}\n");
         }

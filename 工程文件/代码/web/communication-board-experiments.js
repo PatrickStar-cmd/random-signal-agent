@@ -205,5 +205,5 @@ window.createCommunicationBoardExperiments=function(core,board) {
     batch={...value,imported:true,count:value.rows.length};
     stopped=false;inspect(0);
   }
-  return {remember,importBatch};
+  return {remember,importBatch,slot,history:()=>[...history.values()].reverse()};
 };

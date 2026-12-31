@@ -100,7 +100,30 @@ def samples(q):
     return values
 
 
-def import_recording(data, metadata=None, name='录波', datatype='cf32_le', sample_rate=8000):
+def _ranges(meta,count):
+    """Dataset positions include the file offset. Stream positions include lost samples."""
+    offset = meta['global'].get('core:offset',0)
+    captures = meta.get('captures',[])
+    if type(offset)!=int or offset<0 or not isinstance(captures,list):
+        raise ValueError('SigMF 需要非负的采样起点和采集段列表。')
+    spans = []
+    previous,shift = offset-1,0
+    for cap in captures or [{}]:
+        if not isinstance(cap,dict) or cap.get('core:header_bytes',0):
+            raise ValueError('请选择无内嵌段头的 SigMF 采集记录。')
+        start = cap.get('core:sample_start',offset)
+        if type(start)!=int or not previous<start<offset+count or not spans and start!=offset:
+            raise ValueError('请检查首段与后续采集段的起点。')
+        stream = cap.get('core:global_index',start+shift)
+        if type(stream)!=int or stream<0 or spans and stream<start+shift:
+            raise ValueError('请检查采集段的全局采样序号。')
+        if not spans or stream!=start+shift:
+            spans.append((start,stream,cap.get('core:frequency',0)))
+        previous,shift = start,stream-start
+    return offset,spans
+
+
+def import_recording(data, metadata=None, name='录波', datatype='cf32_le', sample_rate=8000, *, segment=0):
     """Read complex float32/int16 raw data or a SigMF tar without extracting files."""
     from src import communications as c
     if not isinstance(name,str) or not name: raise ValueError('录波名称需要非空字符串。')
@@ -124,7 +147,6 @@ def import_recording(data, metadata=None, name='录波', datatype='cf32_le', sam
         raise ValueError('SigMF 元数据需要 global 中的 core:datatype 和 core:sample_rate。')
     header=meta['global']; datatype=header['core:datatype']; fs=c.numeric(header['core:sample_rate'],'采样率',16,1e9)
     if header.get('core:num_channels',1)!=1: raise ValueError('请选择单通道复数 I/Q 录波。')
-    if 'core:offset' in header and header['core:offset']!=0: raise ValueError('导入录波请从第 0 个采样开始。')
     types={'cf32_le':('<c8',1.),'cf64_le':('<c16',1.),'ci16_le':('<i2',32768.)}
     if not isinstance(datatype,str) or datatype not in types: raise ValueError('录波格式请选择 cf32_le、cf64_le 或 ci16_le。')
     dtype,scale=types[datatype]; stride=4 if datatype=='ci16_le' else np.dtype(dtype).itemsize
@@ -139,11 +161,16 @@ def import_recording(data, metadata=None, name='录波', datatype='cf32_le', sam
     if not isinstance(receiver,dict): raise ValueError('randomsign:receiver 需要接收格式对象。')
     for key in c.BLOCKS['iq_source']['params'].keys()-{'data','name','rate_hz','center_hz'}:
         if key in receiver: q[key]=receiver[key]
-    captures=meta.get('captures',[])
-    if not isinstance(captures,list) or len(captures)>1 or any(not isinstance(item,dict) for item in captures): raise ValueError('SigMF captures 需要一段连续采集记录。')
-    if any(item.get('core:sample_start',0)!=0 or item.get('core:header_bytes',0)!=0 for item in captures):
-        raise ValueError('请选择从采样 0 开始、格式连续的单段录波。')
-    q.update(data=encoded(values),name=name[:120],rate_hz=fs,center_hz=captures[0].get('core:frequency',0) if captures else 0)
+    total=len(values)
+    offset,spans=_ranges(meta,total)
+    if type(segment)!=int or not 0<=segment<len(spans):
+        raise ValueError('请选择已有采集段。')
+    segments=[dict(start=a,end=spans[i+1][0] if i+1<len(spans) else offset+total,global_index=j)
+              for i,(a,j,_) in enumerate(spans)]
+    start,stream,hz=spans[segment]
+    stop=segments[segment]['end']
+    values=values[start-offset:stop-offset]
+    q.update(data=encoded(values),name=name[:120],rate_hz=fs,center_hz=hz)
     # Validate receiver metadata before using enum values as indexes.
     q=c.normalize(c.preset(['iq_source','demod_qpsk','sink'],{0:q}))['blocks'][0]['params']
     if q['mode']==3: q['scheme']=0
@@ -151,7 +178,9 @@ def import_recording(data, metadata=None, name='录波', datatype='cf32_le', sam
     changes={0:q,**{i+1:params for i,(_,params) in enumerate(stages)}}
     p=c.preset(kinds,changes);p.update(sample_rate=min(48000,fs),symbol_rate=min(100000,fs/(q['sps'] if q['mode']==1 else q['nfft'] if q['mode']==2 else 1)))
     built=c.build(p)
-    return {'program':built['program'],'count':len(values),'sample_rate':fs,'metadata':meta,'sha256':hashlib.sha256(raw).hexdigest()}
+    return {'program':built['program'],'count':len(values),'sample_rate':fs,'metadata':meta,
+            'segments':segments,'total_count':total,'window':[start,stop],'global_index':stream,
+            'sha256':hashlib.sha256(raw).hexdigest()}
 
 
 def export_recording(values, rate, program, block_id, domain):
@@ -214,14 +243,26 @@ def export_recording(values, rate, program, block_id, domain):
         if not float(sps).is_integer() or not 2<=sps<=16: raise ValueError('RRC 导出需要每符号 2–16 个整数采样点。')
         q['sps']=int(sps)
     q['rate_hz']=rate
-    data=np.asarray(values,dtype='<c8').tobytes()
     meta={'global':{'core:datatype':'cf32_le','core:sample_rate':rate,'core:version':'1.2.6',
-                   'core:description':f'RandomSign 积木观察点 {block_id}', 'core:sha512':hashlib.sha512(data).hexdigest(),
+                   'core:description':f'RandomSign 积木观察点 {block_id}',
                    'core:extensions':[{'name':'randomsign','version':'0.4.10','optional':True}], 'randomsign:receiver':q},
           'captures':[{'core:sample_start':0,'core:frequency':q.get('center_hz',0)}],'annotations':[]}
+    return archive_recording(values,meta)
+
+
+def archive_recording(values,meta):
+    """Write a paired SigMF archive with the checksum of its exact sample bytes."""
+    _ranges(meta,len(values))
+    header=meta['global']
+    dtype={'cf32_le':'<c8','cf64_le':'<c16'}[header['core:datatype']]
+    data=np.asarray(values,dtype=dtype).tobytes()
+    header['core:sha512']=hashlib.sha512(data).hexdigest()
+    body=json.dumps(meta,ensure_ascii=False,indent=2,allow_nan=False).encode()
+    if len(body)>65536:
+        raise ValueError('SigMF 元数据超过 64 KiB，请缩小导出范围。')
     output=io.BytesIO()
     with tarfile.open(fileobj=output,mode='w') as archive:
-        for name,content in [('recording.sigmf-data',data),('recording.sigmf-meta',json.dumps(meta,ensure_ascii=False,indent=2).encode())]:
+        for name,content in [('recording.sigmf-data',data),('recording.sigmf-meta',body)]:
             entry=tarfile.TarInfo(name);entry.size=len(content);archive.addfile(entry,io.BytesIO(content))
     return {'filename':'recording.sigmf','data':base64.b64encode(output.getvalue()).decode(),'count':len(values),'metadata':meta}
 
