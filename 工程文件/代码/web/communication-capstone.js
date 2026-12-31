@@ -211,6 +211,7 @@ window.createCapstone=function(core,lab){
         `<p>${p.rule?.metric?esc(p.rule.metric+' '+p.rule.op+' '+p.rule.value):'依据工程内的验收条件逐项测量'}</p>`}
       <div class="cp-row">${button('measure','▶ 测量当前方案','','cp-go')}${button('verify','独立复验')}</div>
       <div class="cp-row">${button('rig','📟 联合仪器')}${button('book','📖 方案与证据')}</div>
+      ${p.mission==='04'&&!p.assignment?button('ocean','🌊 水声信道'):''}
       ${p.assignment?`<div class="cp-row">${button('submit','课堂提交')}${button('inspect','查看批注')}</div>`:''}
       <div id="cpState" role="status"></div><div id="cpReadings"></div>
       <div class="cp-row"><select id="cpTarget" aria-label="定位积木"></select>${button('locate','定位')}</div>
@@ -287,6 +288,7 @@ window.createCapstone=function(core,lab){
         return lab.layout.edit();
       }
       case 'rig':return rigs.open(mission()?.rig||'system',{document:current()});
+      case 'ocean':return window.ditingOcean.open();
       case 'finish':await suspend();nav('center');break;
     }
   }));
@@ -299,6 +301,7 @@ window.createCapstone=function(core,lab){
     rigs=window.createCommunicationRigs(core,lab,ctx);
     window.ditingRigs=rigs;
     book=window.createCapstonePortfolio(core,lab,ctx);
+    window.ditingOcean=window.createOceanReplay(ctx);
     center=window.createExperimentCenter(core,lab,ctx);
     render();
   }

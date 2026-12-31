@@ -125,6 +125,7 @@ window.createCommunicationNotebook=function(core,ctx){
   }
   async function restore(item){
     const d=item.details;
+    if(item.kind==='prediction'){dlg.close();return window.openPredictionLab(null,d)}
     if(item.kind==='instrument'){dlg.close();if(d?.rig)await window.ditingCapstone.ensure();return window.restoreCommunicationInstrument(d,item.document)}
     if(item.kind==='board'){dlg.close();return ctx.board.replay(d)}
     if(item.kind==='study'){dlg.close();return window.restoreCommunicationStudy(d)}

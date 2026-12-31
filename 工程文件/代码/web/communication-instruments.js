@@ -167,7 +167,7 @@ window.createCommunicationInstruments = function(core,ctx) {
     '<details id="ciImport"><summary>📥 多通道导入</summary><div class="ci-files">'+input('ImportRate','表格采样率 / Hz',4096,.001,1e9)+
     '<label>CSV / TXT 或音频<input type="file" id="ciFile" accept=".csv,.txt,audio/*"></label></div>'+
     '<p>支持序号、时间（秒）和相邻的 I/Q 列。保留前 4 路，每路最多 200000 点。仪器 CSV 自动恢复采样率和判决设置。</p></details>'+
-    '<button type="button" id="ciRefresh">刷新来源</button><button type="button" id="ciEvent">截取事件</button><output id="ciStatus" role="status"></output></div>'+
+    '<button type="button" id="ciRefresh">刷新来源</button><button type="button" id="ciEvent">截取事件</button><button type="button" id="ciIdentify">系统辨识</button><output id="ciStatus" role="status"></output></div>'+
     station.bar(select,tools)+
     '<div id="ciLegend"></div><div class="ci-linked"><div class="ci-cursors">'+['P','Q'].map(k=>'<label>游标 '+k+'<input type="range" id="ciCursor'+k+'" min="0" max="1" step="1"></label>').join('')+'</div>'+
     '<output id="ciRange"></output><button type="button" id="ciLinkedZoom">同步放大</button><button type="button" id="ciLinkedReset">还原</button>'+
@@ -315,10 +315,16 @@ window.createCommunicationInstruments = function(core,ctx) {
       $('CursorP').value=data.trigger || 0;
       $('CursorQ').value=Math.min(n-1,num('CursorP')+Math.floor(n/2));
       if(num('CursorP')===num('CursorQ'))$('CursorQ').value=0;
-      $('Legend').innerHTML=data.channels.map((s,k)=>'<span style="--channel:'+colors[k]+'"><b>'+channels[k]+'</b>'+esc(s.label)+
-        '  RMS '+fmt(s.rms)+(s.sample_rate?'  '+fmt(s.sample_rate,' Hz'):'')+'</span>').join('');
+      $('Legend').innerHTML=data.channels.map((s,k)=>{
+        const source=data.alignment?.channels[k];
+        const rate=source?'  原采样率 '+fmt(source.original_hz,' Hz')+'  原谱峰 '+fmt(source.peak_hz,' Hz'):
+          s.sample_rate?'  '+fmt(s.sample_rate,' Hz'):'';
+        return '<span style="--channel:'+colors[k]+'"><b>'+channels[k]+'</b>'+esc(s.label)+'  RMS '+fmt(s.rms)+rate+'</span>';
+      }).join('');
       const trigger=input.trigger==='free'?'自由触发':data.trigger==null?'等待触发':'触发点 '+(data.offset+data.trigger);
-      status(n+' 点  '+(data.sample_rate?fmt(data.sample_rate,' Hz'):'按序号对齐')+'  '+trigger);
+      const axis=data.alignment?'对齐至 '+fmt(data.sample_rate,' Hz')+'  公共带宽 '+fmt(data.alignment.common_band_hz,' Hz'):
+        data.sample_rate?fmt(data.sample_rate,' Hz'):'按序号对齐';
+      status(n+' 点  '+axis+'  '+trigger);
       render();
     } finally {
       pending=false;
@@ -423,7 +429,10 @@ window.createCommunicationInstruments = function(core,ctx) {
     attach(data,measuredDocument);await measure(data);setCursors(data.config);
     status('采样已冻结  可放大、切换仪器或记入手册。');
   });
+  const identification=window.createCommunicationIdentification(core,ctx,dialog);
+  $('Identify').onclick=()=>identification.open();
   window.restoreCommunicationInstrument=async(details,doc=null)=>{
+    if(details.identification)return identification.restore(details.identification);
     if(!dialog.open)dialog.showModal();
     release();await refresh();
     attach(details,doc);await measure(details);setCursors(details.config);
@@ -854,5 +863,5 @@ window.createCommunicationInstruments = function(core,ctx) {
     desk.jump('scope');
   };
   const whale=window.createCommunicationWhale?.(core,{...ctx,selected,open});
-  return {open,measure,refresh,selected,observe:()=>whale?.observe()};
+  return {open,measure,refresh,selected,identification,observe:()=>whale?.observe()};
 };

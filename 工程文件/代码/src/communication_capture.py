@@ -1,6 +1,7 @@
 """Unknown I/Q detection, receiver selection and export to the Scratch engine."""
 import base64
 import binascii
+import hashlib
 import io
 import time
 import zlib
@@ -45,6 +46,8 @@ def read_file(p):
     raw = base64.b64decode(data,validate=True)
     if len(raw)>8*1024*1024:
         raise ValueError('请选择 8 MiB 以内的录波文件。')
+    if p.get('sha512') and hashlib.sha512(raw).hexdigest()!=p['sha512']:
+        raise ValueError('SigMF 数据 SHA-512 与元数据校验值不一致。')
     fs = p.get('sample_rate',8000)
     ext = name.lower().split('.')[-1]
     if ext=='sigmf' or p.get('metadata'):
@@ -309,13 +312,14 @@ def _crc(data):
 
 
 def frames(bits, cfg):
-    bits = np.asarray(bits[:65536],np.uint8)
+    bits = np.asarray(bits,np.uint8)
     period = cfg.get('frame_bits',0)
     repeats = []
     if len(bits)>=48:
-        z = 1.-2*bits
+        # Bound only the period search; frame counts include the entire selected interval.
+        z = 1.-2*bits[:65536]
         corr = signal.correlate(z,z,method='fft')[len(z)-1:]/np.arange(len(z),0,-1)
-        for i in np.argsort(-corr[16:len(bits)//2+1])[:6]+16:
+        for i in np.argsort(-corr[16:len(z)//2+1])[:6]+16:
             if corr[i]>.15:
                 repeats.append(dict(bits=int(i),match=float((1+corr[i])/2)))
         if not period and repeats:
@@ -324,7 +328,8 @@ def frames(bits, cfg):
     length = period or min(len(bits),4096)
     start = cfg.get('bit_offset',0)
     if not length or length>len(bits)-start:
-        raise ValueError('可用数据短于指定帧长，请核对起点和帧长。')
+        return dict(period=period,repeat_candidates=repeats,frames=0,fixed=[],variable=[],preamble='',
+                    consistency=None,crc_rate=None,formats=[])
     rows = bits[start:start+length*((len(bits)-start)//length)].reshape(-1,length)
     runs, candidates, fixed = [], [], np.zeros(length,dtype=bool)
     if len(rows)>1:
@@ -357,9 +362,9 @@ def frames(bits, cfg):
                 crc_rate=view['passed']/view['frames'] if view['passed'] else None, formats=candidates)
 
 
-def _program(x, fs, name, mode, tuning, clock, eq, pll):
+def _program(x, fs, name, mode, tuning, clock, eq, pll, center_hz=0):
     mapped = rx.mapping(mode)
-    source = dict(data=iq.encoded(x),name=name,rate_hz=fs,scheme=iq.SCHEMES.index(mapped))
+    source = dict(data=iq.encoded(x),name=name,rate_hz=fs,center_hz=center_hz,scheme=iq.SCHEMES.index(mapped))
     parts = [('iq_source',source),('rx_capture_tune',tuning)]
     if mode in rx.ANALOG:
         parts.append(('rx_capture_analog',dict(method=rx.ANALOG.index(mode))))
@@ -372,6 +377,33 @@ def _program(x, fs, name, mode, tuning, clock, eq, pll):
     p = c.preset([k for k,_ in parts],dict(enumerate(v for _,v in parts)))
     p.update(sample_rate=min(48000,fs),symbol_rate=min(100000,max(1,fs/clock['sps'])))
     return c.build(p)['program']
+
+
+def _reference(text):
+    text = ''.join(str(text).split())
+    if set(text)-{'0','1'}:
+        raise ValueError('已知参考请填入 0 和 1。')
+    return np.frombuffer(text.encode('ascii'),dtype=np.uint8)-48
+
+
+def grade(bits, reference, cfg):
+    """Grade the full frozen stream. A known frame size defines expected complete frames."""
+    start = cfg.get('bit_offset',0)
+    received = bits[start:]
+    count = min(len(received),len(reference))
+    mismatches = received[:count]!=reference[:count]
+    errors = int(mismatches.sum())
+    result = dict(expected=len(reference),compared=count,errors=errors,ber=errors/count if count else None,
+                  coverage=count/len(reference) if len(reference) else None,
+                  missing=len(reference)-count,extra=len(received)-count if len(reference) else None,
+                  first_error=int(np.argmax(mismatches))+start if errors else None)
+    size = cfg.get('frame_bits',0)
+    if size and len(reference)>=size:
+        total,complete = len(reference)//size,count//size
+        wrong = int(np.any(mismatches[:complete*size].reshape(complete,size),axis=1).sum())
+        result.update(expected_frames=total,received_frames=complete,lost_frames=total-complete,
+                      error_frames=wrong,frame_error_rate=(wrong+total-complete)/total)
+    return result
 
 
 def _try_receiver(x, fs, mode, clock, eq, pll, truth, cfg):
@@ -396,8 +428,8 @@ def _try_receiver(x, fs, mode, clock, eq, pll, truth, cfg):
     lock = float(np.mean(evm<.25*float(np.min(abs(points[1:]-points[0]))**2)))
     check = frames(bits,cfg)
     crc = check['crc_rate']
-    compared = min(len(bits),len(truth))
-    ber = float(np.mean(bits[:compared]!=truth[:compared])) if compared else None
+    comparison = grade(bits,truth,cfg)
+    compared,ber = comparison['compared'],comparison['ber']
     score = 1/(1+mse**.5) + .12*lock + .04*reliability + .15*(crc or 0) - (ber or 0)
     windows = np.array_split(evm,min(64,len(evm)))
     track = [float(np.sqrt(b.mean())*100) for b in windows]
@@ -431,11 +463,14 @@ def run(payload):
     cfg = dict(payload.get('settings',{}))
     _validate(cfg,fs)
     spec = spectrum(x,fs)
-    record = dict(name=name,sample_rate=fs,count=len(x))
+    origin = payload.get('file') or payload.get('recording') or {}
+    center_hz = c.numeric(origin.get('center_hz',0),'中心频率',0,1e12)
+    record = dict(name=name,sample_rate=fs,count=len(x),center_hz=center_hz)
     if len(x)<=16384:
         record.update(i=x.real.tolist(),q=x.imag.tolist())
     else:
         record.update(data=iq.encoded(x))
+    record['digest'] = hashlib.sha256(x.astype('<c8').tobytes()).hexdigest()
     out = dict(recording=record,spectrum=spec,labels=rx.LABELS)
     if payload.get('preview'):
         return out
@@ -446,6 +481,7 @@ def run(payload):
         record.pop('i',None)
         record.pop('q',None)
         record['data'] = iq.encoded(x)
+        record['digest'] = hashlib.sha256(x.astype('<c8').tobytes()).hexdigest()
     tuning = dict(center=cfg.get('center',0),bandwidth=cfg.get('bandwidth',0))
     base = rx.tune(x,fs,**tuning)
     candidates,c4 = identify(base,fs,cfg)
@@ -473,10 +509,11 @@ def run(payload):
         metrics.update(rms=float(np.mean(y*y)**.5))
         out.update(receivers=[],frame=None,demodulated=y[:4096].tolist())
     else:
-        truth = str(payload.get('reference','')).replace(' ','').replace('\n','')
-        if set(truth)-{'0','1'}:
-            raise ValueError('已知参考请填入 0 和 1。')
-        ref = np.asarray(list(truth),dtype=np.uint8)
+        evaluation = payload.get('evaluation','independent')
+        if evaluation not in ('independent','guided'):
+            raise ValueError('请选择独立盲测或参考辅助。')
+        # Independent receivers never see the private reference, including during the final pass.
+        ref = _reference(payload.get('reference','')) if evaluation=='guided' else np.empty(0,dtype=np.uint8)
         plans = [(0,0,False)]
         if mode in rx.LINEAR+('ofdm',):
             plans.extend([(0,4,True),(0,2 if mode.startswith('qam') else 1,True)])
@@ -504,13 +541,21 @@ def run(payload):
         winner,frame,y,bits,details = chosen_result
         settings.update(timing=timing,eq=eq,pll=pll)
         metrics.update({k:winner[k] for k in ('evm_percent','residual_hz','stability','reliability','ber','crc_rate','count')})
+        bits.flags.writeable = False
+        out['bit_digest'] = hashlib.sha256(bits.tobytes()).hexdigest()
+        out['evaluation'] = evaluation
+        if evaluation=='independent':
+            ref = _reference(payload.get('reference',''))
+        out['grade'] = grade(bits,ref,cfg)
+        if out['grade']['expected']:
+            metrics.update(out['grade'])
         out.update(receivers=[dict(r[0],selected=id_==key) for id_,r in results],decision=winner,
                    frame=frame,details=details,trial_count=len(trial),
                    symbols=dict(i=y[:2048].real.tolist(),q=y[:2048].imag.tolist()),
                    bits=''.join(map(str,bits[:65536])))
-    out['program'] = _program(x,fs,name,mode,tuning,clock,eq,pll)
+    out['program'] = _program(x,fs,name,mode,tuning,clock,eq,pll,center_hz)
     # Branches share a single recording in transit. Scratch expands it on import.
     for rec in out['receivers']:
-        path = _program(x[:len(trial)],fs,name,mode,tuning,dict(clock,timing=rec['timing']),rec['eq'],rec['pll'])
+        path = _program(x[:len(trial)],fs,name,mode,tuning,dict(clock,timing=rec['timing']),rec['eq'],rec['pll'],center_hz)
         rec['steps'] = path['blocks'][1:]
     return out

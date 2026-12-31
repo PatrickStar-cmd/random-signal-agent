@@ -1,5 +1,6 @@
 """Synchronized virtual instruments for experiment, signal and hardware windows."""
 import math
+from fractions import Fraction
 import numpy as np
 from scipy import signal
 
@@ -274,6 +275,25 @@ def _time_frequency(x,fs,method):
     return dict(method=method,hz=freqs.tolist(),samples=(t*fs).tolist(),db=_db(abs(z)**2).tolist())
 
 
+def _align(rows, fs):
+    """Common timeline with a band-limited rate change and no extrapolated samples."""
+    n = min(math.floor((len(x)-1)*fs/rate)+1 for x,rate,_ in rows)
+    aligned, origins = [], []
+    for x, rate, label in rows:
+        ratio = Fraction(fs/rate).limit_denominator(4096)
+        up, down = ratio.numerator, ratio.denominator
+        if not up or up > 4096 or abs(float(ratio)*rate/fs-1)*n > .01:
+            raise ValueError('采样率相差过大或时间轴误差超过 0.01 点，请先转换采样率。')
+        origins.append(dict(original_hz=rate,original_count=len(x),up=up,down=down,
+                            peak_hz=_spectrum(x,rate)['peak_hz']))
+        if up != down and n > 1:
+            # Bound the intermediate output for short captures with a large upsampling factor.
+            end = math.ceil((n-1)*down/up)+1+math.ceil(10*max(up,down)/up)
+            x = signal.resample_poly(x[:end],up,down,padtype='line')
+        aligned.append((x[:n],rate,label))
+    return aligned,dict(rate_hz=fs,common_band_hz=min(r for _,r,_ in rows)/2,channels=origins)
+
+
 def measure(payload,state=None,jobs=None,session=None):
     """Compute all views from exactly the same finite capture."""
     if payload.get('mode')=='sources':
@@ -318,11 +338,11 @@ def measure(payload,state=None,jobs=None,session=None):
         rows.append((x,rate,label))
     # A zero offset gives a shared time origin even across independent sample rates.
     fs = rows[0][1] if all(rate for _,rate,_ in rows) else None
+    alignment = None
     if fs and any(rate!=fs for _,rate,_ in rows):
         if start:
             raise ValueError('不同采样率的通道请将窗口起点设为 0，以共享时间原点。')
-        n = min(len(rows[0][0]),*(math.floor((len(x)-1)*fs/rate)+1 for x,rate,_ in rows))
-        rows = [(np.interp(np.arange(n)/fs,np.arange(len(x))/rate,x),rate,label) for x,rate,label in rows]
+        rows,alignment = _align(rows,fs)
     n = min(len(x) for x,_,_ in rows)
     values = [x[:n] for x,_,_ in rows]
     a,b = values[0],values[1] if len(values)>1 else None
@@ -352,7 +372,7 @@ def measure(payload,state=None,jobs=None,session=None):
         if not views['sync']:
             raise ValueError('请接入不少于 16 点的同步参考。')
         event = next(iter(views['sync']['losses']),None)
-    return dict(**views,sample_rate=fs,count=n,offset=start,trigger=event,
+    return dict(**views,sample_rate=fs,count=n,offset=start,trigger=event,alignment=alignment,
                 channels=[dict(label=label,sample_rate=rate,i=x.real.tolist(),q=x.imag.tolist(),
                                rms=float(np.sqrt(np.mean(abs(x)**2))),peak=float(max(abs(x))))
                           for x,(_,rate,label) in zip(values,rows)],

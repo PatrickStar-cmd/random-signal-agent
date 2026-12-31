@@ -35,6 +35,12 @@
 #cmCapture p{color:inherit;overflow-wrap:anywhere;margin:8px 0}
 #cmCapture .cc-values{font:500 13px/1.5 "Microsoft YaHei",sans-serif;gap:5px 16px;overflow-wrap:anywhere}
 #cmCapture .cc-values b{font-size:16px}
+#ccIndex .cc-row{align-items:end;justify-content:space-between;gap:4px}
+#ccIndex label{margin:0}
+#ccIndex .cc-row label{flex:1}
+#cmCapture .cc-grade{display:flex;gap:4px 16px;flex-wrap:wrap;border-block:1px solid var(--cc-rule);background:var(--cc-tint);padding:7px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+#cmCapture .cc-origin{border-left:3px solid var(--cc-rule);padding-left:8px;font-size:13px}
+#cmCapture #ccReference{resize:vertical}
 #cmCapture .cc-table{max-width:100%;overflow:auto;max-height:340px;margin:8px 0 15px;border-bottom:1px solid var(--cc-rule)}
 #cmCapture table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;color:inherit;background:var(--cc-paper);font-variant-numeric:tabular-nums}
 #cmCapture :is(th,td){padding:5px 9px;border-bottom:1px solid var(--cc-rule);color:inherit;text-align:left}

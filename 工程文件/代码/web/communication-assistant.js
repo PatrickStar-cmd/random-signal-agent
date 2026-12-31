@@ -335,6 +335,18 @@ window.createCommunicationAssistant=function(core,ctx) {
     const key=identity();
     if(!text.trim())throw Error('请描述实验要求。');
     log(text,true);el('Text').value='';
+    if(/误差.*(集中|分布|最大|哪[个里些段]|位置)|残差.*(集中|分布|最大|哪[个里些段]|位置)|最大残差|高幅值误差|哪.*(误差|残差).*(高|大|集中)/.test(text)){
+      const lab=ctx.instruments.identification, answer=lab.explain();
+      log(answer?.text||'在系统辨识中拟合模型并冻结验证，或从观测档案恢复一次验证。');
+      const link=document.createElement('button');
+      link.textContent=answer?'回看误差区间':'打开系统辨识';
+      link.onclick=()=>answer?lab.restore(answer.entry):lab.open();
+      el('Messages').append(link);link.scrollIntoView({block:'nearest'});
+      state(answer?'基于当前辨识测量':'等待辨识结果');return;
+    }
+    if(/系统辨识|辨识模型|功放建模|拟合功放/.test(text)){
+      state('系统辨识');return ctx.instruments.identification.open();
+    }
     if(/工作区间|工作范围|工作区域|灵敏度|敏感度|正交实验|交互作用|拉丁超立方|多因素研究|鲁棒性|主动追加|响应面/.test(text)){
       state('核对研究方案后开始测量。');return window.CommunicationResearch.open({prompt:text});
     }

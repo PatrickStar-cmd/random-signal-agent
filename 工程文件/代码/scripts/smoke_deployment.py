@@ -40,6 +40,8 @@ def check(base_url):
                   'communication-instruments.css', 'communication-instruments.js', 'communication-measurements.js',
                   'communication-trace.js', 'communication-trace.css', 'communication-adaptive.js', 'communication-adaptive.css',
                   'communication-notebook.js', 'communication-notebook.css',
+                  'prediction.js', 'prediction.css', 'communication-identification.js', 'communication-identification.css',
+                  'communication-ocean.js', 'communication-ocean.css',
                   'model-settings.css', 'model-settings.js', 'report.js'):
         delivered = request('/' + asset)
         assert delivered == (ROOT / 'web' / asset).read_bytes(), f'Missing or stale packaged asset: {asset}'
@@ -131,6 +133,16 @@ def check(base_url):
 
     def lab(endpoint, **params):
         return json.loads(request('/api/communications/'+endpoint, {'session_id':session, **params}))
+
+    prediction=json.loads(request('/api/prediction',dict(session_id=session,orders=[1,8],count=16,reveal=True)))
+    assert len(prediction['actual'])==32 and 'test' in prediction['rows'][1]
+    fit=lab('identify',source='demo')
+    verified=lab('identify',source='demo',op='verify',identity=fit['identity'],model=fit['models'][fit['selected']])
+    assert verified['test'] < -35 and verified['program']['blocks'][3]['kind']=='tx_identified_model'
+    ocean=lab('ocean')
+    assert len(ocean['frames'])==10 and len(ocean['receivers'])==2
+    blind=lab('capture',demo='qpsk',reference='01'*1024)
+    assert blind['evaluation']=='independent' and blind['grade']['expected']==2048
 
     def training(op, **fields):
         return lab('training', action=op, **fields)
@@ -301,7 +313,7 @@ def check(base_url):
     reading=integrated('mission',action='measure',mission='02',document=launch['document'])
     assert 0 <= reading['metrics']['ber'] <= 1 and reading['checks']
     atlas=library('catalog')
-    assert len(atlas['atlas']['nodes'])>=120 and len(atlas['atlas']['blocks'])==253 and len(atlas['topics'])==12
+    assert len(atlas['atlas']['nodes'])>=120 and len(atlas['atlas']['blocks'])==254 and len(atlas['topics'])==12
     index=library('sync')
     assert {'project','experiment','study'}.issubset({i['kind'] for i in index['items']})
     assert library('ask',query='QPSK')['nodes']
@@ -311,6 +323,7 @@ def check(base_url):
             'diagnostic_session':diagnostic_session,'report_history_id':history[0]['id'],'communication_project_id':saved_project['id'],
             'study_id':restored['id'],'lab_note_id':note['id'],
             'checks': ['health', 'application_version', 'web_assets', 'ocean_ui_assets', 'communications_lab', 'blind_training', 'knowledge', 'capstone',
+                       'rolling_prediction', 'system_identification', 'independent_receiver', 'ocean_replay',
                        'measurement_views', 'bit_trace', 'link_causes', 'lab_analysis', 'lab_notes', 'lab_report',
                        'communication_copilot', 'link_diagnosis', 'virtual_instruments', 'study_plan', 'workbench_study', 'diagnostic_costs', 'study_history', 'study_import',
                        'dual_uart_100_frames_and_arq', 'baseband_12_presets', 'recovery_7_presets', 'model_settings_api', 'pdf_report', 'report_history', 'agent_pipeline', 'sse', 'csv_upload', 'synthetic_audio_download', 'experiment_save', 'full_data_export', 'snapshot_rename_duplicate_delete', 'delete_retry', 'shared_data_preserved', 'mapped_import', 'snapshot_comparison_report', 'task_list_cancel_endpoint', 'storage_preview', 'diagnostic_blind_trial_reveal_export']}

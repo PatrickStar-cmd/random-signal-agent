@@ -1,10 +1,12 @@
 # 🐳 谛听  通信原理实验室
 
-[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.6.6 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
+[项目首页](../../../README.md)　[启动服务](../README.md#快速运行)　[下载 v0.7.0 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)　[积木目录](#积木与参数)　[实验导航](#按实验主题查找指南)　[接口与验证](#配置接口与验证)
+
+[实测信号与水声通信](measurements-v070.md)　从辨识功放、预测随机过程、分窗接收或水下信道回放开始。
 
 在海底画布拼接一条收发链路，跟随鲸鱼探针查看每级信号。打开实验手册，将调整前后的星座、误码和吞吐率放在两页对照。
 
-**v0.6.6** 提供 253 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
+**v0.7.0** 提供 254 个可添加积木、1 个固定信宿、4 类实验工具、165 个实验示例和 12 门课程。开发板工作台的 43 个示例计入这 165 个示例。
 
 打开[实验中心](http://127.0.0.1:8000/#capstonePanel)，按七个学习阶段选课，或按 `Ctrl+K` 检索实验。按[综合实验指南](capstone-v066.md)选择引导学习、自主实验、综合设计或考核模式。六套项目共 24 学时，覆盖环境监测、浮标短报文、探测器遥测、水下多径、高速数据传输和科考通信网络。
 
@@ -62,7 +64,7 @@
 | 工坊分类 | 数量 | 代表性技术 |
 | --- | ---: | --- |
 | 🎲 信源 | 12 | 随机与自定义比特、文本、PN 序列、正弦、方波、高斯过程、音频、灰度图像、文件、离散概率信源、I/Q 录波 |
-| 🔀 发转换器 | 52 | PCM、DPCM、ADPCM、Huffman、线路码、Hamming、BCH、RS、卷积码、LDPC、Polar、Turbo、交织、分包、扩频、MIMO 预编码 |
+| 🔀 发转换器 | 53 | PCM、DPCM、ADPCM、Huffman、线路码、Hamming、BCH、RS、卷积码、LDPC、Polar、Turbo、交织、分包、扩频、MIMO 预编码、辨识模型 |
 | 📡 调制器 | 26 | AM、DSB-SC、SSB、VSB、FM、PM、PAM、PSK、QAM、OOK、2FSK、MSK、GMSK、RRC、导频、OFDM |
 | 🌊 信道 | 42 | 理想信道、衰减、相偏、白噪声、带限、ISI、频偏、时钟漂移、时变多径、Rayleigh、Rician、TDL、阵列信道、目标回波、板间 UART |
 | 🎛️ 解调器 | 49 | 硬判决与软解调、匹配滤波、符号同步、帧同步、载波恢复、导频估计、AGC、CMA、分数间隔均衡、OFDM 频域均衡、录波自主接收 |
@@ -116,7 +118,7 @@
 - **入门**  [源码与回环](communications-v050.md) → [文本、PN、Hamming、QPSK](communications-v051.md) → [双板 UART](communications-v052.md)。
 - **连续收发**  [多帧与重传](communications-v053.md) → [在线数字基带](communications-v054.md) → [波形与多平台](communications-v055.md) → [独立运行与采集](communications-v056.md)。
 
-v0.6.6 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
+v0.7.0 已完成 43 个板端示例的源码生成、构建和桌面运行验证，真板烧录、接线与采集留待实测。
 
 ## 如何理解结果
 

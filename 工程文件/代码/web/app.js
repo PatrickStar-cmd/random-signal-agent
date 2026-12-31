@@ -123,7 +123,7 @@ function createSessionId() {
         id: "ar_model",
         label: "AR 模型",
         params: [
-          { key: "ar_order", label: "AR 阶数 p", min: 1, max: 32, step: 1, defaultValue: 8, note: "阶数越高可描述更长记忆，但过高会过拟合。" },
+          { key: "ar_order", label: "AR 阶数 p", min: 1, max: 64, step: 1, defaultValue: 8, note: "阶数越高可描述更长记忆，但过高会过拟合。" },
           { key: "prediction_horizon", label: "预测步长", min: 1, max: 128, step: 1, defaultValue: 24, note: "用于生成短期预测序列和残差诊断。" }
         ]
       },
@@ -1857,6 +1857,7 @@ function createSessionId() {
                 <span>${isOpen ? "-" : "+"}</span>
               </button>
               <div class="library-params">
+                ${method.id === "ar_model" ? '<button type="button" data-open-prediction>滚动预测与激励设计</button>' : ""}
                 ${method.params.map(param => {
                   const value = formatParamValue(params[param.key] ?? param.defaultValue, param);
                   return `
@@ -1880,6 +1881,10 @@ function createSessionId() {
 
     function initToolLibrary() {
       $("toolLibrary").addEventListener("click", event => {
+        if (event.target.closest("[data-open-prediction]")) {
+          window.openPredictionLab(state.toolLibrary.random_process_analysis.ar_model.ar_order);
+          return;
+        }
         const toggle = event.target.closest("[data-library-toggle]");
         if (!toggle) return;
         const nodeKey = toggle.dataset.libraryToggle;

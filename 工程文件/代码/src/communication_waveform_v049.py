@@ -3,7 +3,7 @@ import math
 import numpy as np
 from src import communication_dsp as dsp, communication_runtime as runtime, communication_rf as rf
 
-TX={'tx_dft_spread','tx_scfdma','tx_pa_probe','tx_dpd_fit','tx_dpd','tx_memory_pa','tx_burst_preamble'}
+TX={'tx_dft_spread','tx_scfdma','tx_pa_probe','tx_dpd_fit','tx_dpd','tx_memory_pa','tx_identified_model','tx_burst_preamble'}
 CHANNEL={'burst_clock'}
 RX={'rx_scfdma','rx_dft_despread','rx_burst_sync'}
 KINDS=TX|CHANNEL|RX
@@ -30,6 +30,14 @@ def register(block,number,field,blocks):
           depth=field('逆模型记忆深度',3,'select',choices=[1,2,3,5]),ridge=number('岭回归系数',.000001,0,.1))
     block('tx_dpd','数字预失真器','tx_converter','将已拟合系数应用于发送波形；保留跨帧记忆，并输出系数供工程分析。')
     block('tx_memory_pa','记忆多项式功放','tx_converter','一、三、五阶复包络多项式叠加延迟支路，保留跨帧历史样本。',**pa)
+    block('tx_identified_model','辨识模型','tx_converter','按实测复系数处理波形，每个延迟支路从一阶到最高奇数阶排列。由仪器库中的系统辨识生成。',
+          source=field('测量来源','单位增益',max_length=120),
+          rate_hz=number('辨识采样率 / Hz',8000,1e-9,1e12),
+          peak=number('训练幅度上限',1,1e-15,1e15),
+          drive=number('输入缩放',1,1e-15,1e15),
+          order=field('最高奇数阶',1,'select',choices=[1,3,5,7,9]),
+          depth=number('记忆深度',1,1,16,True),
+          coefficients=field('复系数  每对为实部和虚部','[[1,0]]',max_length=5000))
     preamble=dict(method=field('前导类型',0,'select',choices=[0,1],choice_labels={0:'Schmidl–Cox 重复前导',1:'Zadoff–Chu 重复前导'}),
                   length=field('前导半长 / 样本',64,'select',choices=[32,64,128]))
     block('tx_burst_preamble','OFDM 突发同步前导','tx_converter','在波形首尾插入公开重复前导；首端捕获帧与频偏，首尾间隔用于估计采样时钟。',**preamble)
@@ -83,6 +91,9 @@ def build_stage(kind,q,domain,count,features):
     elif kind=='tx_dpd':
         if 'tx_dpd_fit' not in st: raise ValueError('预失真器需要已拟合的 DPD 系数。')
         st[kind]={'params':q}
+    elif kind=='tx_identified_model':
+        from src.identification import coefficients
+        coefficients(q)
     elif kind=='tx_memory_pa':
         if 'tx_dpd' in st:
             probe=st['tx_pa_probe']['params']
@@ -297,6 +308,14 @@ def run_stage(kind,data,q,state,rng,fs):
         details={'coefficients_i':model['coefficients'].real.tolist(),'coefficients_q':model['coefficients'].imag.tolist(),
             'input_amplitude':abs(original[:512]).tolist(),'output_amplitude':abs(data[:512]).tolist(),
             'before':rf.measure(original,fs),'after':rf.measure(data,fs)}
+    elif kind=='tx_identified_model':
+        from src.identification import apply_model
+        memory=runtime.state('identified_history',dict)
+        original=data
+        data=apply_model(q,data,memory)
+        details={'source':q['source'],'training_rate_hz':q['rate_hz'],'order':q['order'],'depth':q['depth'],
+                 'above_training_peak':int(np.sum(abs(original)*q['drive']>q['peak'])),
+                 'before':rf.measure(original,fs),'after':rf.measure(data,fs)}
     elif kind=='tx_memory_pa':
         depth=q['depth'];memory=runtime.state('pa_history',lambda:{'x':np.zeros(depth-1,complex)});original=data.copy()
         data=pa_model(data,q,memory['x'])

@@ -18,7 +18,7 @@ KINDS = {
     'run':'链路运行', 'probe':'探针观察', 'instrument':'仪器测量', 'diagnosis':'诊断对照',
     'trace':'误码追踪', 'study':'扫描与优化', 'analysis':'统计实验', 'board':'开发板记录',
     'depth':'整帧误码分析', 'research':'智能研究', 'capture':'自主接收',
-    'note':'实验批注', 'sweep':'性能曲线',
+    'note':'实验批注', 'sweep':'性能曲线', 'prediction':'预测实验',
 }
 
 

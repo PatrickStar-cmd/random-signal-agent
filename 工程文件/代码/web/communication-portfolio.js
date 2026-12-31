@@ -31,7 +31,7 @@ window.createCapstonePortfolio=function(core,lab,ctx){
     const base=p.evidence.find(v=>v.id===p.baseline),d=r.details;
     return `<div class="cp-top"><b>${esc(ctx.steps[r.step])}</b>${when(r)}</div><h3>${esc(r.title)}</h3>
       <p>${esc(r.summary)}</p><p>${esc(chain(r.document))}</p>
-      <div class="cp-row">${button('load','回到此方案')}${d.rig?button('replay','原始测点'):''}${d.replay?button('training','回到实训'):''}
+      <div class="cp-row">${button('load','回到此方案')}${d.rig?button('replay','原始测点'):''}${d.replay?button('training','回到实训'):''}${d.ocean?button('ocean','水声复验'):''}
       ${r.kind==='measure'?button('base',base===r?'已设基线':'固定为基线'):''}${button('archive','收入知识库')}</div>
       ${r.image?`<img src="${esc(r.image)}" alt="观测图"><label>图注<input id="cpCaption" maxlength="300" value="${esc(r.caption)}"></label>`:''}
       ${memo('Observation','这次测量说明了什么',r.note)}
@@ -122,6 +122,7 @@ window.createCapstonePortfolio=function(core,lab,ctx){
         p.step=r.step;p.scenario=r.scenario;if(r.design)p.design=r.design;
         log('回溯  '+(r.name||r.title));dialog.close();return ctx.reveal();
       case 'replay':return ctx.rigLab().open(r.details.rig,{evidence:r});
+      case 'ocean':return window.ditingOcean.open(r.details.ocean.config);
       case 'training':dialog.close();return window.CommunicationTraining.replay(r.details.replay);
       case 'archive':dialog.close();if($('Phone').open)$('Phone').close();
         return window.ditingLibrary.collect({...r,id:undefined,kind:'journal',summary:[r.summary,r.note,r.caption].filter(Boolean).join('\n'),source:p.title});

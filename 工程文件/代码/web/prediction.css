@@ -1,0 +1,41 @@
+#openPrediction {margin-left:auto;white-space:nowrap;font-size:13px;padding:7px 13px;border:1px solid #86b6bf;border-radius:8px;background:#e0f3f1;color:#125572}
+#predictionLab {--paper:#fffef7;--tint:#e7f4f2;--ink:#123e56;--rule:#a2c9cb;--sea:#10657a;
+  border:1px solid var(--rule);border-radius:13px;background:var(--paper);color:var(--ink);padding:0;width:min(1010px,96vw);max-height:94dvh;overflow:auto;
+  font:14px/1.45 "Microsoft YaHei",sans-serif;box-shadow:0 22px 80px #01273840}
+[data-theme=dark] #predictionLab {--paper:#0e3043;--ink:#e2fbff;--tint:#174256;--rule:#467783;--sea:#197484}
+#predictionLab::backdrop{background:#06283f80}
+#predictionLab * {box-sizing:border-box;min-width:0}
+#predictionLab [hidden]{display:none!important}
+#predictionLab header,#predictionLab nav,#predictionLab footer,#predictionLab .pr-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#predictionLab header{min-height:0;padding:10px 18px;background:#105a70;color:white;position:sticky;z-index:2;top:0}
+#predictionLab h2{font-size:18px;color:inherit;margin:0 auto 0 0}
+#predictionLab form{display:grid;grid-template-columns:186px 1fr}
+#predictionLab fieldset{margin:0;border:0;border-right:1px solid var(--rule);background:var(--tint);padding:15px;display:flex;flex-direction:column;gap:10px}
+#predictionLab main{display:block;height:auto;margin:0;padding:12px 18px}
+#predictionLab :is(button,input,select){font:inherit;line-height:1.45;background:var(--paper);color:var(--ink);border:1px solid var(--rule);padding:5px 10px;border-radius:6px;min-height:32px}
+#predictionLab fieldset :is(input,select){width:100%;margin-top:3px}
+#predictionLab :is(.pr-main,button[aria-pressed=true]){background:var(--sea);color:white;border-color:var(--sea)}
+#predictionLab button:hover{border-color:#2ea498;box-shadow:0 0 0 1px #2ea498}
+#predictionLab nav{padding-bottom:10px;border-bottom:1px solid var(--rule)}
+#predictionLab p{margin:10px 0;font-variant-numeric:tabular-nums}
+#predictionLab canvas{width:100%;min-height:0;height:auto;display:block;border:1px solid var(--rule);margin-top:8px;cursor:crosshair}
+#predictionLab .pr-table{overflow:auto}
+#predictionLab table{border-collapse:collapse;font-size:13px;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+#predictionLab :is(td,th){padding:4px 8px;border-bottom:1px solid var(--rule);text-align:right}
+#predictionLab :is(td,th):first-child{text-align:left}
+#predictionLab td button{padding:2px 5px;background:transparent;border-color:transparent;min-height:24px}
+#predictionLab :is(th,.pr-current){background:var(--tint)}
+#predictionLab .pr-current{font-weight:bold}
+#predictionLab :is(caption,#prLegend){font-size:12px;text-align:left;caption-side:bottom;white-space:normal}
+#predictionLab caption{padding:7px 0}
+#predictionLab footer{margin-top:7px}
+@media(max-width:720px){
+ #predictionLab form{display:block}
+ #predictionLab fieldset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:10px;align-items:end;gap:6px;font-size:12px}
+ #predictionLab main{padding:10px}
+ #predictionLab :is(button,input,select){padding:5px 4px}
+ #predictionLab #prOrderLabel{grid-column:span 2}
+ #predictionLab fieldset:has(#prSource:disabled) label:not([hidden]){grid-column:span 2}
+ #predictionLab footer{gap:4px}
+ #predictionLab table{font-size:12px}
+}

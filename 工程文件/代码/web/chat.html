@@ -44,6 +44,9 @@
   <link rel="stylesheet" href="communication-capstone.css">
   <link rel="stylesheet" href="communication-rigs.css">
   <link rel="stylesheet" href="communication-capstone-class.css">
+  <link rel="stylesheet" href="communication-identification.css">
+  <link rel="stylesheet" href="communication-ocean.css">
+  <link rel="stylesheet" href="prediction.css">
 </head>
 <body>
   <a class="skip-link" href="#layoutRoot">跳到工作区</a>
@@ -106,7 +109,7 @@
 
     <div class="splitter" data-splitter="left" title="拖动调整左侧对话区宽度"></div>
 
-    <section class="panel workspace"><div class="panel-heading"><span class="heading-icon lilac" aria-hidden="true">📈</span><div><h2>波形与频谱</h2><p>同一信号的两个视角</p></div></div>
+    <section class="panel workspace"><div class="panel-heading"><span class="heading-icon lilac" aria-hidden="true">📈</span><div><h2>波形与频谱</h2><p>同一信号的两个视角</p></div><button id="openPrediction" type="button" aria-haspopup="dialog">预测实验</button></div>
       <div class="metrics-module collapsed" id="metricsModule">
         <div class="metrics-summary-bar" id="metricsToggle" role="button" tabindex="0" aria-expanded="false">
           <div class="metrics-summary-title">
@@ -560,6 +563,7 @@
 
 
   <script src="app.js"></script>
+  <script src="prediction.js"></script>
   <script src="workbench.js"></script>
   <script src="studio.js"></script>
   <script src="diagnostics.js"></script>
@@ -589,6 +593,7 @@
   <script src="communication-board.js"></script>
   <script src="communication-measurements.js"></script>
   <script src="communication-instruments-v063.js"></script>
+  <script src="communication-identification.js"></script>
   <script src="communication-instruments.js"></script>
   <script src="communication-whale.js"></script>
   <script src="communication-study.js"></script>
@@ -613,6 +618,7 @@
   <script src="communication-capstone-class.js"></script>
   <script src="communication-portfolio.js"></script>
   <script src="communication-capstone.js"></script>
+  <script src="communication-ocean.js"></script>
   <script src="communication-experience.js"></script>
   <script src="communications.js"></script>
 </body>

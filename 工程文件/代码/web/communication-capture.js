@@ -1,3 +1,86 @@
+/* Local recording index. Dataset coordinates include core:offset, stream coordinates also include dropped samples. */
+window.CaptureWindows=(()=>{
+  'use strict';
+  const limit=262144;
+  function index(file,metadata,format){
+    const main=metadata?.global;
+    if(metadata && (!main || !(main['core:sample_rate']>=16) || main['core:sample_rate']>1e9 || (main['core:num_channels']??1)!==1))
+      throw Error('请选择标有采样率的单通道 SigMF 录波。');
+    const type=main?main['core:datatype']:format;
+    const match=/^(cf32|cf64|ci16|ci8)_(le|be)$/.exec(type==='ci8'?'ci8_le':type);
+    if(!match)throw Error('录波格式支持 cf32、cf64、ci16 和 ci8。');
+    const stride={cf32:8,cf64:16,ci16:4,ci8:2}[match[1]];
+    const integer=v=>{
+      if(!Number.isSafeInteger(v)||v<0)throw Error('录波索引需要非负整数。');
+      return v;
+    };
+    const first=integer(main?.['core:offset']??0);
+    const captures=metadata?.captures?.length?metadata.captures:[{'core:sample_start':first}];
+    let skip=0;
+    const segments=captures.map((info,i)=>{
+      const start=integer(info['core:sample_start']),stream=integer(info['core:global_index']??start);
+      skip+=integer(info['core:header_bytes']??0);
+      return {id:i,start,stream,skip,hz:info['core:frequency']??0,time:info['core:datetime']||''};
+    });
+    const stop=integer(first+(file.size-skip-integer(main?.['core:trailing_bytes']??0))/stride);
+    if(segments[0].start!==first)throw Error('首段起点需要与录波起点一致。');
+    segments.forEach((s,i)=>{
+      s.end=segments[i+1]?.start??stop;
+      if(s.end<=s.start)throw Error('请检查采集段的起点与数据长度。');
+      const prev=segments[i-1];
+      s.gap=prev?s.stream-prev.stream-(s.start-prev.start):0;
+      s.reset=!prev||s.gap!==0||s.hz!==prev.hz;
+    });
+    function at(point){
+      const s=segments.findLast(s=>s.start<=point);
+      if(!s||point>=s.end)throw Error('请选择录波范围内的采样起点。');
+      return s;
+    }
+    const marks=(metadata?.annotations||[]).map(m=>{
+      const start=integer(m['core:sample_start']),s=at(start);
+      const end=m['core:sample_count']==null?s.end:start+integer(m['core:sample_count']);
+      return {start,end:Math.min(end,stop),label:String(m['core:label']||m['core:comment']||'标注').slice(0,120)};
+    });
+    return {file,first,stop,stride,segments,marks,at,type:match[0],rate:main?.['core:sample_rate'],sha512:main?.['core:sha512']};
+  }
+  function encode(bytes){
+    const parts=[];
+    for(let i=0;i<bytes.length;i+=8192)parts.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
+    return btoa(parts.join(''));
+  }
+  async function read(info,start,width,windows=1){
+    const {file,first,stride,at,type}=info;
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(width)||width<32||width*windows>limit)
+      throw Error('每窗至少 32 点，连续接收合计最多 262144 点。');
+    const head=at(start),slices=[];
+    let point=start;
+    // Assemble one receiver run before synchronization so filter and loop state survive window edges.
+    for(let block=0;block<windows;block++){
+      const end=Math.min(start+(block+1)*width,info.stop);
+      while(point<end){
+        const s=at(point);
+        if(s!==head && s.reset)break;
+        const next=Math.min(end,s.end);
+        slices.push(file.slice((point-first)*stride+s.skip,(next-first)*stride+s.skip));
+        point=next;
+      }
+      if(point<end||point===info.stop)break;
+    }
+    if(point-start<32)throw Error('本段剩余采样少于 32 点，请调整起点。');
+    const next=point<info.stop?at(point):null;
+    const location={name:file.name.slice(0,120),bytes:file.size,start,end:point,segment:head.id+1,stream:head.stream+start-head.start,
+      gap:head.gap,center:head.hz,time:head.time,type,marks:info.marks.filter(m=>m.start<point&&m.end>start),
+      boundary:next?.start===point&&next.reset};
+    const blob=new Blob(slices);
+    const suffix=' ['+start+', '+point+')';
+    const payload={name:file.name.slice(0,120-suffix.length)+suffix,data:encode(new Uint8Array(await blob.arrayBuffer())),
+      sample_rate:info.rate,center_hz:head.hz,datatype:type};
+    if(info.sha512&&blob.size===file.size)payload.sha512=info.sha512;
+    return {file:payload,location};
+  }
+  return {index,read,encode};
+})();
+
 /* The source, detector and all comparison receivers share one immutable recording. */
 window.createCommunicationCapture=function(core,lab){
   'use strict';
@@ -12,6 +95,7 @@ window.createCommunicationCapture=function(core,lab){
   const fields={center:'选频中心 / Hz',bandwidth:'带宽 / Hz',cfo:'频偏 / Hz',phase:'初相 / °',sps:'每符号采样',baud:'符号率 / Baud',
     start:'定时起点 / 点',spacing:'频移间隔 / Hz',nfft:'FFT 点数',cp:'循环前缀',frame_bits:'帧长 / bit',bit_offset:'帧起点 / bit'};
   const pages={identify:'调制识别',receiver:'接收机对照',frame:'帧结构',scratch:'Scratch 方案'};
+  const windows=window.CaptureWindows;
   dialog.id='cmCapture';dialog.setAttribute('aria-labelledby','ccTitle');
   dialog.innerHTML=`<header><h3 id="ccTitle">📡 自主接收实验室</h3><span id="ccStatus" role="status"></span>${button('Close','返回')}</header>
     <div class="cc-layout"><aside>
@@ -19,19 +103,26 @@ window.createCommunicationCapture=function(core,lab){
       <label>信号来源<select id="ccSource"></select></label>
       <div id="ccExamples">${choice('Demo','样例制式',schemes)}</div>
       <div id="ccFiles" hidden><label>CSV  TXT  WAV  二进制 I/Q  SigMF<input type="file" multiple id="ccFile"></label>
-      ${choice('Type','二进制格式',{cf32:'Float32',cf64:'Float64',ci16:'Int16',ci8:'Int8'})}
+      <div id="ccFormat" class="cc-two">${choice('Type','二进制格式',{cf32:'Float32',cf64:'Float64',ci16:'Int16',ci8:'Int8'})}
       ${choice('Endian','字节顺序',{le:'小端',be:'大端'})}
-      <div class="cc-two">${input('ColI','I 列',1,1,1)}${input('ColQ','Q 列  0 为实数',2,0,1)}</div></div>
+      ${input('ColI','I 列',1,1,1)}${input('ColQ','Q 列  0 为实数',2,0,1)}</div>
+      <div id="ccIndex" hidden>
+      <small id="ccExtent"></small>
+      <label>采集段<select id="ccSegment"></select></label>
+      <label id="ccMarkRow">标注<select id="ccMark"></select></label>
+      <div class="cc-row">${button('Previous','上一窗')}${choice('Span','连续接收',{1:'1 窗',2:'2 窗',4:'4 窗',8:'8 窗'})}${button('Next','下一窗')}</div>
+      </div></div>
       <div class="cc-two">${input('Rate','采样率 / Hz',8000,16)}${input('Offset','窗口起点 / 点',0,0,1)}
       ${input('Count','窗口长度 / 点','',32,1)}<label class="cc-check"><input id="ccAnalytic" type="checkbox">实信号转解析</label></div>
       <div class="cc-row">${button('Preview','预览采样')}${button('Run','🐳 自动接收','class="cc-primary"')}</div>
+      ${choice('Evaluation','评分方式',{independent:'独立盲测',guided:'参考辅助调试'})}
+      <label>参考信息位<textarea id="ccReference" rows="2" placeholder="可选  接收完成后评分" maxlength="2097152"></textarea></label>
       <details id="ccOptions"><summary>同步与接收参数</summary>
       ${choice('scheme','制式',{'':'自动识别',...schemes})}
       <div class="cc-two">${Object.entries(fields).map(([key,val])=>input(key,val)).join('')}</div>
       ${choice('timing','定时',{'':'自动',0:'分段积分',1:'Gardner',2:'Mueller and Müller'})}
       ${choice('eq','均衡',{'':'自动',0:'直通',1:'CMA',2:'MMA',3:'LMS',4:'NLMS',5:'RLS',6:'DFE'})}
       ${choice('pll','载波环',{'':'自动',0:'固定相位',1:'Costas / PLL'})}
-      <label>已知参考信息位<textarea id="ccReference" rows="2" placeholder="可选  0 和 1" maxlength="65536"></textarea></label>
       <div class="cc-row">${button('Reset','恢复自动')}${button('Retry','应用并重测')}</div></details>
       <div id="ccHistory"></div>
     </aside><section class="cc-sheet">
@@ -43,7 +134,7 @@ window.createCommunicationCapture=function(core,lab){
       <div id="ccTools" class="cc-row">${button('Apply','🪸 应用到画布','class="cc-primary"')}${button('Branch','生成接收分支')}${button('Note','📌 记入手册')}${button('Export','导出工程')}</div>
     </section></div>`;
   core.root.append(dialog);
-  let data,source,menu=[],archive=[],page='identify',display='wave',running=false;
+  let data,source,menu=[],archive=[],page='identify',display='wave',running=false,local;
   const num=id=>Number(el(id).value);
   const table=(heads,rows)=>`<div class="cc-table"><table><thead><tr>${heads.map(h=>'<th>'+h+'</th>').join('')}</tr></thead>
     <tbody>${rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -87,10 +178,52 @@ window.createCommunicationCapture=function(core,lab){
     el('Rate').value=item.recording?.sample_rate||item.node?.sample_rate||8000;
     el('Rate').disabled=item.type==='demo';
     el('Count').value='';el('Offset').value=0;
+    if(item.type==='file' && local)showIndex();
   }
   function reset(){
     for(const k of [...Object.keys(fields),'scheme','timing','pll','eq','Reference'])el(k).value='';
     el('Analytic').checked=false;
+    el('Evaluation').value='independent';setMode();
+  }
+  function setMode(){
+    el('Reference').placeholder=el('Evaluation').value==='guided'?'选择接收方案时参与评分':'可选  接收完成后评分';
+  }
+  function selectSegment(start){
+    const segment=local.at(start);
+    el('Segment').value=segment.id;
+    el('Offset').value=start;
+    el('Previous').disabled=start<=local.first;
+    el('Next').disabled=adjacent(start,1)>=local.stop;
+  }
+  function showIndex(){
+    el('Index').hidden=!local;
+    el('Format').hidden=!!local?.rate;
+    el('Rate').disabled=!!local?.rate;
+    if(!local)return;
+    if(local.rate)el('Rate').value=local.rate;
+    el('Extent').textContent=local.type+'  '+(local.stop-local.first).toLocaleString()+' 点  '+local.segments.length+' 段';
+    el('Segment').innerHTML=opts(local.segments.map(s=>
+      (s.id+1)+'  ['+s.start+', '+s.end+')'+(s.gap>0?'  缺 '+s.gap+' 点':'')+(s.hz?'  '+s.hz+' Hz':'')));
+    el('MarkRow').hidden=!local.marks.length;
+    el('Mark').innerHTML='<option value="">跳至标注</option>'+opts(local.marks.map(m=>m.start+'  '+m.label));
+    el('Count').value=local.stop-local.first<=262144?local.stop-local.first:16384;
+    el('Span').value=1;
+    selectSegment(local.first);
+  }
+  async function loadIndex(){
+    local=null;showIndex();
+    el('Offset').value=0;el('Count').value='';
+    const files=[...el('File').files];
+    if(!files.length)return;
+    const meta=files.find(f=>/\.sigmf-meta$/i.test(f.name)),file=files.find(f=>f!==meta);
+    if(!file || files.length>(meta?2:1))throw Error('请选一个数据文件或一对 SigMF 数据和元数据文件。');
+    if(!meta && /\.(csv|txt|wav|sigmf)$/i.test(file.name))return;
+    const info=meta?JSON.parse(await meta.text()):null;
+    if(meta && /\.sigmf-data$/i.test(file.name) && meta.name.slice(0,-4)!==file.name.slice(0,-4))
+      throw Error('请选择同名的 SigMF 数据和元数据文件。');
+    local=windows.index(file,info,el('Type').value+'_'+el('Endian').value);
+    showIndex();
+    message('已索引  '+file.name);
   }
   function settings(){
     const cfg={};
@@ -104,13 +237,17 @@ window.createCommunicationCapture=function(core,lab){
     const p={offset,count};
     if(item.type==='demo')return {...p,demo:el('Demo').value};
     if(item.type==='file'){
-      const chosen=[...el('File').files],meta=chosen.find(a=>a.name.endsWith('.sigmf-meta')),file=chosen.find(a=>a!==meta);
+      const file=el('File').files[0];
       if(!file)throw Error('请选择数据文件。');
-      if(file.size>8*1024*1024)throw Error('请选择 8 MiB 以内的录波。');
-      const bytes=new Uint8Array(await file.arrayBuffer()),parts=[];
-      for(let j=0;j<bytes.length;j+=8192)parts.push(String.fromCharCode(...bytes.subarray(j,j+8192)));
-      return {...p,file:{data:btoa(parts.join('')),name:file.name,sample_rate,metadata:meta?JSON.parse(await meta.text()):null,
-        i_column:num('ColI'),q_column:num('ColQ'),datatype:el('Type').value+'_'+el('Endian').value}};
+      if(!local)await loadIndex();
+      if(local){
+        const selection=await windows.read(local,offset,count||num('Count'),num('Span'));
+        if(!local.rate)Object.assign(selection.file,{sample_rate,i_column:num('ColI'),q_column:num('ColQ')});
+        return selection;
+      }
+      if(file.size>8*1024*1024)throw Error('长录波请选择二进制 I/Q 文件或配对的 SigMF 数据与元数据文件。');
+      return {...p,file:{data:windows.encode(new Uint8Array(await file.arrayBuffer())),name:file.name,sample_rate,
+        i_column:num('ColI'),q_column:num('ColQ')}};
     }
     if(item.recording)return {...p,recording:{...item.recording,sample_rate}};
     const v=item.node;
@@ -122,6 +259,24 @@ window.createCommunicationCapture=function(core,lab){
       i.push(...row.i);q.push(...row.q);
     }
     return {recording:{i,q,name:v.label,sample_rate}};
+  }
+  async function jump(start){
+    selectSegment(start);
+    return analyze(await payload(),true);
+  }
+  function adjacent(start,direction){
+    const width=num('Count')*num('Span');
+    if(direction===1){
+      const end=Math.min(local.stop,start+width);
+      const next=local.segments.find(s=>s.start>start&&s.reset&&s.start<end);
+      return next?.start??end;
+    }
+    const segment=local.segments.findLast(s=>s.start<start&&s.reset);
+    return Math.max(segment.start,start-width);
+  }
+  async function step(direction){
+    el('Mark').value='';
+    return jump(adjacent(num('Offset'),direction));
   }
   function samples(record){
     if(record.i)return {i:record.i,q:record.q||Array(record.i.length).fill(0)};
@@ -177,10 +332,18 @@ window.createCommunicationCapture=function(core,lab){
   const badges=r=>`<div class="cc-values"><b>${esc(r.recording.name)}</b><span>${r.recording.count} 点</span><span>${fmt(r.recording.sample_rate)} Hz</span>
     <span>中心 ${fmt(r.spectrum.center_hz)} Hz</span><span>99% 带宽 ${fmt(r.spectrum.bandwidth_hz)} Hz</span>
     <span>噪声底 ${fmt(r.spectrum.noise_db)} dB/Hz</span><span>估测 SNR ${fmt(r.spectrum.snr_db)} dB</span></div>`;
+  function provenance(record){
+    const w=record.location;
+    if(!w)return '';
+    const marks=w.marks.map(m=>esc(m.label+' ['+m.start+', '+m.end+')')).join('  ');
+    return `<p class="cc-origin" title="采样 SHA-256  ${record.digest}">第 ${esc(w.segment)} 段  原始流 [${esc(w.stream)}, ${w.stream+w.end-w.start})
+      ${w.center?'  射频 '+fmt(w.center)+' Hz':''} ${w.time?esc(w.time):''} ${w.boundary?'  已到采集断点':''}
+      ${marks?'<br>'+marks:''}</p>`;
+  }
   function bands(r){
     return `<details><summary>频段与突发窗口  ${r.spectrum.bands.length} 个频段  ${r.spectrum.bursts.length} 段采样</summary>
       ${table(['中心 / Hz','带宽 / Hz','选频'],r.spectrum.bands.map((b,i)=>[fmt(b.center_hz),fmt(b.bandwidth_hz),`<button data-band="${i}">提取频段</button>`]))}
-      <div class="cc-row">${r.spectrum.bursts.map(([a,b])=>`<button data-start="${a}" data-count="${b-a}">截取 ${a} 至 ${b-1}</button>`).join('')}</div></details>`;
+      <div class="cc-row">${r.spectrum.bursts.map(([a,b])=>`<button data-start="${a}" data-count="${b-a}">截取 ${(r.recording.location?.start||0)+a} 至 ${(r.recording.location?.start||0)+b-1}</button>`).join('')}</div></details>`;
   }
   function identify(r){
     return `<h4>调制候选  ${r.identified==='unknown'?'信号特征较弱  请复核':r.labels[r.identified]}</h4>
@@ -198,10 +361,20 @@ window.createCommunicationCapture=function(core,lab){
       ${table(['接收方案','综合分','判决 EVM','残差 / Hz','稳定占比','软可靠性','帧一致率','CRC','参考 BER','距离计算','耗时 / ms'],
       r.receivers.map((v,i)=>[`<button data-trial="${i}" aria-pressed="${v.selected}">${esc(v.name)}</button>`,fmt(v.score),fmt(v.evm_percent)+'%',fmt(v.residual_hz),
         pct(v.stability),pct(v.reliability),pct(v.consistency),pct(v.crc_rate),pct(v.ber),v.distance_count,fmt(v.elapsed_ms)]))}
-      <h4>全段复跑  ${esc(d.name)}</h4><p>输出 ${d.count} 位  参考对照 ${d.compared} 位  判决参考 EVM ${fmt(d.evm_percent)}%</p>
+      <h4>全段复跑  ${esc(d.name)}</h4><p>输出 ${d.count} 位  判决参考 EVM ${fmt(d.evm_percent)}%</p>
       <div class="cc-bars" aria-label="分段 EVM">${d.convergence.map((v,i)=>`<i title="第 ${i+1} 段  ${fmt(v)}%" style="height:${Math.max(2,100*v/Math.max(...d.convergence,1e-6))}%"></i>`).join('')}</div>
       <small>分段判决 EVM 随时间变化  峰值 ${fmt(Math.max(...d.convergence))}%</small>
-      <p>综合分结合判决残差、稳定占比、LLR 可靠性、CRC 和已知参考 BER。可点击方案切换全段接收机。</p>`;
+      <p>综合分结合判决残差、稳定占比、LLR 可靠性和 CRC。${r.evaluation==='guided'?'参考 BER 参与接收方案选择。':'接收方案与输出固定后独立评分。'}</p>`;
+  }
+  function score(r){
+    const g=r.grade;
+    if(!g)return '';
+    const title=r.evaluation==='guided'?'参考辅助':'独立盲测';
+    return `<div class="cc-grade" title="完整输出 SHA-256  ${r.bit_digest}"><b>${title}</b>
+      ${g.expected?`<span>BER ${pct(g.ber)}</span><span>错误 ${g.errors} 位</span><span>覆盖 ${pct(g.coverage)}  ${g.compared}/${g.expected}</span>
+      <span>缺失 ${g.missing} 位</span>${g.extra?'<span>多出 '+g.extra+' 位</span>':''}
+      ${g.expected_frames?`<span>缺帧 ${g.lost_frames}/${g.expected_frames}</span><span>错帧 ${g.error_frames}</span><span>含缺帧 FER ${pct(g.frame_error_rate)}</span>`:''}`:'<span>使用接收端观测</span>'}
+      ${g.first_error!=null?'<span>首错位置 '+g.first_error+' bit</span>':''}</div>`;
   }
   function frame(r){
     const f=r.frame;
@@ -222,7 +395,7 @@ window.createCommunicationCapture=function(core,lab){
   }
   function render(){
     const r=data;
-    el('Info').innerHTML=badges(r)+bands(r);
+    el('Info').innerHTML=badges(r)+provenance(r.recording)+bands(r);
     el('Tools').hidden=!r.program;
     el('Branch').hidden=!(r.receivers?.length>1);
     el('Cloud').hidden=!r.program;
@@ -234,7 +407,7 @@ window.createCommunicationCapture=function(core,lab){
       const m=r.metrics;
       for(const key in fields)el(key).placeholder=fmt(key==='baud'?m.baud:r.settings[key]);
       const headline=`<p class="cc-summary"><b>${r.labels[r.selected]}</b>  ${m.baud?fmt(m.baud)+' Baud  ':''}频偏 ${fmt(m.cfo_hz)} Hz  初相 ${fmt(m.phase_deg)}°  ${r.decision?'判决参考 EVM '+fmt(m.evm_percent)+'%':''}</p>`;
-      el('Body').innerHTML=headline+({identify,receiver,frame,scratch})[page](r);
+      el('Body').innerHTML=headline+score(r)+({identify,receiver,frame,scratch})[page](r);
     }
     draw();
   }
@@ -242,10 +415,31 @@ window.createCommunicationCapture=function(core,lab){
 
   async function analyze(p,preview=false,tab='identify'){
     message(preview?'正在读取采样…':'正在识别与验证接收机…');
-    const result=await lab.request('capture',{...p,preview,settings:settings(),reference:el('Reference').value.trim()});
+    const {location,...request}=p,reference=el('Reference').value.trim();
+    const result=await lab.request('capture',{...request,preview,settings:settings(),reference,evaluation:el('Evaluation').value});
+    result.reference=reference;
+    const previous=p.recording?.location;
+    if(previous){
+      const offset=p.offset||0,start=previous.start+offset,end=start+result.recording.count;
+      result.recording.location={...previous,start,end,stream:previous.stream+offset,boundary:end===previous.end&&previous.boundary,
+        marks:previous.marks.filter(m=>m.start<end&&m.end>start)};
+      const suffix=' ['+start+', '+end+')';
+      result.recording.name=previous.name.slice(0,120-suffix.length)+suffix;
+      if(result.program)result.program.blocks[0].params.name=result.recording.name;
+    }
+    if(location)result.recording.location=location;
+    const fromFile=location || (menu[num('Source')]?.type==='file' && p.recording===source && local);
     if(source && (p.demo||p.file||p.offset||p.count||source.name!==result.recording.name))archive=[source,...archive].slice(0,4);
     data=result;source=data.recording;
-    sources();el('Source').value='2';sync();el('Analytic').checked=false;
+    sources();
+    if(fromFile){
+      el('Source').value='1';
+      selectSegment(source.location.start);
+      el('Next').disabled=source.location.end>=local.stop;
+    }else{
+      el('Source').value='2';sync();
+    }
+    el('Analytic').checked=false;
     display=preview?'wave':'cloud';page=tab;
     render();
     message(preview?'采样已载入':data.decision?'已验证 '+data.receivers.length+' 套接收方案':'已完成模拟解调');
@@ -270,20 +464,27 @@ window.createCommunicationCapture=function(core,lab){
   }
   async function open(recording){
     if(!dialog.open)dialog.showModal();
+    if(!recording && data){sourcesForCurrent();render();return}
     reset();sources();
     el('Source').value=recording?.demo?'0':source?'2':'0';
     sync();
     if(recording?.demo)el('Demo').value=recording.demo;
-    if(!recording && data){render();return}
     const p=recording?.demo?recording:recording?{recording}:{demo:el('Demo').value};
     return task(()=>analyze(p));
+  }
+  function sourcesForCurrent(){
+    const active=num('Source');
+    sources();
+    el('Source').value=active===1&&local?'1':'2';
+    if(el('Source').value==='2')sync();
   }
   function restore(details,doc){
     if(!dialog.open)dialog.showModal();
     reset();
     el('Reference').value=details.reference||'';
+    el('Evaluation').value=details.evaluation||'guided';setMode();
     const rec=doc.program.blocks[0].params;
-    const recording={name:rec.name,data:rec.data,sample_rate:rec.rate_hz};
+    const recording={name:rec.name,data:rec.data,sample_rate:rec.rate_hz,center_hz:rec.center_hz,location:details.location};
     for(const [k,v] of Object.entries(details.settings)){
       if(el(k))el(k).value=k==='pll'?Number(v):v;
     }
@@ -291,6 +492,22 @@ window.createCommunicationCapture=function(core,lab){
   }
   window.CommunicationCapture={open,restore};
   el('Source').onchange=()=>{sync();reset()};
+  el('Evaluation').onchange=setMode;
+  el('File').onchange=el('Type').onchange=el('Endian').onchange=()=>task(loadIndex);
+  el('Segment').onchange=()=>task(()=>{el('Mark').value='';return jump(local.segments[num('Segment')].start)});
+  el('Mark').onchange=()=>task(async()=>{
+    if(!el('Mark').value)return;
+    const m=local.marks[num('Mark')],size=Math.max(32,Math.min(262144,m.end-m.start));
+    el('Count').value=size;el('Span').value='1';
+    await jump(Math.max(local.first,Math.min(m.start,local.stop-size)));
+  });
+  el('Previous').onclick=()=>task(()=>step(-1));
+  el('Next').onclick=()=>task(()=>step(1));
+  el('Offset').onchange=el('Count').onchange=el('Span').onchange=()=>{
+    if(local && num('Source')===1){
+      try{selectSegment(num('Offset'))}catch(e){message(e.message,true)}
+    }
+  };
   el('Demo').onchange=reset;
   el('Close').onclick=()=>dialog.close();
   el('Reset').onclick=()=>{reset();message('下次测量将自动估计参数')};
@@ -309,10 +526,12 @@ window.createCommunicationCapture=function(core,lab){
   el('Apply').onclick=()=>apply(false);
   el('Branch').onclick=()=>apply(true);
   el('Note').onclick=()=>task(async()=>{
-    const m=data.metrics;
+    const m=data.metrics,g=data.grade;
     await window.communicationNotebook.add({kind:'capture',title:project().name,document:project(),metrics:m,
-      summary:`${source.name}  ${source.count} 点  采样率 ${source.sample_rate} Hz  ${data.labels[data.selected]}  频偏 ${fmt(m.cfo_hz)} Hz  ${data.decision?'判决 EVM '+fmt(m.evm_percent)+'%  '+data.decision.name:'波形 RMS '+fmt(m.rms)}`,
-      details:{settings:data.settings,page,reference:el('Reference').value.trim(),candidates:data.candidates,receivers:data.receivers},
+      summary:`${source.name}  ${source.count} 点  采样率 ${source.sample_rate} Hz  ${data.labels[data.selected]}  频偏 ${fmt(m.cfo_hz)} Hz  ${data.decision?'判决 EVM '+fmt(m.evm_percent)+'%  '+data.decision.name:'波形 RMS '+fmt(m.rms)}`
+        +(g?.expected?'  '+(data.evaluation==='guided'?'参考辅助':'独立盲测')+'  BER '+pct(g.ber)+'  覆盖 '+pct(g.coverage)+'  缺失 '+g.missing+' 位':''),
+      details:{settings:data.settings,page,reference:data.reference,evaluation:data.evaluation,grade:g,bit_digest:data.bit_digest,
+        location:source.location,digest:source.digest,candidates:data.candidates,receivers:data.receivers},
       image:el('Plot').toDataURL('image/png')});
     message('已记入实验手册');
   });
@@ -326,8 +545,12 @@ window.createCommunicationCapture=function(core,lab){
       el('center').value=b.center_hz;el('bandwidth').value=b.bandwidth_hz;
       el('Options').open=true;task(()=>rerun('identify'));
     }else if(a.start!=null){
-      el('Source').value='2';sync();
-      el('Offset').value=a.start;el('Count').value=a.count;
+      if(num('Source')===1&&local && source.location){
+        el('Span').value='1';el('Offset').value=source.location.start+Number(a.start);
+      }else{
+        el('Source').value='2';sync();el('Offset').value=a.start;
+      }
+      el('Count').value=a.count;
       task(async()=>analyze(await payload()));
     }else if(a.scheme){
       el('scheme').value=a.scheme;

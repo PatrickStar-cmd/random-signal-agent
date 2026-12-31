@@ -1,5 +1,19 @@
 # 代码执行与日志阅读
 
+## v0.7.0 实测信号分析与水声通信实验室
+
+先按[实验指南](measurements-v070.md)运行四项实验。命令以应用运行目录为起点。外部数据按需下载，默认用合成样例。
+
+```powershell
+python scripts/fetch_measurements.py pa
+python scripts/fetch_measurements.py black
+$env:OPENDPD_DATASETS="data/opendpd"
+python -m unittest scripts.test_prediction scripts.test_identification scripts.test_capture_v070 scripts.test_ocean_replay scripts.test_communication_instruments
+node scripts/verify_communications_ui.js
+```
+
+服务端使用 JSON 接口 `/api/prediction` 和 `/api/communications/` 下的 `identify`、`capture`、`ocean`。前端验证日志在 `logs/communications-v0412/`，解包验证在 `logs/release/latest.log`。
+
 ## v0.6.6 综合实验与实验室体验完善
 
 按[快速运行](../README.md#快速运行)安装依赖。在代码目录启动服务，打开[实验中心](http://127.0.0.1:8000/#capstonePanel)。

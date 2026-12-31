@@ -49,7 +49,7 @@ def contract(kind):
         'tx_scfdma':(['复符号'],'OFDM 波形'),'rx_scfdma':(['OFDM 波形'],'复符号'),
         **{k:(['OFDM 波形'],'OFDM 波形') for k in ('tx_burst_preamble','burst_clock','rx_burst_sync')},
         **{k:(['复符号'],'复符号') for k in ('tx_dft_spread','rx_dft_despread')},
-        **{k:(['复符号','复波形','OFDM 波形'],'同输入') for k in ('tx_pa_probe','tx_dpd_fit','tx_dpd','tx_memory_pa')},
+        **{k:(['复符号','复波形','OFDM 波形'],'同输入') for k in ('tx_pa_probe','tx_dpd_fit','tx_dpd','tx_memory_pa','tx_identified_model')},
         **{k:(['多天线符号'],'复符号') for k in ('rx_mimo_lmmse','rx_mimo_kalman','rx_mimo_soft','rx_array_conventional','rx_array_mvdr','rx_array_svd')},
         'tx_dsss':(['复符号'],'扩频码片'),'dsss_multipath':(['扩频码片'],'扩频码片'),'rx_code_acquire':(['扩频码片'],'扩频码片'),
         'rx_despread':(['扩频码片'],'复符号'),'rx_rake':(['扩频码片'],'复符号'),

@@ -34,7 +34,7 @@ class KnowledgeAtlasTests(unittest.TestCase):
     def test_block_and_preset_links(self):
         kinds = {key for n in self.nodes.values() for key in n['blocks']}
         self.assertEqual(kinds, comm.BLOCKS.keys() - {'sink'})
-        self.assertEqual(len(kinds), 253)
+        self.assertEqual(len(kinds), 254)
         self.assertEqual({p for n in self.nodes.values() for p in n['presets']}, comm.PRESETS.keys())
         for key, node in self.nodes.items():
             self.assertEqual(node['preset'], node['presets'][0])

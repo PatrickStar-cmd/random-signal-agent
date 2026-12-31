@@ -17,15 +17,17 @@
 
 Diting brings the Random Signals and Communication Principles courses at UESTC into one workspace. Start with a recording or a blank canvas. Save your parameters and random seed so a classmate can repeat the experiment, inspect a decision, or test a different receiver.
 
-[🌊 Preview](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 Download v0.6.6](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip)　[🚀 Quick start](#en-quick-start)　[🧪 Lab examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)　[📖 Lab guide](工程文件/代码/docs/communications-lab.md)　[Changelog](CHANGELOG.md)
+[🌊 Preview](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 Download v0.7.0](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-deploy.zip)　[🚀 Quick start](#en-quick-start)　[🧪 Lab examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)　[📖 Lab guide](工程文件/代码/docs/communications-lab.md)　[Changelog](CHANGELOG.md)
 
-[**253** blocks](#en-communications)　[**165** presets](#en-experiments)　[**22** instruments](#en-instruments)　[**12** courses](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** board presets](#en-boards)
+[**254** blocks](#en-communications)　[**165** presets](#en-experiments)　[**22** instruments](#en-instruments)　[**12** courses](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** board presets](#en-boards)
 
 <a id="en-interface"></a>
 
 ![The whale probe follows bit 5 through a 2 dB QPSK link to the decision sample on the constellation](docs/images/communications-v062-trace.png)
 
 **Start with bit 5.** The transmitter sent a 1. The receiver delivered a 0. [Run the same project](#en-bit) and find the first stage where the bit changed.
+
+**🌊 v0.7.0 Measured signals and underwater acoustics**  Fit a model to measured amplifier data, test it on a held-out trace and run it in Scratch. Compare rolling AR forecasts, inspect long I/Q captures or replay BPSK through a measured Mariana Trench channel in project 04. [Lab guide and public data](工程文件/代码/docs/measurements-v070.md)
 
 **🧭 v0.6.6 Integrated experiments and lab workspace**  Open the buoy experiment at station 02. Compare QPSK with BPSK at the same symbol energy and follow the instrument cursor from a bit error to the received waveform. [Six design projects and lab guide](工程文件/代码/docs/capstone-v066.md)
 
@@ -40,7 +42,7 @@ Diting brings the Random Signals and Communication Principles courses at UESTC i
 <a id="en-quick-start"></a>
 ## 🚀 Quick start
 
-Extract the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip) or run `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git`. Open a terminal in `工程文件/代码` inside the project directory. Use Python 3.12 through 3.14 or Docker Compose.
+Extract the [deployment ZIP](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-deploy.zip) or run `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git`. Open a terminal in `工程文件/代码` inside the project directory. Use Python 3.12 through 3.14 or Docker Compose.
 
 **Windows PowerShell**
 
@@ -103,7 +105,7 @@ Drag a random bit source onto the canvas. Add a QPSK modulator, an additive whit
 | Category | Count | Examples |
 | --- | ---: | --- |
 | 🎲 Sources | 12 | Random bits, PN sequences, text, audio, grayscale images, files, I/Q recordings |
-| 🔀 Transmit processing | 52 | PCM, Huffman and line coding, error correction, interleaving, packetization, spreading, precoding |
+| 🔀 Transmit processing | 53 | PCM, Huffman and line coding, error correction, interleaving, packetization, spreading, precoding |
 | 📡 Modulation | 26 | AM, DSB-SC, SSB, VSB, FM, PM, PAM, PSK, QAM, OFDM |
 | 🌊 Channels | 42 | Attenuation, additive noise, intersymbol interference, carrier offset, clock drift, fading, multipath, echoes |
 | 🎛️ Demodulation | 49 | Matched filtering, synchronization, carrier recovery, pilot estimation, equalization, hard and soft decisions |
@@ -111,13 +113,13 @@ Drag a random bit source onto the canvas. Add a QPSK modulator, an additive whit
 
 The canvas includes a fixed sink. Drag probes 1 through 4 onto different stages for a side-by-side view. Click the flag or press `Ctrl+Enter` to build and run in one step.
 
-<details><summary>Browse all 253 block identifiers</summary>
+<details><summary>Browse all 254 block identifiers</summary>
 
 Search by identifier or abbreviation in the toolbox. Double-click a block to edit its full settings. [Parameter guide](工程文件/代码/docs/communications-lab.md#积木与参数)
 
 **Sources (12)**　`random_bits` `bit_pattern` `text` `sine` `square` `gaussian` `pn_bits` `audio_source` `image_source` `file_source` `discrete_source` `iq_source`
 
-**Transmit processing (52)**　`pcm_encode` `repeat_encode` `hamming_encode` `conv_encode` `interleave` `line_nrz_unipolar_encode` `line_nrz_polar_encode` `line_rz_unipolar_encode` `line_rz_polar_encode` `line_diff_encode` `line_ami_encode` `line_manchester_encode` `line_miller_encode` `line_cmi_encode` `line_hdb3_encode` `crc_append` `scramble` `compand_encode` `dpcm_encode` `delta_encode` `ldpc_encode` `puncture` `board_rrc` `board_button` `huffman_encode` `bch_encode` `rs_encode` `adpcm_encode` `packet_encode` `tx_mimo_tracking` `tx_mimo_ofdm` `tx_ofdma` `tx_fhss` `tx_array` `tx_mrt` `tx_svd` `tx_dft_spread` `tx_scfdma` `tx_pa_probe` `tx_dpd_fit` `tx_dpd` `tx_memory_pa` `tx_burst_preamble` `tx_mlse_frame` `tx_self_frame` `tx_isac_ofdm` `tx_dsss` `tx_simo` `tx_alamouti` `tx_mimo` `polar_encode` `turbo_encode`
+**Transmit processing (53)**　`pcm_encode` `repeat_encode` `hamming_encode` `conv_encode` `interleave` `line_nrz_unipolar_encode` `line_nrz_polar_encode` `line_rz_unipolar_encode` `line_rz_polar_encode` `line_diff_encode` `line_ami_encode` `line_manchester_encode` `line_miller_encode` `line_cmi_encode` `line_hdb3_encode` `crc_append` `scramble` `compand_encode` `dpcm_encode` `delta_encode` `ldpc_encode` `puncture` `board_rrc` `board_button` `huffman_encode` `bch_encode` `rs_encode` `adpcm_encode` `packet_encode` `tx_mimo_tracking` `tx_mimo_ofdm` `tx_ofdma` `tx_fhss` `tx_array` `tx_mrt` `tx_svd` `tx_dft_spread` `tx_scfdma` `tx_pa_probe` `tx_dpd_fit` `tx_dpd` `tx_memory_pa` `tx_identified_model` `tx_burst_preamble` `tx_mlse_frame` `tx_self_frame` `tx_isac_ofdm` `tx_dsss` `tx_simo` `tx_alamouti` `tx_mimo` `polar_encode` `turbo_encode`
 
 **Modulation (26)**　`mod_bpsk` `mod_qpsk` `mod_qam16` `mod_am` `mod_dsb` `mod_ssb` `mod_vsb` `mod_fm` `mod_pm` `mod_baseband` `mod_pam` `mod_ook` `mod_fsk2` `mod_dbpsk` `mod_dqpsk` `mod_msk` `mod_gmsk` `tx_rrc` `tx_frame` `tx_pilots` `tx_ofdm` `mod_psk8` `mod_qam64` `mod_qam256` `tx_pa` `tx_clip_filter`
 
@@ -154,7 +156,7 @@ Open the lab assistant (实验助手) and select the local planner (本地规划
 
 ![The assistant previews seven blocks, runs the approved project and shows BER and the constellation](docs/images/diting-assistant.gif)
 
-Send **追踪误码** to trace a bit or **验证故障原因** to test the effect of noise with a fixed source. Import `projects/05-phase-noise.json` from the [examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip) to test the combined effects of a phase shift and noise. Compare error counts, throughput, frame duration and output array size for each change.
+Send **追踪误码** to trace a bit or **验证故障原因** to test the effect of noise with a fixed source. Import `projects/05-phase-noise.json` from the [examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip) to test the combined effects of a phase shift and noise. Compare error counts, throughput, frame duration and output array size for each change.
 
 The optimization page lets you choose search ranges, constraints and objectives. Save Pareto candidates, compare two projects on paired seeds and verify the chosen settings on independent seeds.
 
@@ -189,7 +191,7 @@ The 165 presets include **43 board examples**. Code generation covers 49 block t
 | Pico W, ESP32-S3 | C++, MicroPython | The same experiments plus Wi-Fi UDP and BLE |
 | STM32 Nucleo F446RE, Arduino Nano ESP32 | C++ | Single board, dual-board UART, external serial radio |
 
-The v0.6.6 checks covered source generation, Build and desktop Run for all 43 examples. C++ firmware builds covered five boards and MicroPython bytecode compilation covered three. Physical flashing, wiring and capture tests are pending.
+The v0.7.0 checks covered source generation, Build and desktop Run for all 43 examples. C++ firmware builds covered five boards and MicroPython bytecode compilation covered three. Physical flashing, wiring and capture tests are pending.
 
 [Bit readback](工程文件/代码/docs/communications-v051.md)　[Continuous transfer](工程文件/代码/docs/communications-v053.md)　[Waveforms](工程文件/代码/docs/communications-v055.md)　[Standalone operation](工程文件/代码/docs/communications-v056.md)
 
@@ -217,7 +219,7 @@ The [mixed-noise experiment](docs/README.en.md) uses a random process with an 8 
 <a id="en-bit"></a>
 ### Which of the 512 bits goes wrong first?
 
-Extract the [examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip) and import `projects/02-low-snr.json` from the project menu (工程). Click **Build → Run → 追踪**. The project uses seed 42 and transmit Es/N₀ of 2 dB. The QPSK modulator feeds the AWGN channel directly.
+Extract the [examples](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip) and import `projects/02-low-snr.json` from the project menu (工程). Click **Build → Run → 追踪**. The project uses seed 42 and transmit Es/N₀ of 2 dB. The QPSK modulator feeds the AWGN channel directly.
 
 ![The whale follows bit 5 through seven stages and returns to the QPSK decision](docs/images/diting-trace.gif)
 
@@ -233,7 +235,7 @@ Import `projects/04-uncoded-qpsk.json`, open the adaptive experiment (自适应�
 | Hamming (7,4) | 4.16 dB | 0.59 dB |
 | Convolutional | 3.63 dB | 1.12 dB |
 
-[Simulation curves](工程文件/代码/docs/v062-adaptive.png)　[Paired trials and verification](工程文件/代码/docs/communications-v062.md)　[Projects and raw measurements](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)
+[Simulation curves](工程文件/代码/docs/v062-adaptive.png)　[Paired trials and verification](工程文件/代码/docs/communications-v062.md)　[Projects and raw measurements](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)
 
 <a id="en-workflow"></a>
 ## 🏗️ Architecture

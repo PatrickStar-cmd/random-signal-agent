@@ -178,6 +178,8 @@ def main():
             run([python, 'scripts/test_pdf_report.py'])
             run([python, 'scripts/test_report_history.py'])
             run([python, 'scripts/test_communications.py'])
+            for suite in ('prediction', 'identification', 'capture_v070', 'ocean_replay'):
+                run([python, 'scripts/test_'+suite+'.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_capstone*.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_knowledge*.py'])
             run([python, '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_communication_board*.py'])
@@ -234,7 +236,8 @@ def main():
                                     'board_source_export','board_host_reference','board_device_protocol',
                                     'communication_copilot','link_diagnosis','study_plan','workbench_study','virtual_instruments',
                                     'measurement_views','bit_trace','link_causes','lab_analysis','lab_notes','lab_report',
-                                    'research','instruments_v063','depth','capture','faults','training','knowledge','capstone']
+                                    'research','instruments_v063','depth','capture','faults','training','knowledge','capstone',
+                                    'prediction','identification','capture_v070','ocean_replay']
             finally:
                 if process is not None and process.poll() is None:
                     if os.name == 'nt':

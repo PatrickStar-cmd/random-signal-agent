@@ -17,15 +17,17 @@
 
 谛听面向电子科技大学（UESTC）随机信号与通信原理课程。你可以从一段实测数据开始，也可以从空白画布开始。保存实验参数和随机种子，方便同学复跑、教师演示和课后写报告。
 
-[🌊 界面预览](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 下载 v0.6.6](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip)　[🚀 快速开始](#zh-quick-start)　[🧪 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)　[📖 实验指南](工程文件/代码/docs/communications-lab.md)　[更新日志](CHANGELOG.md)
+[🌊 界面预览](https://patrickstar-cmd.github.io/random-signal-agent/)　[📦 下载 v0.7.0](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-deploy.zip)　[🚀 快速开始](#zh-quick-start)　[🧪 实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)　[📖 实验指南](工程文件/代码/docs/communications-lab.md)　[更新日志](CHANGELOG.md)
 
-[**253** 个积木](#zh-communications)　[**165** 个预设](#zh-experiments)　[**22** 台虚拟仪器](#zh-instruments)　[**12** 门实验课程](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** 个开发板预设](#zh-boards)
+[**254** 个积木](#zh-communications)　[**165** 个预设](#zh-experiments)　[**22** 台虚拟仪器](#zh-instruments)　[**12** 门实验课程](工程文件/代码/docs/communications-v0412.md#-12-个完整课程)　[**43** 个开发板预设](#zh-boards)
 
 <a id="zh-interface"></a>
 
 ![用 2 dB 的 QPSK 链路追踪第 5 个信息位，查看鲸鱼探针、星座与判决采样](docs/images/communications-v062-trace.png)
 
 **从第 5 位开始**　上图中，发送端发出 1，信宿收到 0。用[同一份工程](#zh-bit)复跑，看看差错最先出现在哪一级。
+
+**🌊 v0.7.0 实测信号分析与水声通信实验室**  导入功放输入和输出，用独立数据检验模型，再把它放回 Scratch。用滚动预测比较 AR 阶数，分窗读取长录波，或在综合实验 04 用马里亚纳海沟实测信道回放 BPSK。 [操作手册和公开数据](工程文件/代码/docs/measurements-v070.md)
 
 **🧭 v0.6.6 综合实验与实验室体验完善**  在海图上选择「02 信源编码与数字基带」，给海上浮标搭建收发链路。对比 QPSK 和 BPSK 的误码与吞吐率，沿联合仪器的游标追到出错的那一位。[六套综合设计与操作手册](工程文件/代码/docs/capstone-v066.md)
 
@@ -40,7 +42,7 @@
 <a id="zh-quick-start"></a><a id="从零复现"></a>
 ## 🚀 快速开始
 
-解压[部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-deploy.zip)，或用 `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git` 获取源码。在项目的 `工程文件/代码` 目录打开终端。选择 Python 3.12 至 3.14 或 Docker Compose 启动。
+解压[部署包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-deploy.zip)，或用 `git clone https://github.com/PatrickStar-cmd/random-signal-agent.git` 获取源码。在项目的 `工程文件/代码` 目录打开终端。选择 Python 3.12 至 3.14 或 Docker Compose 启动。
 
 **Windows PowerShell**
 
@@ -103,7 +105,7 @@ docker compose up -d --build --wait --wait-timeout 120
 | 工坊 | 数量 | 可以搭建的处理环节 |
 | --- | ---: | --- |
 | 🎲 信源 | 12 | 随机比特、PN 序列、文本、音频、灰度图像、文件、I/Q 录波 |
-| 🔀 发转换器 | 52 | PCM、Huffman、线路码、纠错编码、交织、分包、扩频、预编码 |
+| 🔀 发转换器 | 53 | PCM、Huffman、线路码、纠错编码、交织、分包、扩频、预编码 |
 | 📡 调制器 | 26 | AM、DSB-SC、SSB、VSB、FM、PM、PAM、PSK、QAM、OFDM |
 | 🌊 信道 | 42 | 衰减、加性白噪声、码间干扰、频偏、时钟漂移、衰落、多径、目标回波 |
 | 🎛️ 解调器 | 49 | 匹配滤波、同步、载波恢复、导频估计、均衡、软硬判决、录波自主接收 |
@@ -111,13 +113,13 @@ docker compose up -d --build --wait --wait-timeout 120
 
 画布自带一个固定信宿。拖动 1 至 4 号探针并排观察各级输出，点起始积木的旗帜或按 `Ctrl+Enter` 可以一次完成构建与运行。
 
-<details><summary>展开全部 253 个积木名称</summary>
+<details><summary>展开全部 254 个积木名称</summary>
 
 在工坊按名称或缩写搜索。双击积木查看完整设置。[参数与取值](工程文件/代码/docs/communications-lab.md#积木与参数)
 
 **信源 (12)**　随机比特，自定义比特，文本信源，正弦信号，方波信号，高斯随机信号，PN / m 序列，音频信源，灰度图像信源，文件信源，离散概率信源，I/Q 录波信源
 
-**发转换器 (52)**　PCM 编码，重复码编码，Hamming (7,4) 编码，卷积码编码，块交织，单极性 NRZ 编码，双极性 NRZ 编码，单极性 RZ 编码，双极性 RZ 编码，差分 NRZI 编码，AMI 编码，Manchester 双相 编码，Miller 编码，CMI 编码，HDB3 / HDBn 编码，CRC 编码，同步扰码 编码，压扩 PCM 编码，DPCM 编码，增量调制 编码，LDPC (128,64) 编码，卷积码打孔，根升余弦成形，GPIO 按键触发，Huffman 编码，BCH (15,7) 编码，Reed–Solomon (255,223) 编码，IMA ADPCM 编码，数据分包，MIMO 周期正交导频，2×2 MIMO-OFDM 组帧，OFDMA 多用户资源调度，FHSS 跳频发射，均匀线阵训练帧，MRT 发射波束成形，SVD 双流预编码，DFT 扩展，SC-FDMA 子载波映射与 IFFT，功放回环训练采集，DPD 逆模型系数估计，数字预失真器，记忆多项式功放，OFDM 突发同步前导，MLSE 公共训练帧，自描述物理帧与连续分包，OFDM 通感组帧，DSSS 直接序列扩频，SIMO 分集训练帧，Alamouti 2×1 编码，2×2 MIMO 空间复用，Polar 编码，Turbo 并行级联编码
+**发转换器 (53)**　PCM 编码，重复码编码，Hamming (7,4) 编码，卷积码编码，块交织，单极性 NRZ 编码，双极性 NRZ 编码，单极性 RZ 编码，双极性 RZ 编码，差分 NRZI 编码，AMI 编码，Manchester 双相 编码，Miller 编码，CMI 编码，HDB3 / HDBn 编码，CRC 编码，同步扰码 编码，压扩 PCM 编码，DPCM 编码，增量调制 编码，LDPC (128,64) 编码，卷积码打孔，根升余弦成形，GPIO 按键触发，Huffman 编码，BCH (15,7) 编码，Reed–Solomon (255,223) 编码，IMA ADPCM 编码，数据分包，MIMO 周期正交导频，2×2 MIMO-OFDM 组帧，OFDMA 多用户资源调度，FHSS 跳频发射，均匀线阵训练帧，MRT 发射波束成形，SVD 双流预编码，DFT 扩展，SC-FDMA 子载波映射与 IFFT，功放回环训练采集，DPD 逆模型系数估计，数字预失真器，记忆多项式功放，辨识模型，OFDM 突发同步前导，MLSE 公共训练帧，自描述物理帧与连续分包，OFDM 通感组帧，DSSS 直接序列扩频，SIMO 分集训练帧，Alamouti 2×1 编码，2×2 MIMO 空间复用，Polar 编码，Turbo 并行级联编码
 
 **调制器 (26)**　BPSK 调制，QPSK 调制，16-QAM 调制，AM 模拟调制，DSB-SC 模拟调制，SSB 模拟调制，VSB 模拟调制，FM 模拟调制，PM 模拟调制，基带波形形成，多电平 PAM，OOK / 2ASK 调制，2FSK 调制，DBPSK 调制，DQPSK 调制，MSK 调制，GMSK 调制，复基带 RRC 成形，公共前导组帧，周期导频插入，OFDM / IFFT / 循环前缀，8PSK 调制，64QAM 调制，256QAM 调制，功放非线性，OFDM 削峰与滤波
 
@@ -154,7 +156,7 @@ docker compose up -d --build --wait --wait-timeout 120
 
 ![助手收到中文指令，生成七块积木的预览，应用运行后显示误码率与星座](docs/images/diting-assistant.gif)
 
-继续发送 **追踪误码** 查看出错的信息位，或发送 **验证故障原因**，固定信源检查噪声影响。导入[样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)中的 `projects/05-phase-noise.json` 还可以对照相移和噪声的组合影响。每项调整都能对照误码、吞吐率、帧时长和数组开销。
+继续发送 **追踪误码** 查看出错的信息位，或发送 **验证故障原因**，固定信源检查噪声影响。导入[样例包](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)中的 `projects/05-phase-noise.json` 还可以对照相移和噪声的组合影响。每项调整都能对照误码、吞吐率、帧时长和数组开销。
 
 在「优化」页选择参数范围、约束和目标。可以收藏 Pareto 候选，用共同种子比较两套工程，再用独立种子复验。
 
@@ -189,7 +191,7 @@ docker compose up -d --build --wait --wait-timeout 120
 | Pico W、ESP32-S3 | C++、MicroPython | 上述实验，以及 Wi-Fi UDP、BLE |
 | STM32 Nucleo F446RE、Arduino Nano ESP32 | C++ | 单板、双板 UART、外接透传模块 |
 
-v0.6.6 已验证 43 个示例的源码生成、构建与桌面运行。另完成五种板型的 C++ 固件构建和三种板型的 MicroPython 字节码编译。真板烧录、接线与采集待实测。
+v0.7.0 已验证 43 个示例的源码生成、构建与桌面运行。另完成五种板型的 C++ 固件构建和三种板型的 MicroPython 字节码编译。真板烧录、接线与采集待实测。
 
 [逐位回读](工程文件/代码/docs/communications-v051.md)　[双板连续传输](工程文件/代码/docs/communications-v053.md)　[波形收发](工程文件/代码/docs/communications-v055.md)　[独立运行与工作台](工程文件/代码/docs/communications-v056.md)
 
@@ -217,7 +219,7 @@ v0.6.6 已验证 43 个示例的源码生成、构建与桌面运行。另完成
 <a id="zh-bit"></a>
 ### 512 位里，哪一位先出错？
 
-解压[实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)，在「工程」中导入 `projects/02-low-snr.json`。点击 **Build → Run → 追踪**。本例种子为 42，发送端 Es/N₀ 为 2 dB，QPSK 调制器直接连接高斯白噪声信道。
+解压[实验样例](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)，在「工程」中导入 `projects/02-low-snr.json`。点击 **Build → Run → 追踪**。本例种子为 42，发送端 Es/N₀ 为 2 dB，QPSK 调制器直接连接高斯白噪声信道。
 
 ![鲸鱼跟随第 5 个信息位，从信源逐级走到信宿，再回到 QPSK 解调器检查判决](docs/images/diting-trace.gif)
 
@@ -233,7 +235,7 @@ v0.6.6 已验证 43 个示例的源码生成、构建与桌面运行。另完成
 | Hamming (7,4) | 4.16 dB | 0.59 dB |
 | 卷积码 | 3.63 dB | 1.12 dB |
 
-[查看仿真曲线](工程文件/代码/docs/v062-adaptive.png)　[配对统计与复验步骤](工程文件/代码/docs/communications-v062.md)　[下载工程与逐点数据](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.6.6/random-signal-agent-v0.6.6-lab-examples.zip)
+[查看仿真曲线](工程文件/代码/docs/v062-adaptive.png)　[配对统计与复验步骤](工程文件/代码/docs/communications-v062.md)　[下载工程与逐点数据](https://github.com/PatrickStar-cmd/random-signal-agent/releases/download/v0.7.0/random-signal-agent-v0.7.0-lab-examples.zip)
 
 <a id="zh-workflow"></a>
 ## 🏗️ 项目架构

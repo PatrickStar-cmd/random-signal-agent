@@ -227,12 +227,18 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
     @app.post('/api/communications/{action}')
     async def communication_action(action: str, request: Request):
         if action in ('copilot','link-diagnose','study-plan','instruments','bit-trace','lab-analysis','lab-notes','lab-report','link-causes',
-                      'depth','research','capture','training'):
+                      'depth','research','capture','training','identify','ocean'):
             if request.headers.get('content-type','').split(';')[0]!='application/json':
                 raise ValueError('实验工具使用 JSON 请求。')
             payload=await body(request)
             session=session_key(payload.get('session_id'))
             document=payload.get('document')
+            if action=='identify':
+                from src import identification
+                return await run_in_threadpool(identification.run,payload)
+            if action=='ocean':
+                from src import ocean_replay
+                return await run_in_threadpool(ocean_replay.run,payload)
             if action=='training':
                 from src import communication_training
                 return await run_in_threadpool(communication_training.run,payload,store.root)
@@ -532,6 +538,13 @@ def create_app(agent=None, data_dir=None, static_dir=None, upload_dir=None, outp
             emit_progress('load_signal_file','success')
             return {'reply':reply,'state':agent.serialize_state(current)}
         return await run_task(payload, 'import-data', operation)
+
+    @app.post('/api/prediction')
+    async def prediction(request: Request):
+        from src.prediction import experiment
+        payload = await body(request)
+        session = session_key(payload.get('session_id'))
+        return await run_in_threadpool(locked, session, lambda: experiment(payload, agent.get_session(session)))
 
     @app.post('/api/experiments/compare')
     async def compare(request: Request):

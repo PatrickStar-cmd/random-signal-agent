@@ -59,7 +59,20 @@ class InstrumentTests(unittest.TestCase):
         self.assertGreaterEqual(observed[index],0)
         shifted=dict(channels=[samples([0,1,2],2),samples([0,.5,1,1.5,2],4)])
         a,b=measure(shifted)['channels']
-        self.assertEqual(a['i'],b['i'])
+        np.testing.assert_allclose(a['i'],b['i'],atol=1e-12)
+
+    def test_decimation_rejects_alias_and_preserves_input_metadata(self):
+        t = np.arange(1024)/2000
+        for f in (100,700):
+            result=measure(dict(channels=[samples(t*0,1000),samples(np.sin(2*np.pi*f*t),2000)],scheme='analog'))
+            v=np.array(result['channels'][1]['i'])[16:-16]
+            ratio=np.sqrt(2*np.mean(v**2))
+            self.assertEqual(result['alignment']['common_band_hz'],500)
+            self.assertAlmostEqual(result['alignment']['channels'][1]['peak_hz'],f,delta=1)
+            if f==100:
+                self.assertAlmostEqual(ratio,1,delta=.001)
+            else:
+                self.assertLess(ratio,10**(-50/20))
 
     def test_bit_meter(self):
         rx=np.zeros(64)
